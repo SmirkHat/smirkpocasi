@@ -5,6 +5,7 @@ import {
   LEAD_BUCKETS,
   MIN_USEFUL_ETS,
   RAIN_WINDOW_HOURS,
+  SLOVAK_STATION_IDS,
   SOURCE_CONSENSUS_OPEN,
   STATIONS,
   TOLERANCE,
@@ -102,13 +103,18 @@ export function usefulHorizon(field: BenchmarkField, curve: { bucket: number; st
 }
 
 function availability(db: BenchmarkDb, station: string | null) {
+  const czechStations = STATIONS.filter((candidate) => !SLOVAK_STATION_IDS.has(candidate.id)).map(
+    (candidate) => candidate.id,
+  )
+  const where = station ? 'WHERE station = ?' : `WHERE station IN (${czechStations.map(() => '?').join(',')})`
+  const params = station ? [station] : czechStations
   const rows = db
     .prepare(
       `SELECT source, COUNT(*) AS attempts, SUM(delivered) AS delivered, MAX(reach_hours) AS reach,
               COUNT(DISTINCT issued / ${SECONDS_PER_DAY}) AS days
-       FROM snapshot ${station ? 'WHERE station = ?' : ''} GROUP BY source`,
+       FROM snapshot ${where} GROUP BY source`,
     )
-    .all(...(station ? [station] : [])) as unknown as { source: string; attempts: number; delivered: number; reach: number | null; days: number }[]
+    .all(...params) as unknown as { source: string; attempts: number; delivered: number; reach: number | null; days: number }[]
   return new Map(rows.map((row) => [row.source, row]))
 }
 
@@ -136,9 +142,12 @@ export function benchmarkReport(
   filter: { dataset: BenchmarkDataset; field: BenchmarkField; station: string | null; month: string | null },
 ) {
   const cells = readScores(db, filter)
-  const reference = cells.filter((cell) => cell.source === SOURCE_CONSENSUS_OPEN)
+  // The page's headline ranking answers what a Czech visitor gets, so without a station filter
+  // the Slovak stations only show up when picked one by one.
+  const scoped = filter.station ? cells : cells.filter((cell) => !SLOVAK_STATION_IDS.has(cell.station))
+  const reference = scoped.filter((cell) => cell.source === SOURCE_CONSENSUS_OPEN)
   const bySource = new Map<string, ScoreCell[]>()
-  for (const cell of cells) {
+  for (const cell of scoped) {
     const list = bySource.get(cell.source) ?? []
     list.push(cell)
     bySource.set(cell.source, list)
@@ -179,15 +188,17 @@ export function benchmarkReport(
     .filter(([id, snapshot]) => !snapshot.delivered && !bySource.has(id))
     .map(([id]) => sourceName(id))
 
-  const months = (
-    db.prepare('SELECT DISTINCT month FROM score WHERE dataset = ? ORDER BY month DESC').all(filter.dataset) as unknown as { month: string }[]
-  ).map((row) => row.month)
+  const months = [...new Set(scoped.map((cell) => cell.month))].sort().reverse()
 
   return {
     enabled: true,
     filter,
     status: collectionStatus(db),
-    stations: STATIONS.map(({ id, name }) => ({ id, name })),
+    stations: STATIONS.map(({ id, name }) => ({
+      id,
+      name,
+      country: (SLOVAK_STATION_IDS.has(id) ? 'sk' : 'cz') as 'sk' | 'cz',
+    })),
     months,
     buckets: LEAD_BUCKETS,
     groups: HORIZON_GROUPS.map(({ id, label }) => ({ id, label })),

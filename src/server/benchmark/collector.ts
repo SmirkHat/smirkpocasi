@@ -10,6 +10,7 @@ import {
   LIMITED_SOURCE_STATION_IDS,
   SLOT_HOURS_UTC,
   SLOT_MINUTE_UTC,
+  SLOVAK_STATION_IDS,
   SOURCE_CONSENSUS,
   SOURCE_CONSENSUS_OPEN,
   SOURCE_OPEN_METEO,
@@ -21,6 +22,7 @@ import { forecastRows, hourlyValues, seriesToVerify } from './series'
 import type { HourValues } from './series'
 import { getMeta, inTransaction, openBenchmarkDb, saveForecastRows, saveObservations, saveSnapshot, setMeta } from './store'
 import type { BenchmarkDb } from './store'
+import { shmuObservedHours } from './shmu'
 import { fetchRecentDays } from './truth'
 import { pruneForecasts, scoreForecasts } from './verify'
 
@@ -108,12 +110,20 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
 
 async function collectObservations(db: BenchmarkDb, errors: string[]) {
   for (const station of STATIONS) {
+    if (SLOVAK_STATION_IDS.has(station.id)) continue
     try {
       saveObservations(db, station.id, await fetchRecentDays(station.id, Date.now()))
     } catch (error) {
       errors.push(`měření ${station.name}: ${errorText(error)}`)
     }
     await sleep(PAUSE_BETWEEN_OBSERVATION_FETCHES_MS)
+  }
+  // SHMÚ's per-minute files are shared by all Slovak stations, so their hours are read in one pass.
+  try {
+    const hours = await shmuObservedHours(SLOVAK_STATION_IDS, Date.now())
+    for (const [stationId, stationHours] of hours) saveObservations(db, stationId, stationHours)
+  } catch (error) {
+    errors.push(`měření SHMÚ: ${errorText(error)}`)
   }
 }
 

@@ -1,6 +1,6 @@
 import { PROVIDERS } from '../../config/providers'
 import { ROBUST_FIELD, robustAggregate } from '../../utils/robustAggregate'
-import { ARCHIVE_MONTHS, SOURCE_CONSENSUS_OPEN, SOURCE_PERSISTENCE, STATIONS } from './config'
+import { ARCHIVE_MONTHS, SOURCE_CONSENSUS_OPEN, SOURCE_PERSISTENCE, SLOVAK_STATION_IDS, STATIONS } from './config'
 import type { BenchmarkStation } from './config'
 import { addForecastPairs, monthOf } from './scoring'
 import type { ScoreSheet } from './scoring'
@@ -175,6 +175,8 @@ export async function backfillArchive(db: BenchmarkDb, nowMs: number) {
   const sources = archiveSources()
   for (const month of finishedMonths(nowMs)) {
     for (const station of STATIONS) {
+      // SHMÚ publishes only daily history, so no trustworthy hourly truth exists for past months.
+      if (SLOVAK_STATION_IDS.has(station.id)) continue
       const doneKey = `archive:${station.id}:${month}`
       if (getMeta(db, doneKey)) continue
       const observations = await fetchFinishedMonth(station.id, month)

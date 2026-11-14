@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { finishedMonths, scoreArchivedRuns } from './archive'
 import { latestSlot, nextSlot } from './collector'
 import { leadBucket } from './config'
-import { relativeToReference, statistics, usefulHorizon } from './report'
+import { benchmarkReport, relativeToReference, statistics, usefulHorizon } from './report'
+import { hourlyFromSnapshot, shmuFileUrl } from './shmu'
 import { addPair, emptyCounts, observedRainWindow, persistenceHour } from './scoring'
 import type { ScoreCell, ScoreSheet } from './scoring'
 import { forecastRows, hourlyValues, rainWindowTotal, seriesToVerify } from './series'
-import { inTransaction, openBenchmarkDb, readScores, saveForecastRows, saveObservations } from './store'
+import { inTransaction, openBenchmarkDb, readScores, saveForecastRows, saveObservations, saveScores } from './store'
 import { hourlyObservations } from './truth'
 import { pruneForecasts, scoreForecasts } from './verify'
 
@@ -246,6 +247,50 @@ describe('report', () => {
   it('does not claim a horizon it has too little data for', () => {
     expect(usefulHorizon('temperature', [point(3, 100, 1), point(6, 5, 1)])).toBe(3)
     expect(usefulHorizon('temperature', [point(3, 100, 2.5)])).toBe(0)
+  })
+})
+
+describe('SHMÚ observations', () => {
+  it('names files by Bratislava wall clock, summer or winter', () => {
+    // CET in November: 13:00 UTC plus five minutes is 14:05 local.
+    expect(shmuFileUrl(Date.UTC(2026, 10, 14, 13, 0), 5)).toBe(
+      'https://opendata.shmu.sk/meteorology/climate/now/data/20261114/aws1min%20-%202026-11-14%2014-05-00.json',
+    )
+    // CEST in July: the same UTC hour is 15:05 local.
+    expect(shmuFileUrl(Date.UTC(2026, 6, 14, 13, 0), 5)).toBe(
+      'https://opendata.shmu.sk/meteorology/climate/now/data/20260714/aws1min%20-%202026-07-14%2015-05-00.json',
+    )
+  })
+
+  it('reads the full-hour minute of the wanted stations and nothing else', () => {
+    const hour = Date.UTC(2026, 10, 14, 13, 0)
+    const rows = [
+      { ind_kli: 11816, minuta: '2026-11-14T13:00:00', t: 8.8, vie_pr_rych: 2.8 },
+      { ind_kli: 11816, minuta: '2026-11-14T13:05:00', t: 30, vie_pr_rych: 30 },
+      { ind_kli: 11933, minuta: '2026-11-14T13:00:00', t: -2.5, vie_pr_rych: null },
+      { ind_kli: 11841, minuta: '2026-11-14T13:00:00', t: 4.4, vie_pr_rych: 1.3 },
+    ]
+    const observed = hourlyFromSnapshot(rows, new Set(['11816', '11933']), hour)
+    expect(observed.get('11816')).toEqual({ temperature: 8.8, wind: 10.1, rain: null })
+    expect(observed.get('11933')).toEqual({ temperature: -2.5, wind: null, rain: null })
+    expect(observed.has('11841')).toBe(false)
+  })
+})
+
+describe('slovak stations in the report', () => {
+  const scoreCell = (station: string, n: number, sumAbs: number): ScoreCell => ({
+    dataset: 'live', month: '2026-07', station, source: 'ecmwf_ifs', field: 'temperature', bucket: 3,
+    ...emptyCounts(), n, sumAbs,
+  })
+
+  it('stays out of the headline aggregate until picked one by one', () => {
+    const db = openBenchmarkDb(':memory:')
+    saveScores(db, new Map([['cz', scoreCell('11518', 10, 20)], ['sk', scoreCell('11816', 5, 5)]]))
+    const aggregate = benchmarkReport(db, { dataset: 'live', field: 'temperature', station: null, month: null })
+    expect(aggregate.sources.find((source) => source.id === 'ecmwf_ifs')?.groups.short.n).toBe(10)
+    expect(aggregate.months).toEqual(['2026-07'])
+    const picked = benchmarkReport(db, { dataset: 'live', field: 'temperature', station: '11816', month: null })
+    expect(picked.sources.find((source) => source.id === 'ecmwf_ifs')?.groups.short.n).toBe(5)
   })
 })
 

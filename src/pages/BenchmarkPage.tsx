@@ -277,7 +277,7 @@ function Methodology() {
       <summary className="cursor-pointer font-medium text-foreground">Jak se to měří</summary>
       <div className="mt-3 flex flex-col gap-2">
         <p>
-          Čtyřikrát denně uložíme, co zdroje předpovídají pro 12 stanic ČHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovnáme to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
+          Čtyřikrát denně uložíme, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovnáme to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
         </p>
         <p>
           <strong className="font-medium text-foreground">Chyba</strong> je průměrná absolutní odchylka. <strong className="font-medium text-foreground">Proti konsenzu</strong> srovnává zdroj s konsenzem otevřených zdrojů jen na stanicích, měsících a předstizích, kde byl zdroj opravdu měřený, protože jinak by zdroje z lehčích stanic vypadaly lépe. <strong className="font-medium text-foreground">Zkreslení</strong> říká, jestli zdroj systematicky přestřeluje (+) nebo podstřeluje (−).
@@ -348,7 +348,7 @@ export default function BenchmarkPage() {
     <AppPage>
       <PageHeader
         title="Přesnost zdrojů"
-        eyebrow="Předpovědi proti stanicím ČHMÚ"
+        eyebrow="Předpovědi proti stanicím ČHMÚ a SHMÚ"
         description="Jak přesně kdo předpovídá, jak daleko dohlédne a jak se zpřesňuje s blížícím se časem."
         backTo="/"
       />
@@ -408,13 +408,20 @@ export default function BenchmarkPage() {
             />
           </div>
 
+          {field === 'rain' && report.stations.find((entry) => entry.id === station)?.country === 'sk' ? (
+            <p className="mb-4 text-sm text-muted-foreground">
+              Slovenské stanice neměří hodinové úhrny srážek, takže se pro ně déšť neskořuje. Vyberte jinou stanici nebo
+              jiné pole.
+            </p>
+          ) : null}
+
           {report.sources.length === 0 ? (
             <Empty className="mb-4">
               <EmptyHeader>
                 <EmptyTitle>Zatím není s čím porovnávat</EmptyTitle>
                 <EmptyDescription>
                   {dataset === 'live'
-                    ? 'Předpovědi se ukládají. První výsledky přibudou, jakmile nastane předpovězený čas a ČHMÚ zveřejní měření, obvykle do několika hodin.'
+                    ? 'Předpovědi se ukládají. První výsledky přibudou, jakmile nastane předpovězený čas a stanice zveřejní měření, obvykle do několika hodin.'
                     : 'Archiv se doplňuje na pozadí, jeden měsíc jedné stanice zhruba za půl minuty.'}
                 </EmptyDescription>
               </EmptyHeader>
@@ -487,7 +494,7 @@ export default function BenchmarkPage() {
           <Methodology />
 
           <p className="mb-4 text-xs text-muted-foreground">
-            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro naše stanice a období.
+            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro naše stanice a období.
           </p>
         </div>
       ) : null}

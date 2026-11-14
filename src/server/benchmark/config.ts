@@ -22,9 +22,15 @@ export const STATIONS = [
   { id: '11457', name: 'Churáňov', lat: 49.068333, lon: 13.615278 },
   { id: '11782', name: 'Ostrava Mošnov', lat: 49.691944, lon: 18.112778 },
   { id: '11787', name: 'Lysá hora', lat: 49.546111, lon: 18.4475 },
+  { id: '11816', name: 'Bratislava Ivanka (SK)', lat: 48.2, lon: 17.2 },
+  { id: '11968', name: 'Košice (SK)', lat: 48.6667, lon: 21.2167 },
+  { id: '11933', name: 'Štrbské Pleso (SK)', lat: 49.1167, lon: 20.0833 },
 ]
 
 export type BenchmarkStation = (typeof STATIONS)[number]
+
+/** Measured by SHMÚ instead of ČHMÚ: no hourly rain totals and no finished-month history exist there. */
+export const SLOVAK_STATION_IDS = new Set(['11816', '11968', '11933'])
 
 export const SLOT_HOURS_UTC = [1, 7, 13, 19]
 export const SLOT_MINUTE_UTC = 20

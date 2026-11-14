@@ -17,9 +17,9 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 
 | Step | When | What |
 | --- | --- | --- |
-| Snapshot | 01:20, 07:20, 13:20 and 19:20 UTC | Stores each source's hourly forecast for 18 stations, using the same parsing and merging as the home page. |
+| Snapshot | 01:20, 07:20, 13:20 and 19:20 UTC | Stores each source's hourly forecast for 18 Czech and 3 Slovak stations, using the same parsing and merging as the home page. |
 | Commercial and unofficial sources | 07:20 and 19:20 UTC, Praha and Brno only | Four loads a day per source, because of daily quotas and unclear terms. |
-| Measurements | After each snapshot | Reads ČHMÚ's 10-minute feed. It keeps three days, so a short outage loses nothing. |
+| Measurements | After each snapshot | Czech stations from ČHMÚ's 10-minute feed, which keeps three days, so a short outage loses nothing. Slovak stations from SHMÚ's per-minute feed: temperature and wind at the full hour, a few shared files per hour. Slovak stations get no rain score (the feed has no trustworthy hourly totals) and no archive (SHMÚ publishes no hourly history), and they stay out of the page's headline average until picked one by one. |
 | Scoring | After each snapshot | Adds forecasts whose time has come to the error totals. A row is marked in the same transaction, so nothing is counted twice. |
 | Archive | In the background | Scores Open-Meteo's Previous Runs for the last three finished months, one request per station and month, 30 s apart. New months join by themselves. |
 
@@ -49,7 +49,7 @@ Two consensus lines answer whether the commercial sources help: `consensus` uses
 
 ## Terms
 
-Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. Measured data is credited to ČHMÚ on the page, and the archive to Open-Meteo (CC BY 4.0).
+Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. Measured data is credited to ČHMÚ on the page, and to SHMÚ Open Data (CC BY 4.0) for the Slovak stations, and the archive to Open-Meteo (CC BY 4.0).
 
 ## Storage
 
