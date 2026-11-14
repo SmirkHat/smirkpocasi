@@ -16,6 +16,12 @@ export const STATIONS = [
   { id: '11710', name: 'Luká', lat: 49.652222, lon: 16.953333 },
   { id: '11683', name: 'Svratouch', lat: 49.735, lon: 16.034167 },
   { id: '11509', name: 'Doksany', lat: 50.45889, lon: 14.17 },
+  { id: '11414', name: 'Karlovy Vary', lat: 50.201667, lon: 12.914167 },
+  { id: '11502', name: 'Ústí nad Labem', lat: 50.68333, lon: 14.04111 },
+  { id: '11643', name: 'Pec pod Sněžkou', lat: 50.691944, lon: 15.728889 },
+  { id: '11457', name: 'Churáňov', lat: 49.068333, lon: 13.615278 },
+  { id: '11782', name: 'Ostrava Mošnov', lat: 49.691944, lon: 18.112778 },
+  { id: '11787', name: 'Lysá hora', lat: 49.546111, lon: 18.4475 },
 ]
 
 export type BenchmarkStation = (typeof STATIONS)[number]

@@ -17,7 +17,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 
 | Step | When | What |
 | --- | --- | --- |
-| Snapshot | 01:20, 07:20, 13:20 and 19:20 UTC | Stores each source's hourly forecast for 12 stations, using the same parsing and merging as the home page. |
+| Snapshot | 01:20, 07:20, 13:20 and 19:20 UTC | Stores each source's hourly forecast for 18 stations, using the same parsing and merging as the home page. |
 | Commercial and unofficial sources | 07:20 and 19:20 UTC, Praha and Brno only | Four loads a day per source, because of daily quotas and unclear terms. |
 | Measurements | After each snapshot | Reads ČHMÚ's 10-minute feed. It keeps three days, so a short outage loses nothing. |
 | Scoring | After each snapshot | Adds forecasts whose time has come to the error totals. A row is marked in the same transaction, so nothing is counted twice. |
@@ -53,4 +53,4 @@ Commercial forecasts are deleted as soon as they are scored, and the public targ
 
 ## Storage
 
-`benchmark.sqlite` holds raw open forecasts for 60 days. One slot measured 1.2 MB with its indexes, so that levels off at about 300 MB. Scores and measurements stay indefinitely and should add roughly 20 MB a year, estimated from row sizes. Back up the volume if the history matters, since live data cannot be recreated.
+`benchmark.sqlite` holds raw open forecasts for 60 days. One slot measured 1.2 MB with its indexes for 12 stations, so 18 stations level off at about 450 MB. Scores and measurements stay indefinitely and should add roughly 30 MB a year, estimated from row sizes. Back up the volume if the history matters, since live data cannot be recreated.
