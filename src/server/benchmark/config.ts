@@ -100,4 +100,4 @@ export function isOpenSource(provider: { id: string; endpoint?: string; model?: 
 }
 
 export const RAW_RETENTION_DAYS = 60
-export const ARCHIVE_MONTHS = 3
+export const ARCHIVE_MONTHS = 12

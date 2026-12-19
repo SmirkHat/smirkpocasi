@@ -21,7 +21,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 | Commercial and unofficial sources | 07:20 and 19:20 UTC, Praha and Brno only | Four loads a day per source, because of daily quotas and unclear terms. |
 | Measurements | After each snapshot | Czech stations from ČHMÚ's 10-minute feed, which keeps three days, so a short outage loses nothing. Slovak stations from SHMÚ's per-minute feed: temperature and wind at the full hour, a few shared files per hour. Slovak stations get no rain score (the feed has no trustworthy hourly totals) and no archive (SHMÚ publishes no hourly history), and they stay out of the page's headline average until picked one by one. |
 | Scoring | After each snapshot | Adds forecasts whose time has come to the error totals. A row is marked in the same transaction, so nothing is counted twice. |
-| Archive | In the background | Scores Open-Meteo's Previous Runs for the last three finished months, one request per station and month, 30 s apart. New months join by themselves. |
+| Archive | In the background | Scores Open-Meteo's Previous Runs for the last twelve finished months, one request per station and month, 30 s apart. New months join by themselves. |
 
 ## How it scores
 
