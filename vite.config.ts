@@ -26,18 +26,8 @@ export default defineConfig({
       // Registration is an inline <script> in __root.tsx (PWABuilder needs it in HTML, not React).
       injectRegister: false,
       filename: 'sw.js',
-      includeAssets: [
-        'favicon.ico',
-        'favicon.svg',
-        'favicon-96x96.png',
-        'apple-touch-icon.png',
-        'web-app-manifest-192x192.png',
-        'web-app-manifest-512x512.png',
-        'icons/icon-192.png',
-        'icons/icon-512.png',
-        'site.webmanifest',
-        'logo.svg',
-      ],
+      // Icons are left out: the browser and the system fetch those on their own.
+      includeAssets: ['logo.svg'],
       manifest: false,
       integration: {
         configureOptions(viteConfig, options) {
@@ -46,11 +36,22 @@ export default defineConfig({
         },
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
+        globPatterns: ['assets/*.{js,css,woff2}'],
+        // Rarely used, so they are cached when first needed instead of being downloaded by every visitor.
+        globIgnores: ['assets/*Italic*', 'assets/GeistMono*', 'assets/benchmark-*'],
         navigateFallback: null,
         skipWaiting: true,
         clientsClaim: true,
         runtimeCaching: [
+          {
+            // Hashed names never change their content.
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/assets/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'smirkpocasi-assets',
+              expiration: { maxEntries: 40 },
+            },
+          },
           {
             // Only answers that do not age. Weather stays out on purpose: the hooks stamp whatever
             // a fetch returns as fresh, so a cached copy would pass for current weather.
