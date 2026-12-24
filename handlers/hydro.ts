@@ -1,4 +1,5 @@
 import { parse } from 'node-html-parser';
+import { parsePragueTime } from '../src/utils/weatherMath';
 import { parseCoordinates } from './coordinates';
 import {
   fetchEaMapStations,
@@ -50,7 +51,8 @@ const PEGEL_TTL = 15 * 60 * 1000;
 
 let shmuGeoCache = null;
 let shmuGeoCacheAt = 0;
-const SHMU_GEO_TTL = 60 * 60 * 1000;
+// The same file carries the current flood level, so it must not be cached like coordinates.
+const SHMU_GEO_TTL = 5 * 60 * 1000;
 
 let shmuLevelsCache = null;
 let shmuLevelsCacheAt = 0;
@@ -58,6 +60,10 @@ const SHMU_LEVELS_TTL = 5 * 60 * 1000;
 
 const MAX_STATION_KM = 150;
 const HISTORY_POINTS = 24;
+/** Rivers rise within hours, and some feeds keep the last value of a dead gauge for months. */
+const MAX_READING_AGE_MS = 6 * 60 * 60 * 1000;
+/** In-počasí shows ČHMÚ gauges at the same coordinates; two gauges can stand 80 m apart. */
+const SAME_GAUGE_KM = 0.05;
 /** Map markers: keep a local radius so Praha doesn't download all of DE/SK. */
 const MAP_RADIUS_KM = 180;
 const MAP_MAX_MARKERS = 250;
@@ -125,13 +131,24 @@ function mapHeightHistory(raw) {
   );
 }
 
-/** % of SPA1 (or DE MW/MHW reference). */
-function computeSpaPct(height, spa1, refHigh = null) {
-  const h = finite(height);
-  if (h == null) return null;
-  const denom = finite(spa1) ?? finite(refHigh);
-  if (denom == null || denom <= 0) return null;
-  return Math.round((h / denom) * 1000) / 10;
+function percentOf(value, limit) {
+  if (value == null || limit == null || limit <= 0) return null;
+  return Math.round((value / limit) * 1000) / 10;
+}
+
+function readingTime(time) {
+  // SHMÚ writes "24.12.2026 23:15", the others ISO. Both zoneless feeds are on Prague time.
+  const slovak = String(time ?? '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4}) (\d{1,2}:\d{2})$/);
+  const text = slovak
+    ? `${slovak[3]}-${slovak[2].padStart(2, '0')}-${slovak[1].padStart(2, '0')}T${slovak[4].padStart(5, '0')}`
+    : time;
+  return text ? parsePragueTime(text).getTime() : NaN;
+}
+
+/** A reading without a time stays: In-počasí does not say when it was taken, only whether it is old. */
+function isCurrentReading(station, now = Date.now()) {
+  const takenAt = readingTime(station.time);
+  return !Number.isFinite(takenAt) || now - takenAt <= MAX_READING_AGE_MS;
 }
 
 function enrichMetrics(station) {
@@ -149,8 +166,6 @@ function enrichMetrics(station) {
   const spa2 = spaLevel(station.spa2);
   const spa3 = spaLevel(station.spa3);
   const dry = spaLevel(station.dry) ?? finite(station.dry);
-  const refHigh = spaLevel(station.refHigh);
-  const spaPct = computeSpaPct(height, spa1, refHigh);
   const history = Array.isArray(station.history) ? station.history : [];
   let trend = null;
   if (history.length >= 2) {
@@ -168,7 +183,6 @@ function enrichMetrics(station) {
     spa2,
     spa3,
     dry,
-    spaPct,
     trend,
     history,
   };
@@ -197,6 +211,8 @@ async function getMetadata() {
           spa4: spaLevel(v[13]),
           dry: spaLevel(v[9]) ?? finite(v[9]),
         },
+        flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
+        limitsApplyToFlow: v[6] === 'Q',
       };
       const key = `${String(v[2]).toLowerCase().trim()}|${String(v[3]).toLowerCase().trim()}`;
       byKey.set(key, station);
@@ -228,15 +244,41 @@ function parseSpaLimitsHTML(root) {
   return limits;
 }
 
-function computeFloodLevel(height, spa) {
-  if (height == null || !spa) return 0;
-  const spa3 = spaLevel(spa.spa3);
-  const spa2 = spaLevel(spa.spa2);
-  const spa1 = spaLevel(spa.spa1);
-  if (spa3 != null && height >= spa3) return 3;
-  if (spa2 != null && height >= spa2) return 2;
-  if (spa1 != null && height >= spa1) return 1;
+/** Null when it cannot be told, because no reading or no official limit is known. That is not the same as 0. */
+function computeFloodLevel(value, spa) {
+  const [spa1, spa2, spa3] = [spaLevel(spa?.spa1), spaLevel(spa?.spa2), spaLevel(spa?.spa3)];
+  if (value == null || (spa1 == null && spa2 == null && spa3 == null)) return null;
+  if (spa3 != null && value >= spa3) return 3;
+  if (spa2 != null && value >= spa2) return 2;
+  if (spa1 != null && value >= spa1) return 1;
   return 0;
+}
+
+/** Flood level and limits as ČHMÚ defines them. A few gauges, mostly below dams, are judged by flow and not by height. */
+export function officialFloodState(gauge, height, flow) {
+  const byFlow = Boolean(gauge?.limitsApplyToFlow);
+  const limits = (byFlow ? gauge?.flowLimits : gauge?.spaLimits) || {};
+  const value = finite(byFlow ? flow : height);
+  return {
+    floodLevel: computeFloodLevel(value, limits),
+    spaPct: percentOf(value, limits.spa1),
+    fillReference: 'SPA1',
+    // The gauge in the UI is drawn in centimetres, so flow limits have no place on it.
+    spa1: byFlow ? null : limits.spa1,
+    spa2: byFlow ? null : limits.spa2,
+    spa3: byFlow ? null : limits.spa3,
+    dry: gauge?.spaLimits?.dry ?? null,
+  };
+}
+
+function gaugeAt(meta, lat, lon) {
+  let nearest = null;
+  let nearestKm = SAME_GAUGE_KM;
+  for (const station of meta.stations) {
+    const km = distanceKm(lat, lon, station.lat, station.lon);
+    if (km <= nearestKm) [nearest, nearestKm] = [station, km];
+  }
+  return nearest;
 }
 
 async function fetchOpenDataStation(station) {
@@ -257,7 +299,6 @@ async function fetchOpenDataStation(station) {
     const flow = latestFlow?.value != null ? Number(latestFlow.value) : null;
     const waterTemperature = latestTemp?.value != null ? Number(latestTemp.value) : null;
     const time = latestHeight?.dt || latestFlow?.dt || latestTemp?.dt || null;
-    const spa = station.spaLimits || {};
 
     return enrichMetrics({
       id: station.objID,
@@ -269,11 +310,7 @@ async function fetchOpenDataStation(station) {
       flow,
       waterTemperature: Number.isFinite(waterTemperature) ? waterTemperature : null,
       time,
-      floodLevel: computeFloodLevel(height, spa),
-      spa1: spa.spa1,
-      spa2: spa.spa2,
-      spa3: spa.spa3,
-      dry: spa.dry,
+      ...officialFloodState(station, height, flow),
       history: mapHeightHistory(heightSeries),
       source: 'opendata',
       attribution: 'ČHMÚ OpenData HPPS',
@@ -333,7 +370,7 @@ async function scrapeStation(profile, metaByKey) {
 
   const key = `${profile.name.toLowerCase().trim()}|${profile.river.toLowerCase().trim()}`;
   const meta = metaByKey.get(key);
-  const spa = meta?.spaLimits || parseSpaLimitsHTML(root);
+  const gauge = meta || { spaLimits: parseSpaLimitsHTML(root) };
 
   return enrichMetrics({
     id: String(profile.seq),
@@ -345,11 +382,7 @@ async function scrapeStation(profile, metaByKey) {
     flow,
     waterTemperature: Number.isFinite(waterTemperature) ? waterTemperature : null,
     time,
-    floodLevel: computeFloodLevel(height, spa),
-    spa1: spa.spa1,
-    spa2: spa.spa2,
-    spa3: spa.spa3,
-    dry: spa.dry,
+    ...officialFloodState(gauge, height, flow),
     history: [],
     source: 'hpps-scrape',
     attribution: 'ČHMÚ HPPS',
@@ -384,7 +417,9 @@ async function ensureInpocasiCache() {
   return inpocasiCache;
 }
 
-function parseInpocasiPoint(p, lat, lon) {
+/** The feed's `z` looks like a flood level but is not: every non-zero one compared with ČHMÚ's limits was false. */
+function parseInpocasiPoint(p, lat, lon, meta) {
+  if (p.old) return null;
   const slat = finite(p.lat);
   const slon = finite(p.lng);
   if (slat == null || slon == null) return null;
@@ -406,11 +441,7 @@ function parseInpocasiPoint(p, lat, lon) {
     height,
     flow,
     time: null,
-    floodLevel: Number.isFinite(Number(p.z)) ? Number(p.z) : 0,
-    spa1: null,
-    spa2: null,
-    spa3: null,
-    dry: null,
+    ...officialFloodState(gaugeAt(meta, slat, slon), height, flow),
     history: [],
     waterTemperature: p.t != null ? Number(p.t) : null,
     source: 'in-pocasi',
@@ -420,12 +451,12 @@ function parseInpocasiPoint(p, lat, lon) {
   });
 }
 
-async function fetchInpocasiHydro(lat, lon) {
+async function fetchInpocasiHydro(lat, lon, meta) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   try {
     const points = await ensureInpocasiCache();
     return points
-      .map((p) => parseInpocasiPoint(p, lat, lon))
+      .map((p) => parseInpocasiPoint(p, lat, lon, meta))
       .filter(Boolean)
       .filter((s) => s._dist != null && s._dist <= MAX_STATION_KM)
       .sort((a, b) => a._dist - b._dist)
@@ -436,11 +467,11 @@ async function fetchInpocasiHydro(lat, lon) {
 }
 
 /** CZ In-počasí gauges for the map. */
-async function fetchInpocasiMapStations(lat, lon) {
+async function fetchInpocasiMapStations(lat, lon, meta) {
   try {
     const points = await ensureInpocasiCache();
     return points
-      .map((p) => parseInpocasiPoint(p, lat, lon))
+      .map((p) => parseInpocasiPoint(p, lat, lon, meta))
       .filter((s) => s && (s._dist == null || s._dist <= MAP_RADIUS_KM));
   } catch {
     return [];
@@ -465,16 +496,6 @@ function pegelChar(timeseries, shortname) {
   return finite(hit?.value);
 }
 
-function pegelFloodLevel(height, wSeries) {
-  const mhw = pegelChar(wSeries, 'MHW');
-  const state = String(wSeries?.currentMeasurement?.stateMnwMhw || '').toLowerCase();
-  const nsw = String(wSeries?.currentMeasurement?.stateNswHsw || '').toLowerCase();
-  if (nsw.includes('high') || nsw === 'hsw' || nsw === 'above') return 2;
-  if (mhw != null && height != null && height >= mhw) return 2;
-  if (state === 'high' || state === 'above') return 1;
-  return 0;
-}
-
 async function fetchPegelHistory(uuid) {
   try {
     const response = await fetch(`${PEGEL_BASE}/stations/${uuid}/W/measurements.json?start=P1D`, {
@@ -492,14 +513,14 @@ function mapPegelStation(s, lat, lon) {
   const slat = finite(s.latitude);
   const slon = finite(s.longitude);
   if (slat == null || slon == null) return null;
-  const wSeries = (s.timeseries || []).find((t) => t.shortname === 'W');
+  // Canal and reservoir gauges report metres above sea level, which would read as a few centimetres of water.
+  const wSeries = (s.timeseries || []).find((t) => t.shortname === 'W' && t.unit === 'cm');
   const height = finite(wSeries?.currentMeasurement?.value);
   if (height == null) return null;
   const dist =
     Number.isFinite(lat) && Number.isFinite(lon) ? distanceKm(lat, lon, slat, slon) : null;
   const mhw = pegelChar(wSeries, 'MHW');
   const mnw = pegelChar(wSeries, 'MNW');
-  const hhw = pegelChar(wSeries, 'HHW');
   const flowSeries = (s.timeseries || []).find((t) => t.shortname === 'Q');
   const tempSeries = (s.timeseries || []).find((t) => t.shortname === 'WT');
   return {
@@ -512,12 +533,14 @@ function mapPegelStation(s, lat, lon) {
     flow: finite(flowSeries?.currentMeasurement?.value),
     waterTemperature: finite(tempSeries?.currentMeasurement?.value),
     time: wSeries?.currentMeasurement?.timestamp || null,
-    floodLevel: pegelFloodLevel(height, wSeries),
-    spa1: mhw,
-    spa2: hhw,
+    // PEGELONLINE publishes long-term water marks, not the flood stages the German states declare.
+    floodLevel: null,
+    spaPct: percentOf(height, mhw),
+    fillReference: 'MHW',
+    spa1: null,
+    spa2: null,
     spa3: null,
     dry: mnw,
-    refHigh: mhw,
     source: 'pegelonline',
     attribution: 'PEGELONLINE (WSV)',
     country: 'DE',
@@ -596,8 +619,8 @@ async function getShmuGeojson() {
       river,
       lat,
       lon,
-      floodLevel: Number(feature.properties?.pa) || 0,
-      status: Number(feature.properties?.status) || 0,
+      // `pa` is SHMÚ's own flood stage: their map colours stations by it. Status 0 means the gauge is switched off.
+      floodLevel: Number(feature.properties?.status) === 0 ? null : finite(feature.properties?.pa),
     });
   }
   shmuGeoCache = byId;
@@ -698,7 +721,9 @@ async function enrichShmuStation(base) {
     dry: null,
     history,
     waterTemperature,
-    floodLevel: base.floodLevel || computeFloodLevel(height, spa),
+    floodLevel: base.floodLevel ?? computeFloodLevel(height, spa),
+    spaPct: percentOf(height, spa.spa1),
+    fillReference: 'SPA1',
     source: 'shmu',
     attribution: 'SHMÚ',
     country: 'SK',
@@ -727,7 +752,7 @@ async function fetchShmuNearby(lat, lon) {
         height,
         flow: null,
         time: level?.time || null,
-        floodLevel: station.floodLevel || 0,
+        floodLevel: station.floodLevel,
         _dist: dist,
       });
     }
@@ -764,7 +789,7 @@ async function fetchShmuMapStations(lat, lon) {
           height,
           flow: null,
           time: level?.time || null,
-          floodLevel: station.floodLevel || 0,
+          floodLevel: station.floodLevel,
           spa1: null,
           spa2: null,
           spa3: null,
@@ -815,7 +840,7 @@ function toMapMarker(s) {
     lon,
     height: finite(s.height),
     flow: finite(s.flow),
-    floodLevel: Number(s.floodLevel) || 0,
+    floodLevel: finite(s.floodLevel),
     spaPct: finite(s.spaPct),
     source: s.source || '',
     country: s.country || '',
@@ -913,11 +938,11 @@ export default async function handler(req, res) {
         );
 
         let profiles = stations.filter(Boolean);
-        const extras = await fetchInpocasiHydro(lat, lon);
+        const extras = await fetchInpocasiHydro(lat, lon, meta);
         if (extras.length) {
           profiles = mergeStations(profiles, extras).slice(0, 12);
         }
-        const mapStations = await fetchInpocasiMapStations(lat, lon);
+        const mapStations = await fetchInpocasiMapStations(lat, lon, meta);
         return { profiles, mapStations };
       })());
     }
@@ -1016,8 +1041,8 @@ export default async function handler(req, res) {
     let valid = [];
     const mapLists = [];
     for (const part of parts) {
-      if (part.profiles?.length) valid = mergeStations(valid, part.profiles);
-      if (part.mapStations?.length) mapLists.push(part.mapStations);
+      if (part.profiles?.length) valid = mergeStations(valid, part.profiles.filter((s) => isCurrentReading(s)));
+      if (part.mapStations?.length) mapLists.push(part.mapStations.filter((s) => isCurrentReading(s)));
     }
 
     if (!valid.length && !mapLists.some((list) => list.length)) {

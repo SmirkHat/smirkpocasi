@@ -47,23 +47,9 @@ function spaLevel(value) {
   return n != null && n > 0 ? n : null;
 }
 
-function computeSpaPct(height, spa1, refHigh = null) {
-  const h = finite(height);
-  if (h == null) return null;
-  const denom = spaLevel(spa1) ?? spaLevel(refHigh);
-  if (denom == null || denom <= 0) return null;
-  return Math.round((h / denom) * 1000) / 10;
-}
-
-function computeFloodLevel(height, spa) {
-  if (height == null || !spa) return 0;
-  const spa3 = spaLevel(spa.spa3);
-  const spa2 = spaLevel(spa.spa2);
-  const spa1 = spaLevel(spa.spa1);
-  if (spa3 != null && height >= spa3) return 3;
-  if (spa2 != null && height >= spa2) return 2;
-  if (spa1 != null && height >= spa1) return 1;
-  return 0;
+function percentOf(value, limit) {
+  if (value == null || limit == null) return null;
+  return Math.round((value / limit) * 1000) / 10;
 }
 
 function downsampleSeries(points, maxPoints = HISTORY_POINTS) {
@@ -102,11 +88,7 @@ function roundFlow(value) {
 
 function enrich(station) {
   const height = finite(station.height) != null ? Math.round(finite(station.height) * 10) / 10 : null;
-  const spa1 = spaLevel(station.spa1);
-  const spa2 = spaLevel(station.spa2);
-  const spa3 = spaLevel(station.spa3);
   const dry = spaLevel(station.dry) ?? finite(station.dry);
-  const refHigh = spaLevel(station.refHigh);
   const history = Array.isArray(station.history) ? station.history : [];
   let trend = null;
   if (history.length >= 2) {
@@ -120,14 +102,12 @@ function enrich(station) {
     ...station,
     height,
     flow: roundFlow(station.flow),
-    spa1,
-    spa2,
-    spa3,
     dry,
-    spaPct: computeSpaPct(height, spa1, refHigh),
+    spaPct: percentOf(height, spaLevel(station.refHigh)),
     trend,
     history,
-    floodLevel: station.floodLevel || computeFloodLevel(height, { spa1, spa2, spa3 }),
+    // None of these networks publishes a flood stage in the feed we read, so the level is unknown, not 0.
+    floodLevel: null,
   };
 }
 
@@ -221,9 +201,6 @@ export async function fetchHubeauNearby(lat, lon) {
             flow: obs.flow,
             time: obs.time,
             history: obs.history,
-            spa1: null,
-            spa2: null,
-            spa3: null,
             dry: null,
             source: 'hubeau',
             attribution: "Hub'Eau Hydrométrie",
@@ -281,9 +258,6 @@ export async function fetchHubeauMapStations(lat, lon) {
           flow: null,
           time: obs.time,
           history: [],
-          spa1: null,
-          spa2: null,
-          spa3: null,
           dry: null,
           source: 'hubeau',
           attribution: "Hub'Eau Hydrométrie",
@@ -299,7 +273,7 @@ export async function fetchHubeauMapStations(lat, lon) {
   }
 }
 
-// Environment Agency (UK) — level m→cm; typicalRangeHigh as SPA1 stand-in
+// Environment Agency (UK) — level m→cm; fill is measured against the top of the typical range
 
 function eaNotationFromMeasure(measureUri) {
   const m = String(measureUri || '').match(/\/measures\/([^/]+)/);
@@ -357,8 +331,7 @@ async function eaEnrichDetail(station) {
     const json = await fetchJson(station.href);
     const item = json.items;
     const scale = item?.stageScale;
-    const spa1 = scale?.typicalRangeHigh != null ? Number(scale.typicalRangeHigh) * 100 : null;
-    const spa3 = scale?.maxOnRecord?.value != null ? Number(scale.maxOnRecord.value) * 100 : null;
+    const refHigh = scale?.typicalRangeHigh != null ? Number(scale.typicalRangeHigh) * 100 : null;
     const dry = scale?.typicalRangeLow != null ? Number(scale.typicalRangeLow) * 100 : null;
     let history = [];
     const levelMeasure = (item?.measures || []).find(
@@ -373,7 +346,7 @@ async function eaEnrichDetail(station) {
           .reverse(),
       );
     }
-    return { ...station, spa1, spa2: null, spa3, dry, history };
+    return { ...station, refHigh, dry, history };
   } catch {
     return station;
   }
@@ -404,11 +377,9 @@ export async function fetchEaNearby(lat, lon) {
           flow: null,
           time: reading?.time || null,
           history: s.history || [],
-          spa1: s.spa1 ?? null,
-          spa2: null,
-          spa3: s.spa3 ?? null,
           dry: s.dry ?? null,
-          refHigh: s.spa1 ?? null,
+          refHigh: s.refHigh ?? null,
+          fillReference: 'běžného maxima',
           source: 'ea',
           attribution: 'Environment Agency',
           country: 'UK',
@@ -445,9 +416,6 @@ export async function fetchEaMapStations(lat, lon) {
           flow: null,
           time: reading.time,
           history: [],
-          spa1: null,
-          spa2: null,
-          spa3: null,
           dry: null,
           source: 'ea',
           attribution: 'Environment Agency',
@@ -558,9 +526,6 @@ export async function fetchUsgsNearby(lat, lon) {
         flow: s.flow,
         time: s.time,
         history: mapHistory(s.heightHistory),
-        spa1: null,
-        spa2: null,
-        spa3: null,
         dry: null,
         source: 'usgs',
         attribution: 'USGS',
@@ -594,9 +559,6 @@ export async function fetchUsgsMapStations(lat, lon) {
           flow: s.flow,
           time: s.time,
           history: [],
-          spa1: null,
-          spa2: null,
-          spa3: null,
           dry: null,
           source: 'usgs',
           attribution: 'USGS',
@@ -646,9 +608,6 @@ function mapImgwRow(row, lat, lon) {
     waterTemperature,
     time: row.stan_wody_data_pomiaru || row.temperatura_wody_data_pomiaru || null,
     history: [],
-    spa1: null,
-    spa2: null,
-    spa3: null,
     dry: null,
     source: 'imgw',
     attribution: 'IMGW-PIB',
@@ -703,7 +662,11 @@ async function getIeFeatures() {
   return ieCache;
 }
 
+/** Every station sends several sensors through one `value`: 0001 is the water level, others temperature or battery voltage. */
+const IE_LEVEL_SENSOR = '0001';
+
 function mapIeFeature(f, lat, lon) {
+  if (f.properties?.sensor_ref !== IE_LEVEL_SENSOR) return null;
   const coords = f.geometry?.coordinates;
   const slon = finite(coords?.[0]);
   const slat = finite(coords?.[1]);
@@ -721,9 +684,6 @@ function mapIeFeature(f, lat, lon) {
     flow: null,
     time: f.properties?.datetime || null,
     history: [],
-    spa1: null,
-    spa2: null,
-    spa3: null,
     dry: null,
     source: 'opw',
     attribution: 'OPW waterlevel.ie',
@@ -787,9 +747,6 @@ function mapCaFeature(f, lat, lon) {
     flow,
     time: p.DATETIME || null,
     history: [],
-    spa1: null,
-    spa2: null,
-    spa3: null,
     dry: null,
     source: 'wsc',
     attribution: 'ECCC Water Survey of Canada',
@@ -910,9 +867,6 @@ function mapChStation(s, lat, lon) {
     waterTemperature: s.waterTemperature,
     time: s.time,
     history: [],
-    spa1: null,
-    spa2: null,
-    spa3: null,
     dry: null,
     source: 'bafu',
     attribution: 'BAFU/FOEN via Existenz',

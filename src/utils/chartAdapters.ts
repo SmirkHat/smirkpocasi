@@ -39,7 +39,7 @@ export function adaptHydroLevels(profiles, limit = 5) {
       shortLabel: String(label || '').slice(0, 12),
       river: formatHydroName(profile.river || ''),
       height: finite(profile.height) ?? 0,
-      floodLevel: Number(profile.floodLevel) || 0,
+      floodLevel: finite(profile.floodLevel),
       flow: finite(profile.flow),
       waterTemperature: finite(profile.waterTemperature),
       spaPct: finite(profile.spaPct),

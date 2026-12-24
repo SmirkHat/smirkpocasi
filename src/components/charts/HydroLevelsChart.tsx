@@ -27,7 +27,7 @@ export default function HydroLevelsChart({ profiles, limit = 8 }) {
 
   return (
     <ChartFrame
-      label="Naplnění ke stupni SPA 1 (CZ) / MHW (DE)"
+      label="Naplnění ke stupni SPA 1, v Německu k MHW, v Británii k běžnému maximu"
       height={Math.max(160, data.length * 36)}
       className="mb-4"
     >
@@ -55,7 +55,7 @@ export default function HydroLevelsChart({ profiles, limit = 8 }) {
             x={100}
             stroke={theme.warning}
             strokeDasharray="4 4"
-            label={{ value: 'SPA1', fill: theme.warning, fontSize: 10, position: 'insideTopRight' }}
+            label={{ value: '100 %', fill: theme.warning, fontSize: 10, position: 'insideTopRight' }}
           />
           <Tooltip
             content={

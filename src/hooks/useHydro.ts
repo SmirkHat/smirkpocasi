@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
 import { apiUrl } from '@/lib/apiBase'
 
-const CACHE_KEY = 'smirkpocasi:last-hydro-v8'
+const CACHE_KEY = 'smirkpocasi:last-hydro-v9'
 const FRESH_MS = 10 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 

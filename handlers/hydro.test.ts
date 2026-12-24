@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { officialFloodState } from './hydro'
+
+const NOW = Date.parse('2026-12-24T22:20:00Z')
+
+// Rows of ČHMÚ's meta1.json: limits in cm at 10-12, in m³/s at 17-19, and which of them applies at 6.
+const GAUGES = [
+  ['0-203-1-098000', '098000', 'Bakov nad Jizerou', 'Jizera', 50.4836822, 14.927934, 'H', 'vodní stav', 'CM', 124, 480, 510, 540, 571, 'průtok', 'M3_S', 5.38, 154, 174, 329, 576, 1],
+  ['0-203-1-091950', '091950', 'Sedmihorky', 'Libuňka', 50.5581139, 15.1955115, 'H', 'vodní stav', 'CM', 52, 235, 300, 360, 356, 'průtok', 'M3_S', 0.111, 10.3, 15.5, 26.9, 25, 0],
+  ['0-203-1-236000', '236000', 'Dolní Libchava', 'Šporka', 50.6892712, 14.511949, 'H', 'vodní stav', 'CM', null, null, null, null, 306, 'průtok', 'M3_S', null, null, null, null, 36.7, 0],
+  ['0-203-1-466000', '466000', 'Hubenov pod přehradou', 'Maršovský potok', 49.3919117, 15.4895316, 'Q', 'vodní stav', 'CM', 2.9, 45.9, 66.9, 93.9, 131.9, 'průtok', 'M3_S', 0.005, 2, 4, 7, 11.8, 0],
+]
+
+// Recorded on 24 December 2026, when no Czech river was in flood.
+const POINTS = [
+  { id: 'bakov-nad-jizerou-jizera', p: 81.4, h: 347, t: 5.2, z: 2, name: 'Jizera: Bakov nad Jizerou', lat: 50.4837, lng: 14.9279, old: false },
+  { id: 'sedmihorky-libunka', p: 5.1, h: 147, t: 5.2, z: 3, name: 'Libuňka: Sedmihorky', lat: 50.5581, lng: 15.1955, old: false },
+  { id: 'dolni-libchava-sporka', p: 3.7, h: 62, t: null, z: 3, name: 'Šporka: Dolní Libchava', lat: 50.6893, lng: 14.5119, old: false },
+  { id: 'hubenov-pod-prehradou-marsovsky-potok', p: null, h: -7, t: null, z: 0, name: 'Maršovský potok: Hubenov pod přehradou', lat: 49.3919, lng: 15.4895, old: false },
+]
+
+const PEGEL = (longname: string, unit: string, value: number, timestamp: string) => ({
+  uuid: longname,
+  longname,
+  latitude: 51.64,
+  longitude: 7.38,
+  water: { longname: 'LIPPE' },
+  timeseries: [
+    { shortname: 'W', unit, currentMeasurement: { value, timestamp }, characteristicValues: [{ shortname: 'MHW', value: 400 }] },
+  ],
+})
+
+async function hydroAt(lat: number, lon: number, upstream: (url: string) => unknown) {
+  vi.stubGlobal('fetch', async (url: string) => {
+    const body = upstream(url)
+    return body === undefined ? new Response(null, { status: 503 }) : Response.json(body)
+  })
+  vi.resetModules()
+  const { default: handler } = await import('./hydro')
+  let payload: any
+  const res = {
+    setHeader() {},
+    status() {
+      return this
+    },
+    json(body: unknown) {
+      payload = body
+    },
+  }
+  await handler({ method: 'GET', query: { lat: String(lat), lon: String(lon) } }, res)
+  return payload
+}
+
+function czechFeeds(points: unknown[]) {
+  return (url: string) => {
+    if (url.includes('meta1.json')) return { data: { data: { values: GAUGES } } }
+    if (url.includes('in-pocasi')) return { points }
+    return undefined
+  }
+}
+
+function marker(payload: any, name: string) {
+  return payload.mapStations.find((station: { name: string }) => station.name === name)
+}
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW)
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('Czech flood levels', () => {
+  it('come from ČHMÚ limits, not from the z field of In-počasí', async () => {
+    const payload = await hydroAt(50.42, 14.91, czechFeeds(POINTS))
+    expect(marker(payload, 'Bakov nad Jizerou')).toMatchObject({ height: 347, floodLevel: 0, spaPct: 72.3 })
+    expect(marker(payload, 'Sedmihorky')).toMatchObject({ height: 147, floodLevel: 0, spaPct: 62.6 })
+  })
+
+  it('stay unknown where ČHMÚ publishes no limits or the needed reading is missing', async () => {
+    const payload = await hydroAt(50.42, 14.91, czechFeeds(POINTS))
+    expect(marker(payload, 'Dolní Libchava')).toMatchObject({ height: 62, floodLevel: null, spaPct: null })
+    expect(marker(payload, 'Hubenov pod přehradou')).toMatchObject({ height: -7, floodLevel: null, spaPct: null })
+  })
+
+  it('still report a real flood', async () => {
+    const flood = { ...POINTS[0], h: 515, z: 0 }
+    const payload = await hydroAt(50.42, 14.91, czechFeeds([flood]))
+    expect(marker(payload, 'Bakov nad Jizerou').floodLevel).toBe(2)
+  })
+
+  it('are judged by flow below a dam, whatever the height says', () => {
+    const gauge = {
+      limitsApplyToFlow: true,
+      spaLimits: { spa1: 45.9, spa2: 66.9, spa3: 93.9 },
+      flowLimits: { spa1: 2, spa2: 4, spa3: 7 },
+    }
+    expect(officialFloodState(gauge, 10, 4.5)).toMatchObject({ floodLevel: 2, spaPct: 225, spa1: null })
+    expect(officialFloodState(gauge, 99, 0.1)).toMatchObject({ floodLevel: 0 })
+  })
+
+  it('are not shown for a gauge In-počasí marks as old', async () => {
+    const payload = await hydroAt(50.42, 14.91, czechFeeds([{ ...POINTS[0], old: true }, POINTS[1]]))
+    expect(marker(payload, 'Bakov nad Jizerou')).toBeUndefined()
+    expect(marker(payload, 'Sedmihorky')).toBeDefined()
+  })
+})
+
+describe('foreign gauges', () => {
+  it('drops readings that are hours old or not in centimetres, and claims no flood stage', async () => {
+    const stations = [
+      PEGEL('HALTERN', 'cm', 420, '2026-12-24T23:00:00+01:00'),
+      PEGEL('DEAD GAUGE', 'cm', 500, '2026-12-03T06:00:00+01:00'),
+      PEGEL('WALTROP', 'm+NN', 56.56, '2026-12-24T23:00:00+01:00'),
+    ]
+    const payload = await hydroAt(51.64, 7.38, (url) => (url.includes('stations.json') ? stations : undefined))
+    expect(payload.profiles.map((station: { name: string }) => station.name)).toEqual(['HALTERN'])
+    expect(payload.profiles[0]).toMatchObject({ floodLevel: null, spaPct: 105, fillReference: 'MHW', spa1: null })
+  })
+
+  it('reads the water level sensor of Irish stations, not their battery voltage', async () => {
+    const feature = (sensor_ref: string, value: string) => ({
+      geometry: { coordinates: [-7.57, 54.84] },
+      properties: { station_ref: '0000001041', station_name: 'Sandy Mills', sensor_ref, value, datetime: '2026-12-24T22:15:00Z' },
+    })
+    const features = [feature('0003', '12.78'), feature('0002', '9.9'), feature('0001', '0.686')]
+    const payload = await hydroAt(54.84, -7.57, (url) => (url.includes('waterlevel.ie') ? { features } : undefined))
+    expect(payload.profiles.map((station: { height: number }) => station.height)).toEqual([68.6])
+  })
+})

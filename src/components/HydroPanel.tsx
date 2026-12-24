@@ -119,8 +119,8 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
         {withSpa.length ? (
           <>
             <p className="mb-2 text-xs text-muted-foreground">
-              Graf ukazuje naplnění ke stupni SPA&nbsp;1 (v Německu k průměrné povodňové hladině MHW) —
-              absolutní centimetry mezi řekami nelze srovnávat.
+              Graf ukazuje naplnění ke stupni SPA&nbsp;1 (v Německu k průměrné povodňové hladině MHW, v Británii
+              k běžnému maximu) — absolutní centimetry mezi řekami nelze srovnávat.
             </p>
             <HydroLevelsChart profiles={profiles} limit={limit} />
           </>
@@ -155,7 +155,8 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
                     {p.waterTemperature != null ? (
                       <span>Teplota {Number(p.waterTemperature).toFixed(1)} °C</span>
                     ) : null}
-                    {p.spaPct != null ? <span>{Math.round(p.spaPct)} % SPA1</span> : null}
+                    {p.spaPct != null ? <span>{Math.round(p.spaPct)} % {p.fillReference ?? 'SPA1'}</span> : null}
+                    {p.time == null ? <span>čas měření neuveden</span> : null}
                     {trend ? (
                       <span className={cn(p.trend > 0 ? 'text-warning' : 'text-success')}>{trend}</span>
                     ) : null}
