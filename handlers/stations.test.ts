@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { normalizeInpocasiStation } from '../src/api/normalizers/inpocasi'
 import { normalizeNeighborStation } from '../src/api/normalizers/neighborStation'
-import { buildCurrentRain, publicSource } from '../src/utils/consensusCore'
+import { PROVIDERS } from '../src/config/providers'
+import { buildCurrentRain, buildResult, publicSource } from '../src/utils/consensusCore'
 import geosphere from './geosphere'
+import imgw from './imgw'
 import inpocasi from './inpocasi-stations'
 
 const NOW = Date.parse('2026-12-24T21:50:00Z')
@@ -46,5 +48,21 @@ describe('station rain', () => {
     const source = publicSource({ id: 'inpocasi' }, normalizeInpocasiStation(body), 'ok')
     expect(source.precipitation).toBeNull()
     expect(source.weatherCode).toBeNull()
+  })
+})
+
+describe('station altitude', () => {
+  it('does not let the frost on Śnieżka cool down the valley under it', async () => {
+    const synop = [{ id_stacji: '12510', temperatura: '-1.5', data_pomiaru: '2026-12-24', godzina_pomiaru: '21' }]
+    const body = await answer(imgw, 50.694, 15.733, () => synop)
+    expect(body.station).toMatchObject({ name: 'Śnieżka', altitude: 1613 })
+
+    const model = { temperature: 3, humidity: 80, weatherCode: 3, raw: { elevation: 770 } }
+    const values: Record<string, unknown> = { icon_d2: model, ecmwf_ifs: model, gfs: model, imgw: normalizeNeighborStation(body) }
+    const settled = PROVIDERS.filter((provider) => provider.enabled).map(({ id }) => ({
+      status: 'fulfilled',
+      value: values[id] ?? { providerStatus: 'not-applicable' },
+    }))
+    expect(buildResult(settled, NOW).consensus.temperature).toBeCloseTo(3, 1)
   })
 })

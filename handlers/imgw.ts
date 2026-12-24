@@ -67,6 +67,7 @@ export default async function handler(req, res) {
         distance: nearest.distance,
         lat: nearest.lat,
         lon: nearest.lon,
+        altitude: nearest.altitude ?? null,
       },
       current: {
         time,
