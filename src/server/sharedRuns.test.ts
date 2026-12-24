@@ -25,15 +25,36 @@ describe('sharedRun', () => {
     expect(run).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps an unfinished call shared however long it takes', async () => {
+  it('shares a call that is still running', async () => {
     let finish: (value: string) => void = () => undefined
     const run = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)))
     const first = sharedRun('slow', PLACE, run, expiresAfter(1000))
-    vi.mocked(Date.now).mockReturnValue(at('21:36:30'))
+    vi.mocked(Date.now).mockReturnValue(at('21:36:09'))
     const second = sharedRun('slow', PLACE, run, expiresAfter(1000))
     finish('done')
     expect(await Promise.all([first, second])).toEqual(['done', 'done'])
     expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not hand out a call that started before the host slept', async () => {
+    let finish: (value: string) => void = () => undefined
+    const run = vi.fn().mockImplementationOnce(() => new Promise<string>((resolve) => (finish = resolve))).mockResolvedValue('now')
+    const ask = () => sharedRun('sleeping', PLACE, run, expiresAfter(15 * 60_000))
+    const before = ask()
+    vi.mocked(Date.now).mockReturnValue(at('23:36:00'))
+    expect(await ask()).toBe('now')
+    finish('two hours ago')
+    await before
+    expect(await ask()).toBe('now')
+  })
+
+  it('does not keep a value for longer because the clock was set back', async () => {
+    const run = vi.fn(async () => 'x')
+    const ask = () => sharedRun('clock', PLACE, run, expiresAfter(60_000))
+    await ask()
+    vi.mocked(Date.now).mockReturnValue(at('20:36:00'))
+    await ask()
+    expect(run).toHaveBeenCalledTimes(2)
   })
 
   it('retries a failure after 45 s, not after the full lifetime', async () => {
@@ -48,7 +69,10 @@ describe('sharedRun', () => {
 })
 
 describe('untilNextOpenMeteoStep', () => {
-  const answer = (time: string) => ({ current: { time: `2026-12-24T${time}` }, utc_offset_seconds: 3600 })
+  const answer = (time: string, interval = 900) => ({
+    current: { time: `2026-12-24T${time}`, interval },
+    utc_offset_seconds: 3600,
+  })
 
   it('ends with the quarter hour the answer describes', () => {
     expect(untilNextOpenMeteoStep(answer('22:30'), at('21:36:00'))).toBe(at('21:45:00'))
@@ -60,6 +84,8 @@ describe('untilNextOpenMeteoStep', () => {
 
   it('uses the request time for models that have no current block or move it hourly', () => {
     expect(untilNextOpenMeteoStep({}, at('21:36:00'))).toBe(at('21:45:00'))
-    expect(untilNextOpenMeteoStep(answer('22:00'), at('21:36:00'))).toBe(at('21:45:00'))
+    // GEM: in the second quarter of an hour its full hour looks exactly like an answer that is one step late.
+    expect(untilNextOpenMeteoStep(answer('22:00', 3600), at('21:16:00'))).toBe(at('21:30:00'))
+    expect(untilNextOpenMeteoStep(answer('22:00', 3600), at('21:36:00'))).toBe(at('21:45:00'))
   })
 })
