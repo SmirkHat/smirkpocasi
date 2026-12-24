@@ -1,11 +1,19 @@
 import { formatTime } from './formatters';
-import { aladinIconAt, aladinIconToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
+import {
+  ALADIN_RAIN_LAG_HOURS,
+  aladinIconAt,
+  aladinIconToWeatherCode,
+  metersPerSecondToKmh,
+  parseOpenMeteoTime,
+  parsePragueTime,
+} from './weatherMath';
 import {
   ROBUST_FIELD,
   isWetWeatherCode,
   robustAggregate,
   robustAggregateDetails,
   weatherCodeConsensus,
+  weatherCodeOfHour,
   type AggregateExclusionReason,
   type WeightedValue,
 } from './robustAggregate';
@@ -18,6 +26,7 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 export type HourlyPoint = {
   key: string;
   dayKey: string;
+  /** Start of the hour. Temperature and wind are read at it, rain falls between it and the next one. */
   time: Date;
   temperature: number | null;
   precipMm: number | null;
@@ -239,11 +248,14 @@ export function ingestAladinHourly(map: HourMap, aladin: any, weight = 5, source
     row.sources.add(sourceId);
     pushMetric(row.temps, finite(temp[i]), weight, sourceId);
     // Dry hours often come as -0.0002 mm. Dropped as invalid, they left Aladin voting only when it rains.
-    const rain = finite(precip[i]);
+    const rain = finite(precip[i + ALADIN_RAIN_LAG_HOURS]);
     pushMetric(row.precips, rain === null ? null : Math.max(0, rain), weight, sourceId);
     pushMetric(row.winds, metersPerSecondToKmh(wind[i]), weight, sourceId);
     pushMetric(row.dirs, finite(dir[i]), weight, sourceId);
-    const code = aladinIconToWeatherCode(aladinIconAt(icons, i));
+    const code = weatherCodeOfHour(
+      aladinIconToWeatherCode(aladinIconAt(icons, i)),
+      aladinIconToWeatherCode(aladinIconAt(icons, i + ALADIN_RAIN_LAG_HOURS)),
+    );
     if (code != null) row.codes.push({ value: code, weight, source: sourceId });
   }
 }

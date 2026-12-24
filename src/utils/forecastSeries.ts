@@ -3,7 +3,12 @@
  * Full provider `raw` stays off public sources / localStorage.
  */
 
-import { symbolCodeToWeatherCode } from './weatherMath';
+import { weatherCodeOfHour } from './robustAggregate';
+import { ALADIN_RAIN_LAG_HOURS, symbolCodeToWeatherCode } from './weatherMath';
+
+const FORECAST_DAYS = 7;
+/** The rain of the last hour before midnight is stamped with the next midnight, so we ask for a day more than we show. */
+export const REQUESTED_FORECAST_DAYS = FORECAST_DAYS + 1;
 
 function pickArray(hourly, ...keys) {
   for (const key of keys) {
@@ -12,11 +17,33 @@ function pickArray(hourly, ...keys) {
   return null;
 }
 
+/**
+ * In the app every hour starts at its time: 14:00 means the temperature at 14:00 and the rain from 14:00 to 15:00.
+ * Open-Meteo stamps rain, its probability and rain codes with the end of their hour, so those move one row up.
+ */
+export function hoursFromTheirStart(hourly, days = FORECAST_DAYS) {
+  if (!hourly?.time?.length) return hourly;
+  const dayOf = (time) => String(time).slice(0, 10);
+  const lastDay = [...new Set<string>(hourly.time.map(dayOf))].slice(0, days).at(-1);
+  const rows = hourly.time.filter((time) => dayOf(time) <= lastDay).map((_, row) => row);
+
+  return Object.fromEntries(
+    Object.entries<any>(hourly).map(([key, values]) => {
+      if (key === 'precipitation' || key === 'precipitation_probability') return [key, rows.map((row) => values[row + 1] ?? null)];
+      if (key === 'weather_code' || key === 'weathercode') {
+        return [key, rows.map((row) => weatherCodeOfHour(values[row] ?? null, values[row + 1] ?? null))];
+      }
+      return [key, rows.map((row) => values[row])];
+    }),
+  );
+}
+
 export function slimOpenMeteoHourly(raw) {
-  const hourly = raw?.hourly;
-  if (!hourly?.time?.length || hourly.time.length < 2) return null;
+  if (!raw?.hourly?.time?.length || raw.hourly.time.length < 2) return null;
+  const hourly: any = hoursFromTheirStart(raw.hourly);
   return {
     utc_offset_seconds: raw.utc_offset_seconds,
+    rainLagHours: 1,
     time: hourly.time,
     temperature_2m: pickArray(hourly, 'temperature_2m'),
     precipitation: pickArray(hourly, 'precipitation'),
@@ -33,6 +60,7 @@ export function slimAladinForecast(raw) {
   return {
     forecastTimeIso: raw.forecastTimeIso,
     forecastLength: raw.forecastLength,
+    rainLagHours: ALADIN_RAIN_LAG_HOURS,
     weatherIconNames: Array.isArray(raw.weatherIconNames) ? raw.weatherIconNames : [],
     parameterValues: {
       PRECIPITATION_TOTAL: values.PRECIPITATION_TOTAL || [],
@@ -120,18 +148,24 @@ export function slimStepsForecast(steps) {
 export function slimSmhiForecast(raw) {
   const series = raw?.timeSeries;
   if (!Array.isArray(series) || series.length < 2) return null;
-  const steps = series.map((item) => {
+  const steps = series.flatMap((item) => {
     const data = item?.data || {};
-    return {
-      time: item.time,
-      temperature: data.air_temperature ?? null,
-      precipitation: data.precipitation_amount_mean ?? data.precipitation_amount_max ?? null,
-      precipitationProbability: data.probability_of_precipitation ?? null,
-      windSpeed: data.wind_speed == null ? null : Number(data.wind_speed) * 3.6,
-      windDirection: data.wind_from_direction ?? null,
-    };
+    return [
+      {
+        time: item.time,
+        temperature: data.air_temperature ?? null,
+        windSpeed: data.wind_speed == null ? null : Number(data.wind_speed) * 3.6,
+        windDirection: data.wind_from_direction ?? null,
+      },
+      {
+        // Each answer says when the interval of its rain began.
+        time: item.intervalParametersStartTime ?? item.time,
+        precipitation: data.precipitation_amount_mean ?? data.precipitation_amount_max ?? null,
+        precipitationProbability: data.probability_of_precipitation ?? null,
+      },
+    ];
   });
-  return slimStepsForecast(steps);
+  return { ...slimStepsForecast(steps), rainLagHours: 1 };
 }
 
 export function slimFmiForecast(raw) {
@@ -340,21 +374,22 @@ export function slimOpenWeatherMapForecast(raw) {
     const pop =
       item.pop == null || !Number.isFinite(Number(item.pop)) ? null : Number(item.pop) * 100;
     const windKmh = item.wind?.speed == null ? null : Number(item.wind.speed) * 3.6;
-    // OWM 3h step → three hourly slots ending at dt.
+    // One 3h step → three hourly slots ending at dt. "Rain volume for last 3 hours" starts an hour before them.
     for (let back = 2; back >= 0; back -= 1) {
-      const time = new Date(end.getTime() - back * 60 * 60 * 1000);
-      steps.push({
-        time: time.toISOString(),
-        temperature: item.main?.temp ?? null,
-        precipitation: precipHour,
-        precipitationProbability: pop,
-        windSpeed: windKmh,
-        windDirection: item.wind?.deg ?? null,
-      });
+      const hoursBeforeEnd = (hours) => new Date(end.getTime() - hours * 60 * 60 * 1000).toISOString();
+      steps.push(
+        {
+          time: hoursBeforeEnd(back),
+          temperature: item.main?.temp ?? null,
+          windSpeed: windKmh,
+          windDirection: item.wind?.deg ?? null,
+        },
+        { time: hoursBeforeEnd(back + 1), precipitation: precipHour, precipitationProbability: pop },
+      );
     }
   }
 
-  return steps.length ? { steps } : null;
+  return steps.length ? { steps, rainLagHours: 1 } : null;
 }
 
 /**

@@ -204,6 +204,16 @@ export function weatherCodeConsensus(entries: WeightedValue[]): number | null {
   return weightedMode(strongest)
 }
 
+/**
+ * One code for the hour between two readings. The sky is described by the code at its start, rain by the code
+ * that covers the hour itself, and a sky seen through rain that has just ended by whatever follows.
+ */
+export function weatherCodeOfHour(atStart: number | null, duringHour: number | null): number | null {
+  if (duringHour !== null && isWetWeatherCode(duringHour)) return duringHour
+  if (atStart !== null && !isWetWeatherCode(atStart)) return atStart
+  return duringHour
+}
+
 /** Field tolerances / hard limits — shared by current + hourly consensus. */
 export const ROBUST_FIELD = {
   temperature: { tolerance: 4, limits: [-70, 60] as [number, number] },

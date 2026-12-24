@@ -5,18 +5,15 @@ export function firstDailyValue(daily, key) {
   return Array.isArray(values) ? values[0] : null;
 }
 
-export function nextHourlyValue(hourly, key, utcOffsetSeconds) {
+/** Value of the hour we are in. Every hour starts at its time. */
+export function currentHourlyValue(hourly, key, utcOffsetSeconds) {
   const times = hourly?.time;
   const values = hourly?.[key];
   if (!Array.isArray(times) || !Array.isArray(values)) return null;
 
-  const now = Date.now();
-  const index = times.findIndex((time, itemIndex) => {
-    const value = values[itemIndex];
-    return value !== null && value !== undefined && parseOpenMeteoTime(time, utcOffsetSeconds).getTime() >= now;
-  });
-
-  return index === -1 ? null : values[index];
+  const hoursAgo = (time) => (Date.now() - parseOpenMeteoTime(time, utcOffsetSeconds).getTime()) / 3_600_000;
+  const index = times.findIndex((time) => hoursAgo(time) >= 0 && hoursAgo(time) < 1);
+  return values[index] ?? null;
 }
 
 export function firstAvailable(source, keys) {

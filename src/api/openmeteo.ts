@@ -1,4 +1,5 @@
 import { normalizeOpenMeteo } from './normalizers/openmeteo';
+import { REQUESTED_FORECAST_DAYS } from '../utils/forecastSeries';
 import { apiUrl } from '@/lib/apiBase'
 
 const OPEN_METEO_HOST = 'https://api.open-meteo.com';
@@ -70,7 +71,7 @@ export async function fetchOpenMeteoModel(location, provider) {
     hourly: CURRENT_FIELDS,
     daily: 'sunrise,sunset,uv_index_max,precipitation_probability_max',
     timezone: 'Europe/Prague',
-    forecast_days: '7'
+    forecast_days: String(REQUESTED_FORECAST_DAYS)
   });
 
   if (provider.model) params.set('models', provider.model);
@@ -86,7 +87,7 @@ export async function fetchOpenMeteoEnsembleMean(location, provider) {
     hourly: ENSEMBLE_MEAN_FIELDS,
     daily: 'sunrise,sunset,uv_index_max,precipitation_probability_max',
     timezone: 'Europe/Prague',
-    forecast_days: '7'
+    forecast_days: String(REQUESTED_FORECAST_DAYS)
   });
 
   return normalizeOpenMeteo(await fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`));

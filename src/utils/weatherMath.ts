@@ -268,6 +268,13 @@ export function iconNameToWeatherCode(iconName) {
 /** ČHMÚ sends one icon for every two forecast hours, while its numbers are hourly. */
 const ALADIN_HOURS_PER_ICON = 2;
 
+/**
+ * ČHMÚ's answer files rain two hours late, icons included, while temperature and wind are on time. Compared with
+ * the GRIB files of the same runs: value i is the rain of the hour i-2, to 0.1 mm, in two December runs at eight
+ * places. Part of it may be a time zone slip on their side, so it needs a new look once summer time starts.
+ */
+export const ALADIN_RAIN_LAG_HOURS = 2;
+
 export function aladinIconAt(icons, hour) {
   return icons?.[Math.floor(hour / ALADIN_HOURS_PER_ICON)] ?? null;
 }

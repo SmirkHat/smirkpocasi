@@ -25,7 +25,7 @@ import {
   formatWind,
 } from '../utils/formatters';
 import { formatDayMinutes, toLocalDayMinutes } from '../utils/weatherMath';
-import { firstAvailable, firstDailyValue, nextHourlyValue } from '../utils/forecast';
+import { firstAvailable, firstDailyValue, currentHourlyValue } from '../utils/forecast';
 
 type FieldSourcesMap = Record<string, FieldSourceEntry[] | undefined> | null | undefined;
 
@@ -179,7 +179,7 @@ export function HumidityPrecipTiles({
 
   const humidity = consensusValues?.humidity ?? current?.relative_humidity_2m;
   const precipitationChance =
-    consensusValues?.precipitationProbability ?? nextHourlyValue(hourly, 'precipitation_probability', weather?.utc_offset_seconds);
+    consensusValues?.precipitationProbability ?? currentHourlyValue(hourly, 'precipitation_probability', weather?.utc_offset_seconds);
   const todayPrecipitation =
     todayPrecipMm != null && Number.isFinite(Number(todayPrecipMm))
       ? Number(todayPrecipMm)

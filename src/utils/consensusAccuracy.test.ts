@@ -366,19 +366,20 @@ describe('Aladin hourly series', () => {
         data: {
           forecastTimeIso: '2026-10-30 12:00:00',
           forecastLength: 4,
-          weatherIconNames: ['wi_day', 'wi_cloud_rain_medium'],
-          parameterValues: { PRECIPITATION_TOTAL: [-0.0002, 0, 0.8, 1.2], TEMPERATURE: [9, 9, 9, 9] },
+          weatherIconNames: ['wi_day', 'wi_day', 'wi_cloud_rain_medium'],
+          // ČHMÚ files rain two hours late: the shower of 14:00 to 16:00 sits at 16:00 and 17:00.
+          parameterValues: { PRECIPITATION_TOTAL: [0.3, 0.3, -0.0002, 0, 0.8, 1.2], TEMPERATURE: [9, 9, 9, 9] },
         },
       },
     ],
   })
 
   it('counts a tiny negative amount as a dry hour, not as a missing one', () => {
-    expect(days[0].hours.map((hour) => hour.precipMm)).toEqual([0, 0, 0.8, 1.2])
+    expect(days[0].hours.slice(0, 4).map((hour) => hour.precipMm)).toEqual([0, 0, 0.8, 1.2])
   })
 
-  it('spreads one icon over two hours and reads a bare day icon as clear sky', () => {
-    expect(days[0].hours.map((hour) => hour.weatherCode)).toEqual([0, 0, 63, 63])
+  it('spreads one icon over two hours, takes rain from the later one and reads a bare day icon as clear sky', () => {
+    expect(days[0].hours.slice(0, 4).map((hour) => hour.weatherCode)).toEqual([0, 0, 63, 63])
   })
 })
 
