@@ -104,9 +104,9 @@ function parseStation(station, lat, lon) {
       temperature,
       humidity,
       pressure,
-      windSpeed,
+      windSpeedKmh: windSpeed,
       windDirection,
-      windGust,
+      windGustKmh: windGust,
       precipitation,
     },
   };

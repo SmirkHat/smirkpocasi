@@ -238,7 +238,8 @@ export function slimMeteosourceForecast(raw) {
   const series = raw?.hourly?.data;
   if (!Array.isArray(series) || series.length < 2) return null;
   const steps = series.map((hour) => ({
-    time: hour.date,
+    // We ask for UTC, and the answer does not say so.
+    time: `${hour.date}Z`,
     temperature: hour.temperature ?? null,
     precipitation: hour.precipitation?.total ?? null,
     precipitationProbability: hour.probability?.precipitation ?? null,

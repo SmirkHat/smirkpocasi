@@ -2,12 +2,8 @@ import {
   calculateDewPoint,
   kilometersToMeters,
   metersPerSecondToKmh,
+  numberOrNull,
 } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
 
 /** SMHI snow1g symbol_code → WMO weather code. */
 export function smhiSymbolToWeatherCode(code) {
@@ -48,25 +44,25 @@ function pickCurrentStep(timeSeries) {
 export function normalizeSmhi(data) {
   const step = pickCurrentStep(data?.timeSeries);
   const current = step?.data || {};
-  const temperature = numberValue(current.air_temperature);
-  const humidity = numberValue(current.relative_humidity);
-  const visibilityKm = numberValue(current.visibility_in_air);
+  const temperature = numberOrNull(current.air_temperature);
+  const humidity = numberOrNull(current.relative_humidity);
+  const visibilityKm = numberOrNull(current.visibility_in_air);
 
   return {
     id: 'smhi',
     temperature,
     apparentTemperature: null,
-    precipitation: numberValue(
+    precipitation: numberOrNull(
       current.precipitation_amount_mean ?? current.precipitation_amount_max
     ),
-    precipitationProbability: numberValue(current.probability_of_precipitation),
+    precipitationProbability: numberOrNull(current.probability_of_precipitation),
     dewPoint: calculateDewPoint(temperature, humidity),
     windSpeed: metersPerSecondToKmh(current.wind_speed),
-    windDirection: numberValue(current.wind_from_direction),
+    windDirection: numberOrNull(current.wind_from_direction),
     windGust: metersPerSecondToKmh(current.wind_speed_of_gust),
     humidity,
-    pressure: numberValue(current.air_pressure_at_mean_sea_level),
-    cloudCover: numberValue(current.cloud_area_fraction),
+    pressure: numberOrNull(current.air_pressure_at_mean_sea_level),
+    cloudCover: numberOrNull(current.cloud_area_fraction),
     visibility: kilometersToMeters(visibilityKm),
     uvIndex: null,
     weatherCode: smhiSymbolToWeatherCode(current.symbol_code),

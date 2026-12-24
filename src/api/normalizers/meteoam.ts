@@ -1,9 +1,4 @@
-import { calculateDewPoint } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { calculateDewPoint, numberOrNull } from '../../utils/weatherMath.ts';
 
 /** Meteo AM icon id → WMO. */
 export function meteoamIconToWeatherCode(id) {
@@ -31,11 +26,11 @@ function readStationLatest(currentPayload) {
   const station = currentPayload?.datasets?.['0'];
   if (!station) return {};
   return {
-    temperature: numberValue(firstMapValue(station['0'])),
-    humidity: numberValue(firstMapValue(station['1'])),
-    pressure: numberValue(firstMapValue(station['2'])),
-    windDirection: numberValue(firstMapValue(station['3'])),
-    windSpeed: numberValue(firstMapValue(station['6'])),
+    temperature: numberOrNull(firstMapValue(station['0'])),
+    humidity: numberOrNull(firstMapValue(station['1'])),
+    pressure: numberOrNull(firstMapValue(station['2'])),
+    windDirection: numberOrNull(firstMapValue(station['3'])),
+    windSpeed: numberOrNull(firstMapValue(station['6'])),
     icon: firstMapValue(station['8']),
     time: currentPayload?.timeseries?.[0]?.[0] || null,
     stationName: currentPayload?.extrainfo?.station_name?.[0] || null,

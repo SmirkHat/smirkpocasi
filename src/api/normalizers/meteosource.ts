@@ -3,12 +3,8 @@ import {
   iconNameToWeatherCode,
   kilometersToMeters,
   metersPerSecondToKmh,
+  numberOrNull,
 } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
 
 /**
  * Meteosource icon_num → WMO.
@@ -35,32 +31,32 @@ export function meteosourceIconToWeatherCode(icon) {
 
 export function normalizeMeteosource(data) {
   const current = data?.current || {};
-  const temperature = numberValue(current.temperature);
-  const humidity = numberValue(current.humidity);
-  const windMps = numberValue(current.wind?.speed);
-  const precip = numberValue(current.precipitation?.total);
-  const visibilityKm = numberValue(current.visibility);
+  const temperature = numberOrNull(current.temperature);
+  const humidity = numberOrNull(current.humidity);
+  const windMps = numberOrNull(current.wind?.speed);
+  const precip = numberOrNull(current.precipitation?.total);
+  const visibilityKm = numberOrNull(current.visibility);
   const phrase = current.summary || current.icon || null;
 
   return {
     id: 'meteosource',
     temperature,
-    apparentTemperature: numberValue(current.feels_like ?? current.wind_chill),
+    apparentTemperature: numberOrNull(current.feels_like ?? current.wind_chill),
     precipitation: precip,
-    precipitationProbability: numberValue(current.probability?.precipitation),
-    dewPoint: numberValue(current.dew_point) ?? calculateDewPoint(temperature, humidity),
+    precipitationProbability: numberOrNull(current.probability?.precipitation),
+    dewPoint: numberOrNull(current.dew_point) ?? calculateDewPoint(temperature, humidity),
     windSpeed: metersPerSecondToKmh(windMps),
-    windDirection: numberValue(current.wind?.angle),
+    windDirection: numberOrNull(current.wind?.angle),
     windGust: metersPerSecondToKmh(current.wind?.gusts),
     humidity,
-    pressure: numberValue(current.pressure),
-    cloudCover: numberValue(
+    pressure: numberOrNull(current.pressure),
+    cloudCover: numberOrNull(
       typeof current.cloud_cover === 'object'
         ? current.cloud_cover?.total
         : current.cloud_cover
     ),
     visibility: kilometersToMeters(visibilityKm),
-    uvIndex: numberValue(current.uv_index),
+    uvIndex: numberOrNull(current.uv_index),
     weatherCode:
       meteosourceIconToWeatherCode(current.icon_num ?? current.icon) ??
       iconNameToWeatherCode(phrase),

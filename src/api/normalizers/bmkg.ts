@@ -1,9 +1,4 @@
-import { calculateDewPoint, iconNameToWeatherCode } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { calculateDewPoint, iconNameToWeatherCode, numberOrNull } from '../../utils/weatherMath.ts';
 
 /** BMKG weather code → WMO (subset used by WeatherMaster). */
 export function bmkgWeatherToWeatherCode(code) {
@@ -22,8 +17,8 @@ export function bmkgWeatherToWeatherCode(code) {
 
 export function normalizeBmkg(data) {
   const cuaca = data?.current?.data?.cuaca || data?.current?.cuaca || {};
-  const temperature = numberValue(cuaca.t);
-  const humidity = numberValue(cuaca.hu);
+  const temperature = numberOrNull(cuaca.t);
+  const humidity = numberOrNull(cuaca.hu);
   const phrase = cuaca.weather_desc_en || cuaca.weather_desc || null;
 
   return {
@@ -33,13 +28,13 @@ export function normalizeBmkg(data) {
     precipitation: null,
     precipitationProbability: null,
     dewPoint: calculateDewPoint(temperature, humidity),
-    windSpeed: numberValue(cuaca.ws) == null ? null : numberValue(cuaca.ws) * 3.6,
-    windDirection: numberValue(cuaca.wd_deg),
+    windSpeed: numberOrNull(cuaca.ws) == null ? null : numberOrNull(cuaca.ws) * 3.6,
+    windDirection: numberOrNull(cuaca.wd_deg),
     windGust: null,
     humidity,
     pressure: null,
-    cloudCover: numberValue(cuaca.tcc),
-    visibility: numberValue(cuaca.vs),
+    cloudCover: numberOrNull(cuaca.tcc),
+    visibility: numberOrNull(cuaca.vs),
     uvIndex: null,
     weatherCode:
       bmkgWeatherToWeatherCode(cuaca.weather) ?? iconNameToWeatherCode(phrase),

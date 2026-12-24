@@ -75,6 +75,16 @@ export function calculateVaporPressureDeficit(temperature, humidity) {
   return (saturationVaporPressure(temp) / 10) * (1 - Math.min(relativeHumidity, 100) / 100);
 }
 
+/** Stations report the pressure at their own height, everything else in the app is reduced to sea level. */
+export function seaLevelPressure(pressure, elevation, temperature) {
+  const measured = numberOrNull(pressure);
+  const height = numberOrNull(elevation);
+  if (measured === null || height === null) return null;
+
+  const drop = 0.0065 * height;
+  return measured * (1 - drop / ((numberOrNull(temperature) ?? 10) + drop + 273.15)) ** -5.257;
+}
+
 /** g/m³ */
 export function calculateAbsoluteHumidity(temperature, humidity) {
   const temp = numberOrNull(temperature);

@@ -81,7 +81,8 @@ export default async function handler(req, res) {
         windSpeedKmh: windRaw,
         windGustKmh: gustRaw,
         windDirection: num(nearest.d),
-        precipitation: num(nearest.p),
+        // `p` is the total since midnight, which says nothing about rain right now.
+        precipitation: null,
       },
       attribution: 'In-počasí (agregace stanic)',
     });

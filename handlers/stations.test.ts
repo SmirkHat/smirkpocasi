@@ -1,0 +1,50 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { normalizeInpocasiStation } from '../src/api/normalizers/inpocasi'
+import { normalizeNeighborStation } from '../src/api/normalizers/neighborStation'
+import { buildCurrentRain, publicSource } from '../src/utils/consensusCore'
+import geosphere from './geosphere'
+import inpocasi from './inpocasi-stations'
+
+const NOW = Date.parse('2026-12-24T21:50:00Z')
+
+async function answer(handler: any, lat: number, lon: number, upstream: (url: string) => unknown) {
+  vi.stubGlobal('fetch', async (url: string) => Response.json(upstream(url)))
+  let body: any
+  const res = {
+    setHeader() {},
+    status() {
+      return this
+    },
+    json(payload: unknown) {
+      body = payload
+    },
+  }
+  await handler({ method: 'GET', url: `http://local/?lat=${lat}&lon=${lon}`, query: {} }, res)
+  return body
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('station rain', () => {
+  it('scales the ten-minute GeoSphere gauge to an hour', async () => {
+    const data = (value: number) => ({ data: [value] })
+    const body = await answer(geosphere, 48.805, 16.638, (url) =>
+      url.includes('/metadata')
+        ? { stations: [{ id: 11032, name: 'POYSDORF', lat: 48.669, lon: 16.637, altitude: 198 }] }
+        : {
+            timestamps: ['2026-12-24T21:40+00:00'],
+            features: [{ properties: { parameters: { TL: data(4.6), RR: data(0.5) } } }],
+          },
+    )
+    const rain = buildCurrentRain([publicSource({ id: 'geosphere' }, normalizeNeighborStation(body), 'ok')], NOW)
+    expect(rain.observedMm60).toBeCloseTo(3)
+  })
+
+  it('does not show the In-počasí total since midnight as rain falling now', async () => {
+    const points = [{ id: 'praha_karlov', name: 'Praha - Karlov', lat: '50.0691', lng: '14.4276', t: 5.2, h: 84, p: 3.2 }]
+    const body = await answer(inpocasi, 50.075, 14.438, () => ({ points }))
+    const source = publicSource({ id: 'inpocasi' }, normalizeInpocasiStation(body), 'ok')
+    expect(source.precipitation).toBeNull()
+    expect(source.weatherCode).toBeNull()
+  })
+})

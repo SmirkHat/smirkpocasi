@@ -3,13 +3,9 @@ import {
   iconNameToWeatherCode,
   kilometersToMeters,
   metersPerSecondToKmh,
+  numberOrNull,
   toLocalDayMinutes,
 } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
 
 /**
  * Weatherbit weather.code → WMO (codes align closely with OpenWeather-style codes).
@@ -36,25 +32,25 @@ export function weatherbitCodeToWmo(code) {
 
 export function normalizeWeatherbit(data) {
   const current = data?.current || {};
-  const temperature = numberValue(current.temp);
-  const humidity = numberValue(current.rh);
+  const temperature = numberOrNull(current.temp);
+  const humidity = numberOrNull(current.rh);
   const phrase = current.weather?.description || current.weather?.code || null;
 
   return {
     id: 'weatherbit',
     temperature,
-    apparentTemperature: numberValue(current.app_temp),
-    precipitation: numberValue(current.precip),
-    precipitationProbability: numberValue(current.pop),
-    dewPoint: numberValue(current.dewpt) ?? calculateDewPoint(temperature, humidity),
+    apparentTemperature: numberOrNull(current.app_temp),
+    precipitation: numberOrNull(current.precip),
+    precipitationProbability: numberOrNull(current.pop),
+    dewPoint: numberOrNull(current.dewpt) ?? calculateDewPoint(temperature, humidity),
     windSpeed: metersPerSecondToKmh(current.wind_spd),
-    windDirection: numberValue(current.wind_dir),
+    windDirection: numberOrNull(current.wind_dir),
     windGust: metersPerSecondToKmh(current.gust ?? current.wind_gust_spd),
     humidity,
-    pressure: numberValue(current.slp ?? current.pres),
-    cloudCover: numberValue(current.clouds),
+    pressure: numberOrNull(current.slp ?? current.pres),
+    cloudCover: numberOrNull(current.clouds),
     visibility: kilometersToMeters(current.vis),
-    uvIndex: numberValue(current.uv),
+    uvIndex: numberOrNull(current.uv),
     weatherCode:
       weatherbitCodeToWmo(current.weather?.code) ?? iconNameToWeatherCode(phrase),
     iconName: phrase,

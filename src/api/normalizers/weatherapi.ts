@@ -1,40 +1,36 @@
 import {
   iconNameToWeatherCode,
   kilometersToMeters,
+  numberOrNull,
   toLocalDayMinutes,
   weatherApiCodeToWeatherCode,
 } from '../../utils/weatherMath.ts';
 
-function pickNearestHour(hours) {
-  if (!Array.isArray(hours) || !hours.length) return null;
-  const now = Date.now();
-  let best = hours[0];
-  let bestDelta = Infinity;
-  for (const hour of hours) {
-    const t = Date.parse(hour?.time);
-    if (Number.isNaN(t)) continue;
-    const delta = Math.abs(t - now);
-    if (delta < bestDelta) {
-      best = hour;
-      bestDelta = delta;
-    }
-  }
-  return best;
+/** By epoch: the `time` text is local to the place and carries no zone. */
+function currentHour(hours, now) {
+  if (!Array.isArray(hours)) return null;
+  return hours.filter((hour) => hour.time_epoch * 1000 <= now).at(-1) ?? hours[0] ?? null;
 }
 
-export function normalizeWeatherApi(data) {
+/** Rain and snow come as two chances, and the one that does not apply is 0, not missing. */
+function precipitationChance(...chances) {
+  const known = chances.map(numberOrNull).filter((chance) => chance !== null);
+  return known.length ? Math.max(...known) : null;
+}
+
+export function normalizeWeatherApi(data, now = Date.now()) {
   const current = data?.current || {};
   const day0 = data?.forecast?.forecastday?.[0] || null;
-  const hour = pickNearestHour(day0?.hour);
+  const hour = currentHour(day0?.hour, now);
   const astro = day0?.astro || {};
-  const chance =
-    Number(hour?.chance_of_rain ?? hour?.chance_of_snow ?? day0?.day?.daily_chance_of_rain ?? day0?.day?.daily_chance_of_snow);
 
   return {
     temperature: current.temp_c ?? null,
     apparentTemperature: current.feelslike_c ?? null,
     precipitation: current.precip_mm ?? null,
-    precipitationProbability: Number.isFinite(chance) ? chance : null,
+    precipitationProbability:
+      precipitationChance(hour?.chance_of_rain, hour?.chance_of_snow) ??
+      precipitationChance(day0?.day?.daily_chance_of_rain, day0?.day?.daily_chance_of_snow),
     dewPoint: current.dewpoint_c ?? null,
     windSpeed: current.wind_kph ?? null,
     windDirection: current.wind_degree ?? null,
