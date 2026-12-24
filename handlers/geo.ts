@@ -3,6 +3,8 @@
  * Prefer Vercel / Cloudflare edge geo headers, then public IP geolocation.
  */
 
+import { visitorIp } from '../src/server/visitorIp'
+
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)'
 const IP_LOOKUP_TIMEOUT_MS = 1500
 
@@ -56,44 +58,6 @@ function finiteNumber(value) {
   return Number.isFinite(n) ? n : null
 }
 
-function isPrivateIp(ip) {
-  if (!ip) return true
-  // Strip IPv6 brackets and zone ids; map IPv4-mapped IPv6 (::ffff:1.2.3.4).
-  let value = ip.trim().toLowerCase()
-  if (value.startsWith('[')) value = value.slice(1, value.indexOf(']')) || value
-  const zone = value.indexOf('%')
-  if (zone >= 0) value = value.slice(0, zone)
-  if (value.startsWith('::ffff:')) value = value.slice(7)
-
-  if (value === '::1' || value === '127.0.0.1') return true
-  if (value.startsWith('10.') || value.startsWith('192.168.') || value.startsWith('127.')) return true
-  if (/^172\.(1[6-9]|2\d|3[0-1])\./.test(value)) return true
-  if (value.startsWith('fc') || value.startsWith('fd') || value.startsWith('fe80')) return true
-  return false
-}
-
-/**
- * First public address from the proxy chain. Never the Docker/Caddy hop — looking that
- * up (or calling geojs with no IP) returns the API host city, e.g. Frankfurt.
- */
-function clientIp(req) {
-  const candidates = [
-    ...header(req, 'x-forwarded-for').split(','),
-    header(req, 'x-real-ip'),
-    header(req, 'cf-connecting-ip'),
-    header(req, 'true-client-ip'),
-    header(req, 'fly-client-ip'),
-    ...header(req, 'x-vercel-forwarded-for').split(','),
-  ]
-    .map((value) => value.trim())
-    .filter(Boolean)
-
-  for (const candidate of candidates) {
-    if (!isPrivateIp(candidate)) return candidate
-  }
-  return ''
-}
-
 function buildResult({ name, lat, lon, country, region, city, source, accuracy }) {
   const label = [city && city !== name ? city : null, region, country].filter(Boolean).join(' · ')
   return {
@@ -107,6 +71,12 @@ function buildResult({ name, lat, lon, country, region, city, source, accuracy }
   }
 }
 
+/** Cloudflare sees the visitor directly. XX and T1 (Tor) say nothing about where they are. */
+function cloudflareCountry(req) {
+  const country = header(req, 'cf-ipcountry').toUpperCase()
+  return /^[A-Z]{2}$/.test(country) && country !== 'XX' ? country : null
+}
+
 /** City-level coordinates from the edge, when the platform provides them. */
 function fromEdgeCoordinates(req) {
   const vercelLat = finiteNumber(header(req, 'x-vercel-ip-latitude'))
@@ -115,7 +85,9 @@ function fromEdgeCoordinates(req) {
   const vercelCountry = header(req, 'x-vercel-ip-country').toUpperCase()
   const vercelRegion = decodeHeaderValue(header(req, 'x-vercel-ip-country-region'))
 
-  if (vercelLat != null && vercelLon != null) {
+  // Behind Cloudflare, Vercel locates Cloudflare's edge instead of the visitor.
+  const locatesVisitor = !cloudflareCountry(req) || cloudflareCountry(req) === vercelCountry
+  if (vercelLat != null && vercelLon != null && locatesVisitor) {
     return buildResult({
       name: vercelCity || 'Přibližná poloha',
       lat: vercelLat,
@@ -152,9 +124,8 @@ function fromEdgeCoordinates(req) {
 
 /** Only a country code is known (e.g. Cloudflare free plan): its capital is a last resort. */
 function fromEdgeCountry(req) {
-  const vercelCountry = header(req, 'x-vercel-ip-country').toUpperCase()
-  const cfCountry = header(req, 'cf-ipcountry').toUpperCase()
-  const country = vercelCountry || cfCountry
+  const cfCountry = cloudflareCountry(req)
+  const country = cfCountry || header(req, 'x-vercel-ip-country').toUpperCase()
   if (country && COUNTRY_FALLBACK[country]) {
     // Never pair a city header with capital coordinates: the name would lie about the forecast shown.
     const fallback = COUNTRY_FALLBACK[country]
@@ -165,7 +136,7 @@ function fromEdgeCountry(req) {
       country,
       region: null,
       city: fallback.name,
-      source: vercelCountry ? 'vercel-country' : 'cloudflare-country',
+      source: cfCountry ? 'cloudflare-country' : 'vercel-country',
       accuracy: 'country',
     })
   }
@@ -173,9 +144,9 @@ function fromEdgeCountry(req) {
   return null
 }
 
-async function fromGeoJs(ip) {
+async function fromGeoJs(ip, expectedCountry) {
   // Bare /v1/ip/geo.json geolocates this server's egress IP (the VPS), not the visitor.
-  if (!ip || isPrivateIp(ip)) return null
+  if (!ip) return null
 
   const response = await fetch(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, {
     headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
@@ -186,6 +157,10 @@ async function fromGeoJs(ip) {
   const lat = finiteNumber(data.latitude)
   const lon = finiteNumber(data.longitude)
   if (lat == null || lon == null) return null
+
+  // Another country means that a proxy's address was looked up. Weather for the wrong country is worse than a capital.
+  const foundCountry = clean(data.country_code).toUpperCase()
+  if (expectedCountry && foundCountry && foundCountry !== expectedCountry) return null
 
   const city = clean(data.city)
   const region = clean(data.region)
@@ -220,7 +195,7 @@ export default async function handler(req, res) {
     return res.status(200).json(edge)
   }
 
-  const ipGeo = await fromGeoJs(clientIp(req)).catch(() => null)
+  const ipGeo = await fromGeoJs(visitorIp(req.headers), cloudflareCountry(req)).catch(() => null)
   const best = ipGeo || fromEdgeCountry(req)
   if (best) {
     return res.status(200).json(best)
