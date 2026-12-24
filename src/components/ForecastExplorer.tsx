@@ -16,6 +16,7 @@ import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/compo
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
+  DAILY_EXTREME_MARGIN,
   DEFAULT_TIME_ZONE,
   type ForecastDay,
   type HourlyCalculation,
@@ -583,7 +584,7 @@ function summarizeForecastSources(
 function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
   if (tab === 'temp') {
     const count = day.hours.filter((hour) => hour.temperature != null).length;
-    return `Denní ${formatTemperature(day.tempMin)} / ${formatTemperature(day.tempMax)} = minimum / maximum z ${count} hodinových výsledků.`;
+    return `Denní ${formatTemperature(day.tempMin)} / ${formatTemperature(day.tempMax)} = minimum / maximum z ${count} hodinových výsledků, rozšířené na obou koncích o ${formatPercent(DAILY_EXTREME_MARGIN * 100)} denního rozpětí. Skutečné extrémy totiž přijdou mezi celými hodinami a každý model je čeká jindy.`;
   }
   if (tab === 'precip') {
     const count = day.hours.filter((hour) => hour.precipMm != null).length;

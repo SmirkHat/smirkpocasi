@@ -412,6 +412,13 @@ function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE): HourlyPoint[
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
+/**
+ * Share of the day's range to add at each end. The real extremes fall between full hours, and averaging models
+ * that peak at different times flattens the curve, so the hourly maximum alone came out about 0.9 °C too low
+ * and the minimum about 1 °C too high. Clear days miss more than overcast ones, hence a share and not degrees.
+ */
+export const DAILY_EXTREME_MARGIN = 0.08;
+
 function buildDaysFromHours(hours: HourlyPoint[], timeZone: string, daily?: any): ForecastDay[] {
   const byDay = new Map<string, HourlyPoint[]>();
   for (const hour of hours) {
@@ -446,14 +453,15 @@ function buildDaysFromHours(hours: HourlyPoint[], timeZone: string, daily?: any)
     // Open-Meteo daily often disagrees with the multi-source hourly consensus.
     const hourlyMin = temps.length ? Math.min(...temps) : null
     const hourlyMax = temps.length ? Math.max(...temps) : null
+    const margin = temps.length ? (hourlyMax - hourlyMin) * DAILY_EXTREME_MARGIN : 0
     const hourlyPrecip = precips.length ? precips.reduce((sum, value) => sum + value, 0) : null
     const dayCode = dayWeatherCode(dayHours, timeZone)
 
     return {
       key,
       date: noon.time,
-      tempMin: hourlyMin ?? fromDaily?.tempMin ?? null,
-      tempMax: hourlyMax ?? fromDaily?.tempMax ?? null,
+      tempMin: hourlyMin === null ? (fromDaily?.tempMin ?? null) : hourlyMin - margin,
+      tempMax: hourlyMax === null ? (fromDaily?.tempMax ?? null) : hourlyMax + margin,
       precipSum: hourlyPrecip ?? fromDaily?.precipSum ?? null,
       weatherCode: dayCode ?? noon?.weatherCode ?? fromDaily?.weatherCode ?? null,
       hours: dayHours,

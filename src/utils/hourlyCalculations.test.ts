@@ -68,6 +68,25 @@ describe('frost', () => {
   })
 })
 
+describe('daily minimum and maximum', () => {
+  const day = (...temperatures: number[]) => {
+    const data = {
+      time: temperatures.map((_, hour) => `2026-07-15T${String(hour).padStart(2, '0')}:00`),
+      temperature_2m: temperatures,
+    }
+    return buildMergedForecastDays({ forecastSeries: [{ id: 'a', name: 'a', weight: 1, kind: 'openmeteo', data }] }).days[0]
+  }
+
+  it('reach further than the hourly curve, in proportion to the range of the day', () => {
+    expect(day(10, 15, 20)).toMatchObject({ tempMin: 9.2, tempMax: 20.8 })
+    expect(day(5, 5, 5)).toMatchObject({ tempMin: 5, tempMax: 5 })
+  })
+
+  it('leave the hours themselves alone', () => {
+    expect(day(10, 15, 20).hours.map((hour) => hour.temperature)).toEqual([10, 15, 20])
+  })
+})
+
 describe('probability of rain', () => {
   const chance = (...values: number[]) =>
     robustAggregate(values.map((value) => ({ value, weight: 1 })), ROBUST_FIELD.precipitationProbability)
