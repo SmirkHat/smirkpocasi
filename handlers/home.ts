@@ -20,6 +20,13 @@ function cacheKey(lat, lon) {
   return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
+/** What is left of the bundle's own five minutes, so no cache in between can stretch them. */
+function sharedCacheControl(ageMs) {
+  const freshSeconds = Math.floor((MEMORY_TTL_MS - ageMs) / 1000)
+  if (freshSeconds < 1) return 'no-store'
+  return `public, s-maxage=${freshSeconds}, stale-while-revalidate=${(STALE_TTL_MS - MEMORY_TTL_MS) / 1000}`
+}
+
 function rememberBundle(key, payload) {
   const now = Date.now()
   for (const [entryKey, entry] of cache) {
@@ -218,7 +225,7 @@ export default async function handler(req, res) {
   const cached = cache.get(key)
   const cacheAge = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
   if (cached && cacheAge < MEMORY_TTL_MS) {
-    res.setHeader('Cache-Control', 'public, s-maxage=90, stale-while-revalidate=300')
+    res.setHeader('Cache-Control', sharedCacheControl(cacheAge))
     res.setHeader('X-Home-Cache', 'HIT')
     return res.status(200).json(cached.payload)
   }
@@ -239,7 +246,7 @@ export default async function handler(req, res) {
       res.setHeader('X-Home-Cache', 'PARTIAL')
       return res.status(200).json(payload)
     }
-    res.setHeader('Cache-Control', 'public, s-maxage=90, stale-while-revalidate=300')
+    res.setHeader('Cache-Control', sharedCacheControl(0))
     res.setHeader('X-Home-Cache', 'MISS')
     return res.status(200).json(payload)
   } catch (error) {

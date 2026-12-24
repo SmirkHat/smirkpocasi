@@ -45,16 +45,23 @@ export function corsHeaders(request: Request): Record<string, string> {
     return headers
   }
 
-  if (origin && allowed.includes(origin)) {
-    headers['Access-Control-Allow-Origin'] = origin
-    headers.Vary = 'Origin'
-  }
+  // Also on answers without the allow header: a shared cache would hand that copy to the allowed site.
+  headers.Vary = 'Origin'
+  if (origin && allowed.includes(origin)) headers['Access-Control-Allow-Origin'] = origin
 
   return headers
 }
 
-function mergeHeaders(base: Record<string, string>, extra: Record<string, string>) {
-  return { ...base, ...extra }
+/**
+ * Handlers write `s-maxage` for shared caches. Chromium applies the `stale-while-revalidate` next to it as well
+ * and answers a refresh with the previous weather, so browsers get their own header and always ask again.
+ * A handler that wants browser caching says so with `max-age`.
+ */
+export function cacheHeaders(status: number, cacheControl?: string): Record<string, string> {
+  if (status >= 400) return { 'Cache-Control': 'no-store' }
+  if (!cacheControl) return {}
+  if (!cacheControl.includes('s-maxage') || /(^|[\s,])max-age/.test(cacheControl)) return { 'Cache-Control': cacheControl }
+  return { 'Cache-Control': 'public, max-age=0, must-revalidate', 'CDN-Cache-Control': cacheControl }
 }
 
 export function adaptVercelHandler(handler: LegacyHandler) {
@@ -113,11 +120,16 @@ export function adaptVercelHandler(handler: LegacyHandler) {
       const detail = error instanceof Error ? error.message : String(error)
       return Response.json(
         { error: 'API handler failed.', detail },
-        { status: 500, headers: corsHeaders(request) },
+        { status: 500, headers: { ...cacheHeaders(500), ...corsHeaders(request) } },
       )
     }
 
-    const responseHeaders = mergeHeaders(headers, corsHeaders(request))
+    const { 'Cache-Control': cacheControl, ...otherHeaders } = headers
+    const responseHeaders = {
+      ...otherHeaders,
+      ...cacheHeaders(statusCode, cacheControl),
+      ...corsHeaders(request),
+    }
 
     if (!settled) {
       return new Response(null, { status: statusCode || 204, headers: responseHeaders })

@@ -91,6 +91,14 @@ describe('/api/home memory cache', () => {
     expect(build).toHaveBeenCalledTimes(2)
   })
 
+  it('gives caches only what is left of the five minutes', async () => {
+    build.mockResolvedValue(consensus(10))
+    const handler = await freshHandler()
+    expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=90, stale-while-revalidate=210')
+    vi.mocked(Date.now).mockReturnValue(START + 60 * SECOND)
+    expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=30, stale-while-revalidate=210')
+  })
+
   it('starts one refresh however many clients ask for the older bundle', async () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()

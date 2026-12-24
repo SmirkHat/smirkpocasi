@@ -546,7 +546,7 @@ async function handleReverse(req, res) {
     res.status(404).json({ error: 'Místo se nepodařilo pojmenovat.' });
     return;
   }
-  res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
   res.status(200).json(place);
 }
 
@@ -599,7 +599,7 @@ export default async function handler(req, res) {
       .map(publicSuggestion)
       .slice(0, 8);
 
-    res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
     res.status(200).json(ranked);
   } catch (error) {
     res.status(error.statusCode || 502).json({

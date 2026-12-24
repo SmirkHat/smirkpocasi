@@ -1005,7 +1005,7 @@ export default async function handler(req, res) {
   const key = memoryCacheKey(lat, lon, name);
   const cached = readMemoryCache(key);
   if (cached) {
-    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
     res.setHeader('X-Place-Image-Cache', 'HIT');
     res.status(200).json(cached);
     return;
@@ -1020,7 +1020,7 @@ export default async function handler(req, res) {
     const image = await pending;
     const payload = image || { imageUrl: null };
     writeMemoryCache(key, payload);
-    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
     res.setHeader('X-Place-Image-Cache', 'MISS');
     res.status(200).json(payload);
   } catch (error) {
