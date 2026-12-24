@@ -1,7 +1,8 @@
-import { CHMI_RADAR_SOURCE_COLORS } from '../config/rainviewer'
-import { CHMI_RADAR_BOUNDS } from '../utils/geo'
+import { ECHO_FEATURES, STEP_MINUTES, echoLogOdds, type RadarRain } from '../utils/rainNowcast'
 import { createDataset } from './dataset'
-import { decodePalettePng } from './radarImage'
+import { readTar } from './radarImage'
+import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
+import { echoMotion } from './radarMotion'
 
 const BASE = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/'
 const MINUTE_MS = 60_000
@@ -11,55 +12,24 @@ const MAX_PICTURE_AGE_MS = 20 * MINUTE_MS
 /** Radar only improves the page. Without a picture in memory a visitor waits no longer than for the other sources. */
 const MAX_WAIT_MS = 1000
 
-const IMAGE = { width: 680, height: 460 }
-/** The map inside the picture, one pixel per kilometre. Above and right of it are side views of the storms. */
-const MAP = { left: 0, top: 82, width: 598, height: 378 }
-
-const UNKNOWN = 255
-const NO_DATA_GREY = 196
-
-// ČHMÚ paints reflectivity in classes of 4 dBZ: level 1 starts at 4 dBZ, level 2 at 8. Against 255 gauges in
-// December 2026 a ten-minute-old picture with this rule was right in 77 % of its rain and found 74 % of it.
+// 8 dBZ. Against 255 gauges in December 2026 a ten-minute-old picture with this rule was right in 77 % of the rain it
+// reported and found 74 % of all rain.
 const RAIN_LEVEL = 2
 const RAIN_RADIUS_KM = 3
 const RAIN_SHARE = 0.5
 
+/** ČHMÚ moves the picture ahead by 10 to 60 minutes; the second hour carries its last one on. */
+const FORECAST_PICTURES = 6
+const FORECAST_STEPS = 12
+const MOTION_PICTURE = 3
+
 type RadarPicture = { observedAt: number; map: Uint8Array }
-type Point = { col: number; row: number }
+/** `maps` starts with the measured picture and continues in steps of ten minutes. */
+type RadarForecast = { picture: RadarPicture; maps: Uint8Array[] }
 
 function stamp(time: number) {
   const digits = new Date(time).toISOString().replace(/\D/g, '')
   return `${digits.slice(0, 8)}.${digits.slice(8, 12)}`
-}
-
-/** The faded colours of echo that does not reach the ground stay at level 0. */
-function paletteLevels(palette: Uint8Array) {
-  const levels = new Uint8Array(256)
-  const found = new Set<number>()
-  for (let index = 0; index * 3 < palette.length; index += 1) {
-    const [red, green, blue] = palette.subarray(index * 3, index * 3 + 3)
-    if (red === NO_DATA_GREY && green === NO_DATA_GREY && blue === NO_DATA_GREY) levels[index] = UNKNOWN
-    const color = CHMI_RADAR_SOURCE_COLORS.findIndex(([, r, g, b]) => r === red && g === green && b === blue)
-    if (color < 0) continue
-    levels[index] = color + 1
-    found.add(color)
-  }
-  // Every picture carries the whole scale, dry ones too. Unknown colours would read as "no rain anywhere".
-  if (found.size < CHMI_RADAR_SOURCE_COLORS.length) throw new Error('ČHMÚ changed the colours of its radar picture.')
-  return levels
-}
-
-/** Cuts the map out of a ČHMÚ picture and turns its colours into echo levels. */
-export function readRadarMap(file: Uint8Array) {
-  const { width, height, palette, pixels } = decodePalettePng(file)
-  if (width !== IMAGE.width || height !== IMAGE.height) throw new Error('ČHMÚ changed the size of its radar picture.')
-  const levels = paletteLevels(palette)
-  const map = new Uint8Array(MAP.width * MAP.height)
-  for (let row = 0; row < MAP.height; row += 1) {
-    const source = (row + MAP.top) * width + MAP.left
-    for (let col = 0; col < MAP.width; col += 1) map[row * MAP.width + col] = levels[pixels[source + col]]
-  }
-  return map
 }
 
 async function download(path: string, signal: AbortSignal) {
@@ -82,46 +52,36 @@ async function loadNewest(previous: RadarPicture | null, signal: AbortSignal): P
 
 export const radarPicture = createDataset({ ttlMs: MINUTE_MS, keepOnErrorMs: MAX_PICTURE_AGE_MS, load: loadNewest })
 
-/** The newest picture that is young enough, or null. Never rejects. */
-async function usablePicture() {
+async function loadForecast(previous: RadarForecast | null, signal: AbortSignal): Promise<RadarForecast> {
+  const picture = await radarPicture.current()
+  if (previous?.picture === picture) return previous
+  const archive = await download(`fct_maxz/png_masked/pacz2gmaps3.fct_z_max.${stamp(picture.observedAt)}.ft60s10.tar`, signal)
+  if (!archive) throw new Error('ČHMÚ has not published this radar forecast yet.')
+  const files = readTar(archive)
+  const maps = [picture.map]
+  for (let lead = STEP_MINUTES; lead <= FORECAST_PICTURES * STEP_MINUTES; lead += STEP_MINUTES) {
+    const file = files.get(`pacz2gmaps3.fct_z_max.${stamp(picture.observedAt + lead * MINUTE_MS)}.${lead}.png`)
+    if (!file) throw new Error(`ČHMÚ radar forecast lacks minute ${lead}.`)
+    maps.push(readRadarMap(file))
+  }
+  return { picture, maps }
+}
+
+export const radarForecast = createDataset({ ttlMs: MINUTE_MS, keepOnErrorMs: MAX_PICTURE_AGE_MS, load: loadForecast })
+
+/** What a dataset has within the time a visitor may wait, or null. Never rejects. */
+async function withoutLongWait<T>(value: Promise<T>) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const patience = new Promise<null>((resolve) => {
     timer = setTimeout(resolve, MAX_WAIT_MS, null)
   })
-  const picture = await Promise.race([radarPicture.current().catch(() => null), patience])
+  const result = await Promise.race([value.catch(() => null), patience])
   clearTimeout(timer)
-  return picture && Date.now() - picture.observedAt <= MAX_PICTURE_AGE_MS ? picture : null
+  return result
 }
 
-function mercator(lat: number) {
-  return Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))
-}
-
-function mapPoint(lat: number, lon: number): Point {
-  const { latMin, latMax, lonMin, lonMax } = CHMI_RADAR_BOUNDS
-  const x = (lon - lonMin) / (lonMax - lonMin)
-  const y = (mercator(latMax) - mercator(lat)) / (mercator(latMax) - mercator(latMin))
-  return { col: Math.floor(x * IMAGE.width) - MAP.left, row: Math.floor(y * IMAGE.height) - MAP.top }
-}
-
-function isMeasured(map: Uint8Array, { col, row }: Point) {
-  const inside = col >= 0 && col < MAP.width && row >= 0 && row < MAP.height
-  return inside && map[row * MAP.width + col] !== UNKNOWN
-}
-
-/** Share of the measured pixels within `radiusKm` (a square) that reach `level`. */
-function echoShare(map: Uint8Array, { col, row }: Point, radiusKm: number, level: number) {
-  let measured = 0
-  let reached = 0
-  for (let y = Math.max(0, row - radiusKm); y <= Math.min(MAP.height - 1, row + radiusKm); y += 1) {
-    for (let x = Math.max(0, col - radiusKm); x <= Math.min(MAP.width - 1, col + radiusKm); x += 1) {
-      const value = map[y * MAP.width + x]
-      if (value === UNKNOWN) continue
-      measured += 1
-      if (value >= level) reached += 1
-    }
-  }
-  return measured ? reached / measured : 0
+function isYoung(picture: RadarPicture) {
+  return Date.now() - picture.observedAt <= MAX_PICTURE_AGE_MS
 }
 
 /**
@@ -129,12 +89,69 @@ function echoShare(map: Uint8Array, { col, row }: Point, radiusKm: number, level
  * there is no usable one, which is not the same as dry.
  */
 export async function radarRainNow(lat: number, lon: number): Promise<{ observedAt: string; raining: boolean } | null> {
-  const picture = await usablePicture()
-  if (!picture) return null
+  const picture = await withoutLongWait(radarPicture.current())
+  if (!picture || !isYoung(picture)) return null
   const point = mapPoint(lat, lon)
   if (!isMeasured(picture.map, point)) return null
+  const reachesGround = (level: number) => (level >= RAIN_LEVEL && level < ALOFT ? 1 : 0)
   return {
     observedAt: new Date(picture.observedAt).toISOString(),
-    raining: echoShare(picture.map, point, RAIN_RADIUS_KM, RAIN_LEVEL) >= RAIN_SHARE,
+    raining: meanAround(picture.map, point, RAIN_RADIUS_KM, reachesGround) >= RAIN_SHARE,
   }
+}
+
+const HAIL_DBZ = 54
+
+/** Marshall-Palmer rain rate for the middle of an echo class. Above 54 dBZ it is hail that reflects, not more water. */
+function mmPerHour(level: number) {
+  const dbz = dbzOf(level)
+  if (dbz < ECHO_FEATURES[0].dbz) return 0
+  return (10 ** (Math.min(dbz + CLASS_WIDTH_DBZ / 2, HAIL_DBZ) / 10) / 200) ** (1 / 1.6)
+}
+
+const RATE_RADIUS_KM = 3
+
+function echoAt(map: Uint8Array, point: Point) {
+  return {
+    shares: ECHO_FEATURES.map(({ dbz, radiusKm }) => meanAround(map, point, radiusKm, (level) => (dbzOf(level) >= dbz ? 1 : 0))),
+    mmPerHour: meanAround(map, point, RATE_RADIUS_KM, mmPerHour),
+  }
+}
+
+/** The numbers travel to every browser. */
+function round(value: number) {
+  return Math.round(value * 100) / 100
+}
+
+function upstream({ col, row }: Point, motion: Point, minutes: number): Point {
+  return { col: Math.round(col - motion.col * minutes), row: Math.round(row - motion.row * minutes) }
+}
+
+/**
+ * Echo expected over the place in ten-minute steps for up to two hours. It ends early where the echo would have to come
+ * from outside the picture: nobody has measured what is there, so calling it dry would be a guess.
+ */
+function echoAhead({ picture, maps }: RadarForecast, point: Point): RadarRain {
+  const motion = echoMotion(picture.map, maps[MOTION_PICTURE], MOTION_PICTURE * STEP_MINUTES, point)
+  const echoes: ReturnType<typeof echoAt>[] = []
+  for (let index = 0; index <= FORECAST_STEPS; index += 1) {
+    if (!isMeasured(picture.map, upstream(point, motion, index * STEP_MINUTES))) break
+    const beyond = Math.max(0, index - FORECAST_PICTURES) * STEP_MINUTES
+    echoes.push(echoAt(maps[Math.min(index, FORECAST_PICTURES)], upstream(point, motion, beyond)))
+  }
+  const mean = (a: number, b: number) => (a + b) / 2
+  const steps = echoes.slice(1).map((end, index) => {
+    const start = echoes[index]
+    const shares = start.shares.map((share, feature) => mean(share, end.shares[feature]))
+    return { logOdds: round(echoLogOdds(index, shares)), mmPerHour: round(mean(start.mmPerHour, end.mmPerHour)) }
+  })
+  return { observedAt: new Date(picture.observedAt).toISOString(), steps }
+}
+
+/** Radar's half of the rain nowcast for a place; `rainNowcast` adds the hourly forecast. Null as in `radarRainNow`. */
+export async function radarRainAhead(lat: number, lon: number): Promise<RadarRain | null> {
+  const forecast = await withoutLongWait(radarForecast.current())
+  if (!forecast || !isYoung(forecast.picture)) return null
+  const point = mapPoint(lat, lon)
+  return isMeasured(forecast.picture.map, point) ? echoAhead(forecast, point) : null
 }

@@ -210,6 +210,8 @@ These providers need no user API key and are included in the consensus or source
 | openSenseMap | Nearby station observations | direct client fetch | Observation source only; excluded from the forecast aggregate, but fresh nearby readings are blended into the current temperature, humidity and dew point (trust 0.4, as a citizen-science station). |
 | LibreWXR radar | Map layer | `/api/librewxr` | Default radar, tiles from the public instance `api.librewxr.net`. Data under CC-BY-4.0 (tiles with Italian DPC radar CC-BY-SA-4.0); the UI credits LibreWXR and links its source list. Best effort without uptime guarantee, so an outage falls back to ČHMÚ or RainViewer. |
 | ČHMÚ radar | Map layer | `/api/chmi-radar` | Czech radar toggle. RainViewer remains a toggle too. |
+| ČHMÚ radar forecast | Rain in the next two hours | `/api/home` (`radarRain`) | MAX_Z picture and its 60-minute extrapolation (COTREC, positions only) from opendata.chmi.cz, new every 5 minutes, about 220 kB, CC BY 4.0. `src/utils/rainNowcast.ts` blends it with the hourly forecast. Credit ČHMÚ next to the values. |
+| Aladin nowcast strip | Not used for rain times | `nowCasting` in `/api/aladin` | Not the model: every wet value is one of ČHMÚ's radar classes turned into mm/h, moved ahead by 60 minutes. |
 | ČHMÚ warnings | CAP alerts | `/api/warnings` | Home banner + radar badge. |
 | ČHMÚ AQI | Air quality | `/api/chmi-aqi` | Primary; Open-Meteo CAMS fallback. |
 | Hydro HPPS | Hydrology | `/api/hydro` | OpenData-first (nearest stations), scrape fallback. |

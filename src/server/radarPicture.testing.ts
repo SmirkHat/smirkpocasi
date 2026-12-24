@@ -50,3 +50,14 @@ export function palettePng(at: (col: number, row: number) => number, { width = 6
     chunk('IEND', Buffer.alloc(0)),
   ])
 }
+
+/** A plain tar like the one ČHMÚ packs a forecast into. */
+export function tar(files: Record<string, Buffer>) {
+  const blocks = Object.entries(files).flatMap(([name, body]) => {
+    const header = Buffer.alloc(512)
+    header.write(name, 0, 'latin1')
+    header.write(body.length.toString(8).padStart(11, '0'), 124, 'latin1')
+    return [header, body, Buffer.alloc((512 - (body.length % 512)) % 512)]
+  })
+  return Buffer.concat([...blocks, Buffer.alloc(1024)])
+}

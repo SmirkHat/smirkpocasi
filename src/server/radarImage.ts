@@ -1,5 +1,28 @@
 import { inflateSync } from 'node:zlib'
 
+const TAR_BLOCK = 512
+
+/** File contents by base name. ČHMÚ packs the six pictures of one forecast into a plain tar. */
+export function readTar(archive: Uint8Array) {
+  const files = new Map<string, Uint8Array>()
+  const text = (from: number, to: number) => {
+    const bytes = archive.subarray(from, to)
+    const end = bytes.indexOf(0)
+    return Buffer.from(end < 0 ? bytes : bytes.subarray(0, end)).toString('latin1').trim()
+  }
+  let at = 0
+  while (at + TAR_BLOCK <= archive.length) {
+    const name = text(at, at + 100)
+    if (!name) break
+    const size = Number.parseInt(text(at + 124, at + 136), 8) || 0
+    const start = at + TAR_BLOCK
+    if (start + size > archive.length) throw new Error('Damaged tar.')
+    if (size > 0) files.set(name.split('/').at(-1)!, archive.subarray(start, start + size))
+    at = start + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK
+  }
+  return files
+}
+
 function paeth(left: number, up: number, upLeft: number) {
   const guess = left + up - upLeft
   const toLeft = Math.abs(guess - left)
