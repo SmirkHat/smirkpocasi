@@ -16,7 +16,7 @@ import { apiUrl } from '@/lib/apiBase'
 import { cn } from '@/lib/utils'
 import { useLocation } from '../hooks/useLocation'
 import { useMeteostatHistory } from '../hooks/useMeteostatHistory'
-import { useWeatherStore } from '../store/weatherStore'
+import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
 import { hapticLight, hapticMedium } from '../utils/haptics'
 
@@ -66,6 +66,11 @@ export default function LocationPickerDialog({
   const setLocation = useWeatherStore((state) => state.setLocation)
   const addFavorite = useWeatherStore((state) => state.addFavorite)
   const removeFavorite = useWeatherStore((state) => state.removeFavorite)
+  const restoreFavorite = useWeatherStore((state) => state.restoreFavorite)
+  // The list as it was before the first removal. Removed places keep their row until the dialog closes, so a
+  // removal can be taken back and the next tap does not land on a neighbour that moved up.
+  const [orderBefore, setOrderBefore] = useState<WeatherLocation[] | null>(null)
+  const listed = orderBefore ?? favorites
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
@@ -81,6 +86,7 @@ export default function LocationPickerDialog({
       setResults([])
       setError(null)
       setLoading(false)
+      setOrderBefore(null)
       clearGpsMessages()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resets once per close; the setter identity is irrelevant
@@ -290,7 +296,7 @@ export default function LocationPickerDialog({
                 <h3 className="text-sm font-semibold text-foreground">Uložená místa</h3>
               </div>
               <div className="divide-y divide-border px-3 py-2">
-                {favorites.length === 0 ? (
+                {listed.length === 0 ? (
                   <Empty className="py-8">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
@@ -301,7 +307,29 @@ export default function LocationPickerDialog({
                     </EmptyHeader>
                   </Empty>
                 ) : null}
-                {favorites.map((favorite) => {
+                {listed.map((favorite) => {
+                  const placeName = formatPlaceName(favorite.name) || favorite.name
+                  if (!favorites.some((kept) => kept.name === favorite.name)) {
+                    return (
+                      <div
+                        key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
+                        className="flex min-h-14 items-center justify-between gap-3"
+                        role="status"
+                      >
+                        <span className="min-w-0 truncate text-sm text-muted-foreground">{placeName}: odebráno</span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="lg"
+                          autoFocus
+                          onClick={() => restoreFavorite(favorite, listed)}
+                        >
+                          Vrátit
+                          <span className="sr-only">{placeName}</span>
+                        </Button>
+                      </div>
+                    )
+                  }
                   const active =
                     location.name === favorite.name &&
                     location.lat === favorite.lat &&
@@ -312,12 +340,12 @@ export default function LocationPickerDialog({
                   return (
                     <div
                       key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
-                      className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-1.5"
+                      className="grid min-h-14 grid-cols-[auto_1fr_auto] items-center gap-3"
                     >
                       <HiStar className="size-5 text-warning" aria-hidden="true" />
                       <button type="button" className="min-h-11 min-w-0 text-left" onClick={() => chooseFavorite(favorite)}>
                         <div className="truncate text-sm font-semibold text-foreground">
-                          {formatPlaceName(favorite.name)}
+                          {placeName}
                         </div>
                         <div className="truncate text-xs text-muted-foreground">{detail}</div>
                       </button>
@@ -332,8 +360,11 @@ export default function LocationPickerDialog({
                           type="button"
                           variant="destructive-outline"
                           size="icon-sm"
-                          aria-label={`Odebrat ${formatPlaceName(favorite.name) || favorite.name}`}
-                          onClick={() => removeFavorite(favorite)}
+                          aria-label={`Odebrat ${placeName}`}
+                          onClick={() => {
+                            setOrderBefore(listed)
+                            removeFavorite(favorite)
+                          }}
                         >
                           <HiTrash aria-hidden="true" />
                         </Button>
