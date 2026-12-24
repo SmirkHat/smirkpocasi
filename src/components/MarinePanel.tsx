@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Waves } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
+import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDecimal } from '../utils/formatters';
@@ -71,7 +73,7 @@ function ForecastStrip({ forecast, temperature }) {
   return (
     <div className="mt-3 h-28 w-full" role="img" aria-label="Předpověď teploty vody na 7 dní">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 8, right: 26, left: 0, bottom: 0 }}>
           <XAxis dataKey="day" interval={1} tick={{ fill: theme.muted, fontSize: 12 }} axisLine={false} tickLine={false} />
           <YAxis
             domain={['dataMin - 1', 'dataMax + 1']}
@@ -117,9 +119,13 @@ function waveMeta(spot) {
   return parts;
 }
 
+const FIRST_SHOWN = 5;
+
 export default function MarinePanel({ data, loading, error }) {
-  const spots = data?.spots || [];
+  const [showAll, setShowAll] = useState(false);
   const nearest = data?.nearest;
+  // The nearest beach has its own box above the list.
+  const spots = (data?.spots || []).filter((spot) => spot.id !== nearest?.id);
 
   if (loading && !data) {
     return (
@@ -149,7 +155,11 @@ export default function MarinePanel({ data, loading, error }) {
     );
   }
 
-  if (!spots.length) return null;
+  if (!nearest && !spots.length) {
+    return <p className="py-10 text-center text-sm text-muted-foreground">Teploty moře teď chybí.</p>;
+  }
+
+  const shown = showAll ? spots : spots.slice(0, FIRST_SHOWN);
 
   const nearestMeta = nearest ? waveMeta(nearest) : [];
   const nearestTrend = nearest ? formatTrend(nearest.trend) : null;
@@ -161,7 +171,7 @@ export default function MarinePanel({ data, loading, error }) {
         {data?.attribution ? (
           <p className="text-xs text-muted-foreground">{data.attribution}</p>
         ) : null}
-        {error ? <p className="text-xs text-warning">{error} · starší data</p> : null}
+        {error ? <p className="text-xs text-warning">{error} Zobrazená data jsou starší.</p> : null}
       </CardHeader>
       <CardPanel>
         {nearest ? (
@@ -179,7 +189,7 @@ export default function MarinePanel({ data, loading, error }) {
                 {formatSeaTemp(nearest.temperature)}
               </p>
             </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
               {nearestMeta.map((part) => (
                 <span key={part}>{part}</span>
               ))}
@@ -193,7 +203,7 @@ export default function MarinePanel({ data, loading, error }) {
         ) : null}
 
         <div className="divide-y divide-border">
-          {spots.map((spot) => {
+          {shown.map((spot) => {
             const meta = waveMeta(spot);
             const trend = formatTrend(spot.trend);
             return (
@@ -233,6 +243,11 @@ export default function MarinePanel({ data, loading, error }) {
             );
           })}
         </div>
+        {shown.length < spots.length ? (
+          <Button type="button" variant="outline" size="xl" className="mt-3 w-full" onClick={() => setShowAll(true)}>
+            Další místa ({spots.length - shown.length})
+          </Button>
+        ) : null}
       </CardPanel>
     </Card>
   );

@@ -5,7 +5,7 @@ import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components
 import { Skeleton } from '@/components/ui/skeleton'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
-import { floodStateText } from '../utils/floodSummary'
+import { floodStateText, rankStations } from '../utils/riverStations'
 import { formatDecimal, formatFlow, formatHydroName } from '../utils/formatters'
 import {
   nearestDistanceKm,
@@ -44,7 +44,7 @@ export default function VodaPreview({
   const marine = useMarine(location, PREVIEW_LIMIT)
 
   const preview = useMemo(() => {
-    const rivers = (hydro.data?.profiles || []).slice(0, PREVIEW_LIMIT)
+    const rivers = rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], location).slice(0, PREVIEW_LIMIT)
     const seas = (marine.data?.spots || []).slice(0, PREVIEW_LIMIT)
     const nearestRiverKm = nearestDistanceKm(rivers.map(riverStationDistance))
     const nearestSeaKm = nearestDistanceKm([
@@ -82,7 +82,7 @@ export default function VodaPreview({
               }
             : null,
     }
-  }, [hydro.data, marine.data])
+  }, [hydro.data, marine.data, location])
 
   const hydroPending = hydro.available && hydro.loading && !hydro.data
   const marinePending = marine.loading && !marine.data
