@@ -1,11 +1,13 @@
-import { RECOVERY_KEY } from '@/lib/serviceWorkerScript'
+async function isServerReachable() {
+  return fetch('/sw.js', { cache: 'no-store' }).then((response) => response.ok, () => false)
+}
 
 /** Hard recovery after stale Vite/TanStack dynamic imports or a bad service worker. */
 export async function hardRecoverApp(reason = 'recover') {
-  try {
-    sessionStorage.removeItem(RECOVERY_KEY)
-  } catch {
-    // ignore
+  // Without a connection the cached files are all the app has.
+  if (!(await isServerReachable())) {
+    window.location.reload()
+    return
   }
 
   try {

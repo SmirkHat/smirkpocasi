@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { HiArrowsPointingOut } from 'react-icons/hi2'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import CurrentDetails, { CurrentDetailsSkeleton } from '../components/CurrentDet
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
 import ForecastExplorer from '../components/ForecastExplorer'
 import { ForecastExplorerSkeleton } from '../components/ForecastExplorerSkeleton'
+import { LazyPart } from '../components/LazyPart'
 import NerdZone from '../components/NerdZone'
 import NextHours from '../components/NextHours'
 import NowcastBar from '../components/NowcastBar'
@@ -34,7 +35,6 @@ import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
-const RadarMap = lazy(loadRadarMap)
 
 const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14] sm:aspect-[4/3]" />
 
@@ -91,9 +91,19 @@ function RadarPreviewCard({ location, children }: { location: { lat?: number; lo
       <CardPanel className="px-4 sm:px-6">
         <ClientOnly fallback={RADAR_PLACEHOLDER}>
           {location && near ? (
-            <Suspense fallback={RADAR_PLACEHOLDER}>
-              <RadarMap location={location} />
-            </Suspense>
+            <LazyPart
+              load={loadRadarMap}
+              props={{ location }}
+              loading={RADAR_PLACEHOLDER}
+              failure={(retry) => (
+                <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-md bg-[#0b0f14] p-4 text-center text-sm text-muted-foreground sm:aspect-[4/3]">
+                  <p>Radar se nepodařilo načíst.</p>
+                  <Button type="button" variant="outline" size="sm" onClick={retry}>
+                    Zkusit znovu
+                  </Button>
+                </div>
+              )}
+            />
           ) : (
             RADAR_PLACEHOLDER
           )}
@@ -164,7 +174,7 @@ export default function HomePage() {
   })
 
   useEffect(() => {
-    if (!showPageSkeleton) whenIdle(() => void loadRadarMap())
+    if (!showPageSkeleton) whenIdle(() => loadRadarMap().catch(() => {}))
   }, [showPageSkeleton])
 
   return (

@@ -1,5 +1,4 @@
-/** Shared with ErrorBoundary: one automatic recovery per tab, so a broken build cannot loop. */
-export const RECOVERY_KEY = 'smirkpocasi:chunk-reload'
+const RECOVERY_KEY = 'smirkpocasi:chunk-reload'
 
 /**
  * Registers /sw.js from the HTML, because PWABuilder looks for the worker before React hydrates.

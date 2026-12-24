@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { CloudOff, CloudSun, Home, MapPinOff, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { claimAutomaticRecovery } from '@/lib/recovery'
 import { cn } from '@/lib/utils'
 import { hardRecoverApp, isStaleChunkError } from '../utils/hardRecover'
 import { AppPage } from './AppChrome'
@@ -156,16 +157,7 @@ export function RouteErrorScreen({
   }, [])
 
   useEffect(() => {
-    if (!staleChunk) return undefined
-    const key = 'smirkpocasi:chunk-reload'
-    try {
-      if (sessionStorage.getItem(key)) return undefined
-      sessionStorage.setItem(key, '1')
-    } catch {
-      // ignore
-    }
-    void hardRecoverApp('route-chunk')
-    return undefined
+    if (staleChunk && claimAutomaticRecovery()) void hardRecoverApp('route-chunk')
   }, [staleChunk])
 
   return (
