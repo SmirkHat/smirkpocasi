@@ -265,12 +265,11 @@ function WindArrow({ degrees }: { degrees: number | null | undefined }) {
   if (degrees == null || !Number.isFinite(degrees)) {
     return <span className="inline-block size-3 rounded-full bg-muted-foreground/30" aria-hidden="true" />;
   }
-  // Meteorological "from" → point arrow downwind.
-  const rotate = Number(degrees) + 180;
   return (
     <span
       className="inline-flex size-4 items-center justify-center text-muted-foreground"
-      style={{ transform: `rotate(${rotate}deg)` }}
+      // Degrees say where the wind comes from, so an arrow that points down at 0° already points downwind.
+      style={{ transform: `rotate(${degrees}deg)` }}
       aria-hidden="true"
     >
       ↓
