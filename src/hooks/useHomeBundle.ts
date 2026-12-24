@@ -125,10 +125,11 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     clearTimeout(retryRef.current)
     const controller = new AbortController()
     requestRef.current = controller
-    const timeout = setTimeout(
-      () => controller.abort(new DOMException('Server neodpověděl včas.', 'TimeoutError')),
-      REQUEST_TIMEOUT_MS,
-    )
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
 
     return fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
       .then((payload) => {
@@ -143,12 +144,13 @@ export function useHomeBundle(location, { withSources = false } = {}) {
         }
       })
       .catch((fetchError) => {
-        if (requestRef.current !== controller || fetchError.name === 'AbortError') return
+        // The name of the error says nothing: browsers disagree on what an aborted request rejects with.
+        if (requestRef.current !== controller) return
         setState({
           key: targetKey,
           bundle: readKnownBundle(target, OFFLINE_MAX_AGE_MS),
           loading: false,
-          error: failureMessage(fetchError),
+          error: timedOut ? 'Server neodpověděl včas.' : failureMessage(fetchError),
         })
       })
       .finally(() => clearTimeout(timeout))
@@ -159,7 +161,9 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     setState({ ...visibleRef.current, key })
     if (needsRevalidation(visibleRef.current.bundle, locationRef.current, withSources)) void load(locationRef.current)
     return () => {
-      requestRef.current?.abort()
+      const request = requestRef.current
+      requestRef.current = null
+      request?.abort()
       clearTimeout(retryRef.current)
     }
   }, [key, load, withSources])
