@@ -1,7 +1,6 @@
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** Lives apart from ForecastExplorer so showing it does not pull in the chart library. */
 export function ForecastExplorerSkeleton() {
   return (
     <Card className="flex h-full min-h-0 flex-col" aria-busy="true" aria-label="Načítám předpověď">

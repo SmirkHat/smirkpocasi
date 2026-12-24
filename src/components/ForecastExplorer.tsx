@@ -1,17 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { WiRaindrop } from 'react-icons/wi';
-import {
-  Area,
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  LabelList,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
@@ -27,9 +15,8 @@ import {
   formatWindDirection,
 } from '../utils/formatters';
 import { getWeatherInfo } from '../utils/weatherCodes';
-import { ChartFrame } from './charts/ChartFrame';
 import { ChartTooltip } from './charts/ChartTooltip';
-import { getChartTheme } from './charts/chartTheme';
+import { HourlyChart } from './charts/HourlyChart';
 
 type TabId = 'temp' | 'precip' | 'wind';
 
@@ -43,8 +30,7 @@ type ForecastSourceMeta = {
 
 const EMPTY_SERIES_NAMES: Record<string, string> = {};
 const EMPTY_SOURCE_META: ForecastSourceMeta[] = [];
-// Rows past the tooltip's height are only reachable by scrolling it, which recharts blocks by default.
-const CALCULATION_TOOLTIP_STYLE = { pointerEvents: 'auto' as const };
+const CHART_MARGIN = { top: 28, right: 8, left: 24 };
 
 const calculationConfig: Record<
   TabId,
@@ -226,18 +212,14 @@ function ForecastCalculationSection({
 }
 
 function ForecastCalculationTooltip({
-  active,
-  payload,
+  row,
   tab,
   sourceNames,
 }: {
-  active?: boolean;
-  payload?: Array<{ payload?: ReturnType<typeof chartRows>[number] }>;
+  row: ChartRow;
   tab: TabId;
   sourceNames: Record<string, string>;
 }) {
-  const row = payload?.[0]?.payload;
-  if (!active || !row) return null;
   const calculations = row.calculations();
 
   return (
@@ -258,9 +240,17 @@ function ForecastCalculationTooltip({
   );
 }
 
-/** Show tick/label every 3 hours (Google-style density). */
-function tickEvery3h(label: string, index: number) {
-  return index % 3 === 0 ? label : '';
+type ChartRow = ReturnType<typeof chartRows>[number];
+
+type ChartProps = {
+  rows: ChartRow[];
+  showCalculations: boolean;
+  sourceNames: Record<string, string>;
+};
+
+/** Google-style density. */
+function isEvery3h(index: number) {
+  return index % 3 === 0;
 }
 
 function WindArrow({ degrees }: { degrees: number | null | undefined }) {
@@ -280,235 +270,83 @@ function WindArrow({ degrees }: { degrees: number | null | undefined }) {
   );
 }
 
-function TempChart({
-  rows,
-  showCalculations,
-  sourceNames,
-}: {
-  rows: ReturnType<typeof chartRows>;
-  showCalculations: boolean;
-  sourceNames: Record<string, string>;
-}) {
-  const theme = useMemo(() => getChartTheme(), []);
+function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: string, text: (row: ChartRow) => string | null) {
+  return function HourTooltip(index: number) {
+    const row = rows[index];
+    if (showCalculations) return <ForecastCalculationTooltip row={row} sourceNames={sourceNames} tab={tab} />;
+    const formatted = text(row);
+    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color }]} formatter={() => formatted} />;
+  };
+}
+
+function TempChart(props: ChartProps) {
+  const { rows, showCalculations } = props;
   return (
-    <ChartFrame label="Hodinová teplota" height={220}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 28, right: 8, left: -12, bottom: 0 }}>
-          <defs>
-            <linearGradient id="forecastTempFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={theme.primary} stopOpacity={0.4} />
-              <stop offset="100%" stopColor={theme.primary} stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke={theme.border} strokeDasharray="3 6" vertical={false} />
-          <XAxis
-            dataKey="label"
-            tick={{ fill: theme.muted, fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            interval={0}
-            tickFormatter={tickEvery3h}
-          />
-          <YAxis
-            tick={{ fill: theme.muted, fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            width={36}
-            tickFormatter={(value) => `${Math.round(value)}°`}
-          />
-          <Tooltip
-            wrapperStyle={showCalculations ? CALCULATION_TOOLTIP_STYLE : undefined}
-            content={
-              showCalculations ? (
-                <ForecastCalculationTooltip sourceNames={sourceNames} tab="temp" />
-              ) : (
-                <ChartTooltip formatter={(value) => `Teplota: ${formatTemperature(value)}`} />
-              )
-            }
-          />
-          <Area
-            type="monotone"
-            dataKey="temperature"
-            name="temperatureFill"
-            stroke="none"
-            fill="url(#forecastTempFill)"
-            isAnimationActive={false}
-            tooltipType="none"
-            legendType="none"
-          />
-          <Line
-            type="monotone"
-            dataKey="temperature"
-            name="temperature"
-            stroke={theme.primary}
-            strokeWidth={2.5}
-            dot={false}
-            activeDot={{ r: 4, fill: theme.primary, stroke: theme.card, strokeWidth: 2 }}
-            isAnimationActive={false}
-          >
-            <LabelList
-              dataKey="tempLabel"
-              position="top"
-              content={({ x, y, value, index }) => {
-                if (index % 3 !== 0 || !value) return null;
-                return (
-                  <text x={x} y={Number(y) - 8} textAnchor="middle" fill={theme.foreground} fontSize={12} fontWeight={600}>
-                    {value}°
-                  </text>
-                );
-              }}
-            />
-          </Line>
-        </ComposedChart>
-      </ResponsiveContainer>
-    </ChartFrame>
+    <HourlyChart
+      label="Hodinová teplota"
+      height={220}
+      margin={CHART_MARGIN}
+      labels={rows.map((row) => row.label)}
+      showLabel={isEvery3h}
+      values={rows.map((row) => row.temperature)}
+      formatTick={(value) => `${Math.round(value)}°`}
+      color="var(--primary)"
+      mark={{ type: 'line', width: 2.5, filled: true, dotStroke: 'var(--card)' }}
+      valueLabels={rows.map((row) => `${row.tempLabel}°`)}
+      valueLabelSize={12}
+      tooltip={hourTooltip(props, 'temp', 'var(--primary)', (row) =>
+        row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
+      )}
+      interactiveTooltip={showCalculations}
+    />
   );
 }
 
-function PrecipChart({
-  rows,
-  showCalculations,
-  sourceNames,
-}: {
-  rows: ReturnType<typeof chartRows>;
-  showCalculations: boolean;
-  sourceNames: Record<string, string>;
-}) {
-  const theme = useMemo(() => getChartTheme(), []);
+function PrecipChart(props: ChartProps) {
+  const { rows, showCalculations } = props;
   const maxPrecip = Math.max(...rows.map((row) => row.precipMm), 0.5);
 
   return (
-    <ChartFrame label="Hodinové srážky v milimetrech" height={220}>
-      <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={rows} margin={{ top: 28, right: 8, left: -12, bottom: 0 }}>
-          <CartesianGrid stroke={theme.border} strokeDasharray="3 6" vertical={false} />
-          <XAxis
-            dataKey="label"
-            tick={{ fill: theme.muted, fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            interval={0}
-            tickFormatter={tickEvery3h}
-          />
-          <YAxis
-            domain={[0, Math.ceil(maxPrecip * 1.15 * 10) / 10]}
-            tick={{ fill: theme.muted, fontSize: 11 }}
-            tickLine={false}
-            axisLine={false}
-            width={36}
-            tickFormatter={(value) => `${Number(value).toFixed(value >= 1 ? 0 : 1)}`}
-          />
-          <Tooltip
-            wrapperStyle={showCalculations ? CALCULATION_TOOLTIP_STYLE : undefined}
-            content={
-              showCalculations ? (
-                <ForecastCalculationTooltip sourceNames={sourceNames} tab="precip" />
-              ) : (
-                <ChartTooltip
-                  formatter={(value, name) =>
-                    name === 'precipProb'
-                      ? `Pravděpodobnost: ${Math.round(Number(value))} %`
-                      : `Srážky: ${formatPrecipitation(value)}`
-                  }
-                />
-              )
-            }
-          />
-          <Bar
-            dataKey="precipMm"
-            name="precipMm"
-            fill={theme.info}
-            fillOpacity={0.55}
-            radius={[3, 3, 0, 0]}
-            maxBarSize={18}
-            isAnimationActive={false}
-          >
-            <LabelList
-              dataKey="precipLabel"
-              position="top"
-              content={({ x, y, value, index, width }) => {
-                if (index % 3 !== 0) return null;
-                const cx = Number(x) + Number(width || 0) / 2;
-                return (
-                  <text x={cx} y={Number(y) - 6} textAnchor="middle" fill={theme.foreground} fontSize={11} fontWeight={600}>
-                    {value === '0' ? '0' : `${value}`}
-                  </text>
-                );
-              }}
-            />
-          </Bar>
-        </ComposedChart>
-      </ResponsiveContainer>
-    </ChartFrame>
+    <HourlyChart
+      label="Hodinové srážky v milimetrech"
+      height={220}
+      margin={CHART_MARGIN}
+      labels={rows.map((row) => row.label)}
+      showLabel={isEvery3h}
+      values={rows.map((row) => row.precipMm)}
+      max={Math.ceil(maxPrecip * 1.15 * 10) / 10}
+      formatTick={(value) => value.toFixed(value >= 1 ? 0 : 1)}
+      color="var(--info)"
+      mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 0.55 }}
+      valueLabels={rows.map((row) => row.precipLabel)}
+      valueLabelGap={6}
+      tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) => `Srážky: ${formatPrecipitation(row.precipMm)}`)}
+      interactiveTooltip={showCalculations}
+    />
   );
 }
 
-function WindChart({
-  rows,
-  showCalculations,
-  sourceNames,
-}: {
-  rows: ReturnType<typeof chartRows>;
-  showCalculations: boolean;
-  sourceNames: Record<string, string>;
-}) {
-  const theme = useMemo(() => getChartTheme(), []);
+function WindChart(props: ChartProps) {
+  const { rows, showCalculations } = props;
 
   return (
     <div className="space-y-3">
-      <ChartFrame label="Hodinový vítr" height={160}>
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: 28, right: 8, left: -12, bottom: 0 }}>
-            <CartesianGrid stroke={theme.border} strokeDasharray="3 6" vertical={false} />
-            <XAxis
-              dataKey="label"
-              tick={{ fill: theme.muted, fontSize: 11 }}
-              tickLine={false}
-              axisLine={false}
-              interval={0}
-              tickFormatter={tickEvery3h}
-            />
-            <YAxis
-              tick={{ fill: theme.muted, fontSize: 11 }}
-              tickLine={false}
-              axisLine={false}
-              width={40}
-              tickFormatter={(value) => `${Math.round(value)}`}
-            />
-            <Tooltip
-              wrapperStyle={showCalculations ? CALCULATION_TOOLTIP_STYLE : undefined}
-              content={
-                showCalculations ? (
-                  <ForecastCalculationTooltip sourceNames={sourceNames} tab="wind" />
-                ) : (
-                  <ChartTooltip formatter={(value) => `Vítr: ${formatWind(value)}`} />
-                )
-              }
-            />
-            <Line
-              type="monotone"
-              dataKey="windSpeed"
-              stroke={theme.chart2 || theme.warning}
-              strokeWidth={2.25}
-              dot={false}
-              isAnimationActive={false}
-            >
-              <LabelList
-                dataKey="windLabel"
-                position="top"
-                content={({ x, y, value, index }) => {
-                  if (index % 3 !== 0 || !value) return null;
-                  return (
-                    <text x={x} y={Number(y) - 8} textAnchor="middle" fill={theme.foreground} fontSize={11} fontWeight={600}>
-                      {value}
-                    </text>
-                  );
-                }}
-              />
-            </Line>
-          </ComposedChart>
-        </ResponsiveContainer>
-      </ChartFrame>
+      <HourlyChart
+        label="Hodinový vítr"
+        height={160}
+        margin={{ ...CHART_MARGIN, left: 28 }}
+        labels={rows.map((row) => row.label)}
+        showLabel={isEvery3h}
+        values={rows.map((row) => row.windSpeed)}
+        formatTick={(value) => `${Math.round(value)}`}
+        color="var(--chart-2)"
+        mark={{ type: 'line', width: 2.25, dotStroke: '#fff' }}
+        valueLabels={rows.map((row) => row.windLabel)}
+        tooltip={hourTooltip(props, 'wind', 'var(--chart-2)', (row) =>
+          row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
+        )}
+        interactiveTooltip={showCalculations}
+      />
 
       <div className="grid grid-cols-8 gap-1 sm:grid-cols-8" aria-hidden="true">
         {rows

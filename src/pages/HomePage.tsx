@@ -9,9 +9,11 @@ import { cn } from '@/lib/utils'
 import { AppPage } from '../components/AppChrome'
 import AirQuality from '../components/AirQuality'
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
+import ForecastExplorer from '../components/ForecastExplorer'
 import { ForecastExplorerSkeleton } from '../components/ForecastExplorerSkeleton'
 import MetricsGrid, { HumidityPrecipTiles, HumidityPrecipTilesSkeleton, MetricsGridSkeleton } from '../components/MetricsGrid'
 import NerdZone from '../components/NerdZone'
+import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
 import WeatherHero, { WeatherHeroSkeleton } from '../components/WeatherHero'
@@ -23,11 +25,7 @@ import { firstDailyValue } from '../utils/forecast'
 import { buildMergedForecastDays } from '../utils/hourlyForecast'
 import { getWeatherInfo } from '../utils/weatherCodes'
 
-const loadForecastExplorer = () => import('../components/ForecastExplorer')
-const loadNowcastBar = () => import('../components/NowcastBar')
 const loadRadarMap = () => import('../components/RadarMap')
-const ForecastExplorer = lazy(loadForecastExplorer)
-const NowcastBar = lazy(loadNowcastBar)
 const RadarMap = lazy(loadRadarMap)
 
 const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14]" />
@@ -120,7 +118,6 @@ export default function HomePage() {
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
-    void loadForecastExplorer()
     void loadRadarMap()
   }, [])
 
@@ -161,25 +158,19 @@ export default function HomePage() {
           {showPageSkeleton ? (
             <ForecastExplorerSkeleton />
           ) : (
-            <Suspense fallback={<ForecastExplorerSkeleton />}>
-              <ForecastExplorer
-                days={forecastDays}
-                seriesNames={forecastSourceNames}
-                sourceMeta={consensus?.sources}
-                showCalculations={showFieldSources}
-                fallback={home.error ? null : <ForecastExplorerSkeleton />}
-              />
-            </Suspense>
+            <ForecastExplorer
+              days={forecastDays}
+              seriesNames={forecastSourceNames}
+              sourceMeta={consensus?.sources}
+              showCalculations={showFieldSources}
+              fallback={home.error ? null : <ForecastExplorerSkeleton />}
+            />
           )}
         </section>
 
         <aside className="anim-rise flex flex-col gap-4 lg:col-span-4" aria-label="Radar a krátkodobý výhled srážek" style={{ animationDelay: '50ms' }}>
           <RadarPreviewCard location={readyLocation} />
-          {consensus.aladin ? (
-            <Suspense fallback={null}>
-              <NowcastBar aladin={consensus.aladin} />
-            </Suspense>
-          ) : null}
+          {consensus.aladin ? <NowcastBar aladin={consensus.aladin} /> : null}
         </aside>
 
         <aside className="anim-rise flex flex-col gap-3 lg:col-span-4" aria-label="Kvalita ovzduší a srážky" style={{ animationDelay: '70ms' }}>
