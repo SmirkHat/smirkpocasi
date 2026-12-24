@@ -291,11 +291,6 @@ export function ingestWttrHourly(map: HourMap, wttr: any, weight = 1, sourceId =
   }
 }
 
-/** weather.com hourly steps (metric units already in km/h + mm). */
-export function ingestWeatherComHourly(map: HourMap, data: any, weight = 2, sourceId = 'weathercom') {
-  ingestWttrHourly(map, data, weight, sourceId);
-}
-
 function ingestSeries(map: HourMap, series: ForecastSeries) {
   const weight = series.weight > 0 ? series.weight : 1;
   if (series.kind === 'aladin') {

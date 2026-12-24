@@ -63,13 +63,6 @@ export function getChartTheme() {
   };
 }
 
-export function aqiFill(indexValue, theme) {
-  if (!Number.isFinite(indexValue) || indexValue <= 0) return theme.muted;
-  if (indexValue <= 2) return theme.success;
-  if (indexValue <= 4) return theme.warning;
-  return theme.destructive;
-}
-
 export function floodFill(level, theme) {
   if (level >= 3) return theme.destructive;
   if (level >= 1) return theme.warning;
@@ -99,4 +92,3 @@ export function useChartTheme() {
 
   return theme;
 }
-

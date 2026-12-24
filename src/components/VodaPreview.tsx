@@ -14,7 +14,6 @@ import {
   nearestDistanceKm,
   resolveWaterPriority,
   riverStationDistance,
-  type WaterPriorityMode,
 } from '../utils/waterPriority'
 
 const PREVIEW_LIMIT = 4
@@ -38,8 +37,6 @@ function formatSeaTemp(value: number | null | undefined) {
   if (!Number.isFinite(Number(value))) return '—'
   return `${Number(value).toFixed(1)} °C`
 }
-
-type Mode = WaterPriorityMode
 
 /**
  * Home teaser for /hydro — rivers win unless the nearest sea is strictly closer.

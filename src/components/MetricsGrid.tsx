@@ -232,7 +232,6 @@ export default function MetricsGrid({
 }) {
   const current = weather?.current;
   const daily = weather?.daily;
-  const hourly = weather?.hourly;
 
   const apparent = consensusValues?.apparentTemperature ?? current?.apparent_temperature;
   const dewPoint = consensusValues?.dewPoint ?? current?.dew_point_2m;

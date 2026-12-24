@@ -610,19 +610,6 @@ export async function fetchUsgsMapStations(lat, lon) {
   }
 }
 
-export function inIntlHydroCoverage(lat, lon) {
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  return (
-    nearRegion(lat, lon, FR_BOUNDS, 46.5, 2.5, 320) ||
-    nearRegion(lat, lon, UK_BOUNDS, 54.0, -2.5, 350) ||
-    nearRegion(lat, lon, US_BOUNDS, 39.5, -98.0, 800) ||
-    nearRegion(lat, lon, PL_BOUNDS, 52.0, 19.5, 320) ||
-    nearRegion(lat, lon, IE_BOUNDS, 53.4, -8.0, 280) ||
-    nearRegion(lat, lon, CA_BOUNDS, 56.0, -96.0, 1200) ||
-    nearRegion(lat, lon, CH_BOUNDS, 46.8, 8.2, 180)
-  );
-}
-
 // IMGW (PL) — stage cm, discharge m³/s, water temperature °C
 
 let imgwCache = null;

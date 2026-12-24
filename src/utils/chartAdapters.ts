@@ -1,50 +1,10 @@
-import { formatDay, formatHydroName, formatTemperature, formatTime } from './formatters';
+import { formatHydroName, formatTemperature } from './formatters';
 import { adaptAladinHourlyPrecip, adaptAladinNowcast } from './hourlyForecast';
 
 function finite(value) {
   if (value === null || value === undefined || value === '') return null;
   const n = Number(value);
   return Number.isFinite(n) ? n : null;
-}
-
-export function adaptHourlySeries(hourly, limit = 24) {
-  if (!hourly?.time?.length) return [];
-  const now = Date.now();
-  const rows = [];
-
-  for (let i = 0; i < hourly.time.length && rows.length < limit; i += 1) {
-    const time = new Date(hourly.time[i]);
-    if (time.getTime() <= now) continue;
-    rows.push({
-      label: formatTime(time),
-      fullLabel: time.toLocaleString('cs-CZ'),
-      temperature: finite(hourly.temperature_2m?.[i]),
-      precipProb: finite(hourly.precipitation_probability?.[i]) ?? 0,
-      windSpeed: finite(hourly.wind_speed_10m?.[i] ?? hourly.windspeed_10m?.[i]),
-    });
-  }
-
-  return rows;
-}
-
-export function adaptDailyRange(daily) {
-  if (!daily?.time?.length) return [];
-
-  return daily.time.map((time, i) => {
-    const date = new Date(time);
-    const tmin = finite(daily.temperature_2m_min?.[i]);
-    const tmax = finite(daily.temperature_2m_max?.[i]);
-    return {
-      label: i === 0 ? 'Dnes' : formatDay(date),
-      fullLabel: date.toLocaleDateString('cs-CZ'),
-      tmin,
-      tmax,
-      // Recharts range band via stacked areas: base + span
-      base: tmin,
-      span: tmin != null && tmax != null ? tmax - tmin : null,
-      precip: finite(daily.precipitation_sum?.[i]) ?? 0,
-    };
-  });
 }
 
 export function adaptNowcastPrecip(aladin, limit = 10) {
@@ -67,21 +27,6 @@ export function nowcastSummary(rows) {
   const stepHours = rows.length > 1 ? (rows[1].time - rows[0].time) / 3_600_000 : 1;
   const totalMm = rows.reduce((sum, row) => sum + row.precip * stepHours, 0);
   return totalMm >= NOTABLE_TOTAL_MM ? 'Pozor, v nejbližší době bude pršet.' : 'Možné slabé přeháňky.';
-}
-
-export function adaptAqiStations(stations) {
-  if (!Array.isArray(stations) || !stations.length) return [];
-
-  return stations.map((row) => ({
-    label: row.station?.name || 'Stanice',
-    shortLabel: (row.station?.name || 'Stanice').split(/[-–(]/)[0].trim().slice(0, 14),
-    distanceKm: row.station?.distanceKm ?? null,
-    indexValue: finite(row.indexValue) ?? 0,
-    aqi: finite(row.aqi),
-    labelText: row.label || '—',
-    pm10: finite(row.pm10),
-    pm25: finite(row.pm25),
-  }));
 }
 
 export function adaptHydroLevels(profiles, limit = 5) {

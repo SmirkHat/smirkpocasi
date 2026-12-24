@@ -68,14 +68,6 @@
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar: var(--sidebar);
   --color-code-highlight: var(--code-highlight);
   --code-foreground: var(--code-foreground);
   --color-code: var(--code);
@@ -209,14 +201,6 @@
   --code-foreground: var(--foreground);
   --code-highlight: #2a2a2a;
   --radius: 0.75rem;
-  --sidebar: #171717;
-  --sidebar-accent: #222222;
-  --sidebar-accent-foreground: #e5e5e5;
-  --sidebar-border: #333333;
-  --sidebar-foreground: #a3a3a3;
-  --sidebar-primary: #f59e0b;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-ring: #f59e0b;
 }
 
 * {
@@ -376,14 +360,6 @@ input {
   --code: #222222;
   --code-foreground: #e5e5e5;
   --code-highlight: #2a2a2a;
-  --sidebar: #171717;
-  --sidebar-accent: #222222;
-  --sidebar-accent-foreground: #e5e5e5;
-  --sidebar-border: #333333;
-  --sidebar-foreground: #a3a3a3;
-  --sidebar-primary: #f59e0b;
-  --sidebar-primary-foreground: #000000;
-  --sidebar-ring: #f59e0b;
 }
 
 /* Stagger reveal pro sekce feedu — zpoždění se řídí přes [animation-delay:*] utility. */

@@ -27,33 +27,9 @@ function loadImage(url) {
   });
 }
 
-function colorDistance(a, b) {
-  const dr = a[0] - b[0];
-  const dg = a[1] - b[1];
-  const db = a[2] - b[2];
-  return Math.sqrt(dr * dr + dg * dg + db * db);
-}
-
 function hueDistance(a, b) {
   const diff = Math.abs(a - b) % 360;
   return diff > 180 ? 360 - diff : diff;
-}
-
-function hashString(value) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
-function seededRandom(seed) {
-  let state = seed || 1;
-  return () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 4294967296;
-  };
 }
 
 export function toRgba([r, g, b], alpha) {
@@ -249,15 +225,6 @@ function pickDistinct(scored, count) {
   return scored.slice(0, count);
 }
 
-/** Soft lift for dark UI — keeps hue, nudges sat/light into a readable range. */
-export function toneForBackdrop(rgb, alpha = 1) {
-  if (!rgb) return null;
-  const [h, s, l] = rgbToHsl(rgb);
-  const sat = clamp(s * 1.06, 0.18, 0.65);
-  const light = clamp(Math.max(l, 0.36), 0.36, 0.58);
-  return toRgba(hslToRgb(h, sat, light), alpha);
-}
-
 /**
  * One dominant seed → cohesive aurora tones (tonal family, not unrelated hues).
  */
@@ -312,31 +279,12 @@ export function uiThemeFromDominant(rgb) {
     '--ring': primaryHex,
     '--accent': toHex(accent),
     '--accent-foreground': accentForeground,
-    '--sidebar-primary': primaryHex,
-    '--sidebar-primary-foreground': foreground,
-    '--sidebar-ring': primaryHex,
     '--chart-1': primaryHex,
     '--chart-2': toHex(chart2),
     '--chart-3': toHex(chart3),
     '--chart-4': toHex(chart4),
     '--chart-5': toHex(chart5),
   };
-}
-
-/** @deprecated Use toneForBackdrop / backdropThemeFromDominant */
-export function boostBackdropColor(rgb, alpha = 1) {
-  return toneForBackdrop(rgb, alpha);
-}
-
-/** Dominant seed from palette (index 0 after Material-style ranking). */
-export function paletteAccentColor(palette, alpha = 1) {
-  if (!palette?.length) return null;
-  return toneForBackdrop(palette[0], alpha);
-}
-
-/** @deprecated Prefer paletteAccentColor — vivid ≠ dominant. */
-export function paletteVividColor(palette, alpha = 1) {
-  return paletteAccentColor(palette, alpha);
 }
 
 /**
@@ -459,27 +407,4 @@ export async function extractImagePalette(
   }
 
   return chosen.map((item) => item.rgb);
-}
-
-/** Stable mesh blobs from palette + seed (image URL). */
-export function buildMeshBlobs(palette, seed = '') {
-  if (!palette?.length) return [];
-
-  const random = seededRandom(hashString(String(seed)));
-
-  return palette.map((rgb, index) => {
-    const x = Math.round(10 + random() * 80);
-    const y = Math.round(10 + random() * 80);
-    const size = Math.round(58 + random() * 52);
-    const alpha = 0.72 - index * 0.08;
-    return {
-      backgroundImage: `radial-gradient(${size}% ${size}% at ${x}% ${y}%, ${toRgba(rgb, alpha)} 0%, transparent 70%)`,
-    };
-  });
-}
-
-/** Stable “random” mesh from palette + seed (image URL). */
-export function buildMeshGradient(palette, seed = '') {
-  const blobs = buildMeshBlobs(palette, seed);
-  return blobs.length ? blobs.map((blob) => blob.backgroundImage).join(', ') : null;
 }

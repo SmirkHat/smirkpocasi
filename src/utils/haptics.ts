@@ -15,11 +15,3 @@ export function hapticMedium() {
     // ignore
   }
 }
-
-export function hapticSuccess() {
-  try {
-    navigator.vibrate?.([12, 40, 12])
-  } catch {
-    // ignore
-  }
-}
