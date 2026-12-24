@@ -1,3 +1,5 @@
+import { parseCoordinates } from './coordinates';
+
 const COMMONS_API_URL = 'https://commons.wikimedia.org/w/api.php';
 const WIKIDATA_API_URL = 'https://www.wikidata.org/w/api.php';
 const OPENVERSE_API_URL = 'https://api.openverse.org/v1/images/';
@@ -9,6 +11,7 @@ const TITLE_MAX_DISTANCE_METERS = 15000;
 const OPENTRIPMAP_MAX_DISTANCE_METERS = 15000;
 const OPENTRIPMAP_LANG = 'en';
 const THUMB_WIDTH = 1920;
+const MAX_NAME_LENGTH = 200;
 /** In-process cache — survives warm instances; CDN also gets s-maxage below. */
 const MEMORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MEMORY_MAX_ENTRIES = 400;
@@ -993,14 +996,14 @@ async function placeImage(lat, lon, name) {
 }
 
 export default async function handler(req, res) {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  const name = String(req.query.name || '');
+  const place = parseCoordinates(req.query);
+  const name = String(req.query.name || '').slice(0, MAX_NAME_LENGTH);
 
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  if (!place) {
     res.status(400).json({ error: 'Chybí platné lat nebo lon.' });
     return;
   }
+  const { lat, lon } = place;
 
   const key = memoryCacheKey(lat, lon, name);
   const cached = readMemoryCache(key);

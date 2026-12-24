@@ -1,4 +1,5 @@
 import { parse } from 'node-html-parser';
+import { parseCoordinates } from './coordinates';
 import {
   fetchEaMapStations,
   fetchEaNearby,
@@ -845,10 +846,9 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   try {
-    const url = new URL(req.url, 'http://localhost');
-    const lat = Number(url.searchParams.get('lat'));
-    const lon = Number(url.searchParams.get('lon'));
-    const hasPoint = Number.isFinite(lat) && Number.isFinite(lon);
+    const point = parseCoordinates(req.query);
+    const hasPoint = point !== null;
+    const { lat, lon } = point ?? { lat: NaN, lon: NaN };
 
     // Activate each network only when the point is in/near that country — not "all of CZ → SK+PL+DE".
     const wantCz = !hasPoint || inBounds(lat, lon, CZ_BOUNDS);

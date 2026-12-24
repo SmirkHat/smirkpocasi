@@ -1,6 +1,7 @@
 import weatherHandler from './weather'
 import warningsHandler from './warnings'
 import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
+import { parseCoordinates } from './coordinates'
 import { fetchAQI } from '../src/api/aqi'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
@@ -201,11 +202,9 @@ export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
   if (req.method === 'OPTIONS') return res.status(204).end()
 
-  const lat = Number(req.query.lat)
-  const lon = Number(req.query.lon)
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-    return res.status(400).json({ error: 'Chybí lat nebo lon.' })
-  }
+  const place = parseCoordinates(req.query)
+  if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
+  const { lat, lon } = place
 
   const key = cacheKey(lat, lon)
   const cached = cache.get(key)

@@ -1,3 +1,5 @@
+import { parseCoordinates } from './coordinates';
+
 /**
  * Sea surface temperature via Open-Meteo Marine (Copernicus-based SST).
  */
@@ -162,10 +164,8 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   try {
-    const url = new URL(req.url, 'http://localhost');
-    const lat = Number(url.searchParams.get('lat'));
-    const lon = Number(url.searchParams.get('lon'));
-    const limit = Math.min(40, Math.max(5, Number(url.searchParams.get('limit')) || 16));
+    const { lat, lon } = parseCoordinates(req.query) ?? { lat: NaN, lon: NaN };
+    const limit = Math.min(40, Math.max(5, Number(req.query.limit) || 16));
 
     const payloads = await fetchMarineBatch(SEA_SPOTS);
     const spots = SEA_SPOTS.map((spot, i) => mapSpot(spot, payloads[i], lat, lon)).filter(Boolean);

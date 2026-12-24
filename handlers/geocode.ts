@@ -1,3 +1,5 @@
+import { parseCoordinates } from './coordinates';
+
 const OPEN_METEO_GEOCODE_URL = 'https://geocoding-api.open-meteo.com/v1/search';
 const PHOTON_URL = 'https://photon.komoot.io/api/';
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -6,6 +8,7 @@ const PHOTON_REVERSE_URL = 'https://photon.komoot.io/reverse';
 const REVERSE_TIMEOUT_MS = 1500;
 const REVERSE_CACHE_MAX_ENTRIES = 500;
 const PHOTON_GRACE_MS = 350;
+const MAX_QUERY_LENGTH = 100;
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)';
 
 /** Prefer inhabited places over peaks / admin-only hits. */
@@ -535,13 +538,12 @@ async function reverseGeocode(lat, lon) {
 }
 
 async function handleReverse(req, res) {
-  const lat = Number(req.query.lat);
-  const lon = Number(req.query.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+  const point = parseCoordinates(req.query);
+  if (!point) {
     res.status(400).json({ error: 'Chybí platné lat nebo lon.' });
     return;
   }
-  const place = await reverseGeocode(lat, lon);
+  const place = await reverseGeocode(point.lat, point.lon);
   if (!place) {
     res.status(404).json({ error: 'Místo se nepodařilo pojmenovat.' });
     return;
@@ -556,7 +558,7 @@ export default async function handler(req, res) {
     return;
   }
 
-  const query = String(req.query.q || '').trim();
+  const query = String(req.query.q || '').trim().slice(0, MAX_QUERY_LENGTH);
 
   if (query.length < 2) {
     res.status(400).json({ error: 'Zadej alespoň 2 znaky.' });

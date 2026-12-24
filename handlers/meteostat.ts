@@ -1,3 +1,5 @@
+import { parseCoordinates } from './coordinates';
+
 const POINT_DAILY_URL = 'https://meteostat.p.rapidapi.com/point/daily';
 
 function isoDate(offsetDays = 0) {
@@ -48,12 +50,9 @@ export default async function handler(req, res) {
     return res.status(501).json({ error: 'METEOSTAT_KEY is not configured.' });
   }
 
-  const url = new URL(req.url, 'http://localhost');
-  const lat = Number(url.searchParams.get('lat') ?? req.query?.lat);
-  const lon = Number(url.searchParams.get('lon') ?? req.query?.lon);
-  if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-    return res.status(400).json({ error: 'Missing lat or lon.' });
-  }
+  const place = parseCoordinates(req.query);
+  if (!place) return res.status(400).json({ error: 'Missing lat or lon.' });
+  const { lat, lon } = place;
 
   try {
     // Single call (point/daily) instead of nearby+stations/daily — halves RapidAPI usage
