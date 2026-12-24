@@ -15,6 +15,7 @@ import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
 import WeatherHero, { WeatherHeroError, WeatherHeroSkeleton } from '../components/WeatherHero'
+import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNow } from '../hooks/useNow'
 import { usePlaceImage } from '../hooks/usePlaceImage'
@@ -122,6 +123,8 @@ export default function HomePage() {
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const showPageSkeleton = home.loading && !home.weather
   const nothingLoaded = Boolean(home.error && !home.weather)
+  // The hero comes first, everything under it one paint later.
+  const showDetailsSkeleton = !useAfterPaint(!showPageSkeleton)
 
   const timeZone = weatherData?.timezone || DEFAULT_TIME_ZONE
   const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
@@ -203,7 +206,7 @@ export default function HomePage() {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         {nothingLoaded ? null : (
           <section className="lg:col-span-7" aria-label="Předpověď na týden">
-            {showPageSkeleton ? (
+            {showDetailsSkeleton ? (
               <ForecastExplorerSkeleton />
             ) : (
               <ForecastExplorer
@@ -226,7 +229,7 @@ export default function HomePage() {
 
         {nothingLoaded ? null : (
           <section className="lg:col-span-7" aria-label="Aktuální podmínky">
-            {showPageSkeleton ? (
+            {showDetailsSkeleton ? (
               <CurrentDetailsSkeleton />
             ) : (
               <CurrentDetails
@@ -250,7 +253,7 @@ export default function HomePage() {
         </section>
       </div>
 
-      {showPageSkeleton || nothingLoaded ? null : (
+      {showDetailsSkeleton || nothingLoaded ? null : (
         <div className="mt-4">
           <NerdZone
             consensus={consensus}
