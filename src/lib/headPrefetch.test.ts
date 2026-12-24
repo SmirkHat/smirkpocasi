@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IMAGE_CACHE_KEY } from '@/config/placeImage'
 import { LOCATION_KEY } from '@/store/weatherStore'
-import { headPrefetchScript, takePrefetched } from './headPrefetch'
+import { headPrefetchScript, homeUrl, placeImageUrl, takePrefetched } from './headPrefetch'
 
-const HOME = '/api/home?lat=50.075&lon=14.400'
-const IMAGE = '/api/place-image?lat=50.0755&lon=14.4&name=Praha&version=v22'
+// What the hooks will ask for: a different URL would mean paying for every request twice.
+const PRAHA = { name: 'Praha', lat: 50.0755, lon: 14.4 }
+const HOME = homeUrl(PRAHA)
+const IMAGE = placeImageUrl(PRAHA)
 
 type Page = {
   storage?: Record<string, string>
@@ -36,11 +38,17 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const saved = { [LOCATION_KEY]: JSON.stringify({ name: 'Praha', lat: 50.0755, lon: 14.4 }) }
+const saved = { [LOCATION_KEY]: JSON.stringify(PRAHA) }
 
 describe('head prefetch with a saved place', () => {
   it('requests the weather and the photo with the URLs the hooks build', async () => {
     expect(await runScript({ storage: saved })).toEqual([HOME, IMAGE])
+
+    const village = { name: 'Lípa (okres Zlín)', fullName: 'Lípa, Zlínský kraj & okolí', lat: 49.2, lon: -0.00049 }
+    expect(await runScript({ storage: { [LOCATION_KEY]: JSON.stringify(village) } })).toEqual([
+      homeUrl(village),
+      placeImageUrl(village),
+    ])
   })
 
   it('skips a photo that is already remembered for the area', async () => {
@@ -55,7 +63,7 @@ describe('head prefetch with a saved place', () => {
 })
 
 describe('head prefetch on a first visit', () => {
-  const geo = { name: 'Praha', lat: 50.0755, lon: 14.4, accuracy: 'ip' }
+  const geo = { ...PRAHA, accuracy: 'ip' }
 
   it('asks for the network estimate and continues with its place', async () => {
     expect(await runScript({ geo })).toEqual(['/api/geo', HOME, IMAGE])

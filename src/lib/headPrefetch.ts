@@ -4,6 +4,25 @@ import { apiUrl } from './apiBase'
 
 const MAX_AGE_MS = 60 * 1000
 
+/** The inline script below repeats these two in plain JavaScript; a test compares the results. */
+export function homeUrl(location: { lat: number; lon: number }) {
+  const params = new URLSearchParams({
+    lat: Number(location.lat).toFixed(3),
+    lon: Number(location.lon).toFixed(3),
+  })
+  return apiUrl(`/api/home?${params}`)
+}
+
+export function placeImageUrl(location: { lat: number; lon: number; name?: string; fullName?: string }) {
+  const params = new URLSearchParams({
+    lat: String(location.lat),
+    lon: String(location.lon),
+    name: location.fullName || location.name || '',
+    version: IMAGE_LOOKUP_VERSION,
+  })
+  return apiUrl(`/api/place-image?${params}`)
+}
+
 /**
  * Hands out a request the inline head script started, once per kind. The age limit matters when the
  * app did not need the request at first (it had a fresh bundle): the refresh minutes later must not

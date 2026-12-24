@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { IMAGE_CACHE_KEY, IMAGE_LOOKUP_VERSION } from '@/config/placeImage'
-import { apiUrl } from '@/lib/apiBase'
-import { takePrefetched } from '@/lib/headPrefetch'
+import { IMAGE_CACHE_KEY } from '@/config/placeImage'
+import { placeImageUrl, takePrefetched } from '@/lib/headPrefetch'
 
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORED_IMAGES = 30;
@@ -63,13 +62,7 @@ function removeOldImageCaches() {
 }
 
 async function fetchImage(key, location) {
-  const params = new URLSearchParams({
-    lat: String(location.lat),
-    lon: String(location.lon),
-    name: location.fullName || location.name || '',
-    version: IMAGE_LOOKUP_VERSION,
-  });
-  const url = apiUrl(`/api/place-image?${params}`);
+  const url = placeImageUrl(location);
   const prefetched = await takePrefetched('image', url)?.catch(() => null);
   const response = prefetched?.ok ? prefetched : await fetch(url);
   if (!response.ok) throw new Error('Obrázek místa se nepodařilo načíst.');

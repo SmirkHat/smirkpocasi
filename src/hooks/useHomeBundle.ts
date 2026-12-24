@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { apiUrl } from '@/lib/apiBase'
-import { takePrefetched } from '@/lib/headPrefetch'
+import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { distanceMeters } from '../utils/locationPolicy'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
@@ -113,11 +112,7 @@ async function requestHome(url, signal) {
 }
 
 async function fetchHomeBundle(location, signal) {
-  const params = new URLSearchParams({
-    lat: Number(location.lat).toFixed(3),
-    lon: Number(location.lon).toFixed(3),
-  })
-  const response = await requestHome(apiUrl(`/api/home?${params}`), signal)
+  const response = await requestHome(homeUrl(location), signal)
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
