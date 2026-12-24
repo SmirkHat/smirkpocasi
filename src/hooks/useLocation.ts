@@ -10,6 +10,7 @@ import {
   isPreciseLocation,
   locationRank,
 } from '../utils/locationPolicy'
+import { untilAborted } from '../utils/untilAborted'
 
 const FAST_FIX: PositionOptions = { enableHighAccuracy: false, timeout: 4000, maximumAge: 10 * 60 * 1000 }
 const PRECISE_FIX: PositionOptions = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -120,11 +121,7 @@ function requestGeo(): Promise<Response> {
   const url = apiUrl('/api/geo')
   const signal = timeoutSignal(IP_TIMEOUT_MS)
   const prefetched = takePrefetched('geo', url)
-  if (!prefetched) return fetch(url, { signal })
-  return new Promise((resolve, reject) => {
-    signal.addEventListener('abort', () => reject(new Error('Geo endpoint neodpověděl včas')))
-    prefetched.then(resolve, reject)
-  })
+  return prefetched ? untilAborted(prefetched, signal) : fetch(url, { signal })
 }
 
 async function fetchIpLocation(): Promise<WeatherLocation> {

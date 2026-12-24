@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl } from '@/lib/apiBase'
 import { takePrefetched } from '@/lib/headPrefetch'
 import { distanceMeters } from '../utils/locationPolicy'
+import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
 
 const CACHE_KEY = 'smirkpocasi:last-home:v2'
@@ -12,6 +13,8 @@ const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const PROVISIONAL_RETRY_MS = 2500
+/** The server answers within 8 s. A dead connection must not leave a skeleton, or numbers that quietly grow old. */
+const REQUEST_TIMEOUT_MS = 20 * 1000
 const MAX_RECENT_BUNDLES = 8
 /** GPS refining a position by a few hundred metres is still the same place: no skeleton flash. */
 const SAME_PLACE_M = 2000
@@ -99,7 +102,8 @@ function withClientMeta(payload, response) {
 }
 
 async function requestHome(url, signal) {
-  const prefetched = await takePrefetched('home', url)?.catch(() => null)
+  const started = takePrefetched('home', url)
+  const prefetched = started && (await untilAborted(started.catch(() => null), signal))
   return prefetched?.ok ? prefetched : fetch(url, { signal })
 }
 
@@ -113,7 +117,7 @@ async function fetchHomeBundle(location, signal) {
     const payload = await response.json().catch(() => null)
     throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
   }
-  const payload = await response.json()
+  const payload = await untilAborted(response.json(), signal)
   return withClientMeta(payload, response)
 }
 
@@ -149,6 +153,10 @@ export function useHomeBundle(location) {
     clearTimeout(retryRef.current)
     const controller = new AbortController()
     requestRef.current = controller
+    const timeout = setTimeout(
+      () => controller.abort(new DOMException('Server neodpověděl včas.', 'TimeoutError')),
+      REQUEST_TIMEOUT_MS,
+    )
 
     return fetchHomeBundle(target, controller.signal)
       .then((payload) => {
@@ -160,7 +168,7 @@ export function useHomeBundle(location) {
         }
       })
       .catch((fetchError) => {
-        if (controller.signal.aborted || fetchError.name === 'AbortError') return
+        if (requestRef.current !== controller || fetchError.name === 'AbortError') return
         setState({
           key: targetKey,
           bundle: readKnownBundle(targetKey, OFFLINE_MAX_AGE_MS),
@@ -168,6 +176,7 @@ export function useHomeBundle(location) {
           error: fetchError.message,
         })
       })
+      .finally(() => clearTimeout(timeout))
   }, [])
 
   useEffect(() => {
