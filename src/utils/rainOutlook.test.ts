@@ -169,6 +169,7 @@ describe('rainOutlook with rain ahead', () => {
     [95, 22, 'Bouřky kolem 14:00.'],
     [3, -3, 'Slabé sněžení kolem 14:00.'],
     [3, 1, 'Déšť se sněhem kolem 14:00.'],
+    [53, -6, 'Slabé sněžení kolem 14:00.'],
   ])('names the kind of precipitation for code %i at %i °C', (weatherCode, temperature, expected) => {
     expect(text(hours(spell(6, [0.8], { weatherCode }), { temperature }))).toBe(expected)
   })
@@ -177,12 +178,17 @@ describe('rainOutlook with rain ahead', () => {
 describe('rainOutlook with a short-range source in front', () => {
   it('uses its times for the start and the forecast for the end', () => {
     const steps = joinRainSteps(nowcast([0, 0, 0.8, 1.5, 2, 2]), hours(spell(1, [1, 1])))
-    expect(text(steps)).toBe('Kolem 8:40 začne nejspíš pršet, přestat by mělo kolem 11:00.')
+    expect(text(steps)).toBe('Kolem 8:40 začne pršet, přestat by mělo kolem 11:00.')
   })
 
   it('calls half an hour or less a short shower', () => {
     expect(text(joinRainSteps(nowcast([0, 0, 0.8, 0.8, 0, 0]), hours()))).toBe('Kolem 8:40 může krátce sprchnout.')
     expect(text(joinRainSteps(nowcast([0, 0, 0.8, 0, 0, 0]), hours({}, { temperature: -3 })))).toBe('Kolem 8:40 může krátce sněžit.')
+  })
+
+  it('warns before a downpour', () => {
+    const steps = joinRainSteps(nowcast([0, 9, 12, 12, 12, 9]), hours(spell(1, [8, 8], { probability: 65 })))
+    expect(text(steps)).toBe('Kolem 8:30 začne nejspíš silně pršet, přestat by mělo kolem 11:00. Spadne asi 22 mm.')
   })
 
   it('passes the doubt of the source on', () => {
@@ -210,7 +216,7 @@ describe('rainOutlook while it rains', () => {
 
   it('takes the end from the hourly forecast otherwise', () => {
     const steps = joinRainSteps(nowcast([2, 2, 2, 2]), hours(spell(0, [1, 2, 1])))
-    expect(text(steps, 'raining')).toBe('Prší, přestat by mělo kolem 11:00.')
+    expect(text(steps, 'raining')).toBe('Prší, přestat by mělo kolem 11:00. Ještě spadne asi 4 mm.')
   })
 
   it('believes the gauge when the forecast knows nothing about the rain', () => {
@@ -227,7 +233,7 @@ describe('rainOutlook while it rains', () => {
 
   it('trusts a confident forecast for this hour unless a gauge is dry', () => {
     const wetNow = spell(0, [3, 3])
-    expect(text(hours(wetNow))).toBe('Nejspíš prší, přestat by mělo kolem 10:00.')
+    expect(text(hours(wetNow))).toBe('Nejspíš prší, přestat by mělo kolem 10:00. Ještě spadne asi 6 mm.')
     expect(text(hours(wetNow), 'not-raining')).toBe('Déšť kolem 9:00, asi 3 mm.')
     expect(text(hours(spell(0, [3, 3], { probability: 45 })))).toBe('Možná déšť kolem 9:00, asi 3 mm.')
   })

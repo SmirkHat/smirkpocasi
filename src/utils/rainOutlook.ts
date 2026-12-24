@@ -1,6 +1,6 @@
 import type { HourlyPoint } from './hourlyForecast';
 import { DEFAULT_TIME_ZONE, dayKey } from './hourlyForecast';
-import { formatDecimal, formatTime, hourOfDay } from './formatters';
+import { formatClock, formatDecimal, hourOfDay } from './formatters';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -11,6 +11,8 @@ const WET_MM_PER_HOUR = 0.1;
 const MIN_WET_PROBABILITY = 30;
 /** Below this the text says "možná". */
 const LIKELY_PROBABILITY = 60;
+/** From here on it no longer says "nejspíš". */
+const CERTAIN_PROBABILITY = 80;
 /** From here on a dry forecast names the probability as well. */
 const NOTABLE_PROBABILITY = 20;
 /** WMO intensity limits for rain. */
@@ -18,6 +20,7 @@ const LIGHT_MM_PER_HOUR = 2.5;
 const HEAVY_MM_PER_HOUR = 7.6;
 /** Rain that pauses for no longer than this is still one spell. */
 const MAX_PAUSE_MS = HOUR_MS;
+const MIN_MM_FOR_OWN_SENTENCE = 3;
 const SHORT_SHOWER_MS = 30 * MINUTE_MS;
 
 const OVERCAST_CODE = 3;
@@ -88,9 +91,10 @@ export function hourWeatherCode(hour: HourAmount & Pick<HourlyPoint, 'temperatur
   const code = hour.weatherCode;
   const saysPrecipitation = code != null && code >= FIRST_PRECIPITATION_CODE;
   if (isWetHour(hour)) {
-    if (saysPrecipitation) return code;
     const light = hour.precipMm! < LIGHT_MM_PER_HOUR;
-    if (hour.temperature != null && hour.temperature <= 0) return light ? 71 : 73;
+    const frost = hour.temperature != null && hour.temperature <= 0;
+    if (frost && !(code != null && (SNOW_CODES.has(code) || FREEZING_CODES.has(code) || code >= FIRST_STORM_CODE))) return light ? 71 : 73;
+    if (saysPrecipitation) return code;
     return light ? 61 : 63;
   }
   const trace = saysPrecipitation && code < FIRST_STORM_CODE && hour.precipMm != null;
@@ -167,11 +171,9 @@ function stepKind(step: RainStep): PrecipKind {
   if (code >= FIRST_STORM_CODE) return 'storm';
   if (FREEZING_CODES.has(code)) return 'freezing';
   if (SNOW_CODES.has(code)) return 'snow';
-  if (code < FIRST_PRECIPITATION_CODE && step.temperature != null) {
-    if (step.temperature <= 0) return 'snow';
-    if (step.temperature <= COLD_ENOUGH_FOR_SNOW) return 'mixed';
-  }
-  return 'rain';
+  if (step.temperature == null) return 'rain';
+  if (step.temperature <= 0) return 'snow';
+  return code < FIRST_PRECIPITATION_CODE && step.temperature <= COLD_ENOUGH_FOR_SNOW ? 'mixed' : 'rain';
 }
 
 function spellKind(steps: RainStep[]): PrecipKind {
@@ -214,12 +216,18 @@ function capitalize(text: string) {
 
 /** Wording that needs to know what "now" is and whose clock the place runs on. */
 function clockWords(now: number, timeZone: string) {
-  const clock = (time: Date) => formatTime(time, timeZone).replace(/^0/, '');
+  const clock = (time: Date) => formatClock(time, timeZone);
   const day = (time: Date) => {
     if (dayKey(time, timeZone) === dayKey(new Date(now), timeZone)) return '';
     return hourOfDay(time, timeZone) < 5 ? 'v noci ' : 'zítra ';
   };
   return { clock, around: (time: Date) => `${day(time)}kolem ${clock(time)}`, day };
+}
+
+/** Snowfall is reported as melted water, which nobody expects when reading about snow. */
+function amountText(spell: Spell, minMm = 1) {
+  if (spell.totalMm < minMm || spellKind(spell.steps) === 'snow') return null;
+  return `asi ${formatDecimal(spell.totalMm, 0)} mm`;
 }
 
 function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>) {
@@ -228,9 +236,8 @@ function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>) {
   let when = `${from} do ${words.clock(spell.end)}`;
   if (spell.steps.length === 1) when = words.around(spell.start);
   else if (spell.openEnded) when = from;
-  // Snowfall is reported as melted water, which nobody expects when reading about snow.
-  const amount = spell.totalMm < 1 || spellKind(spell.steps) === 'snow' ? '' : `, asi ${formatDecimal(spell.totalMm, 0)} mm`;
-  return capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount}.`);
+  const amount = amountText(spell);
+  return capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount ? `, ${amount}` : ''}.`);
 }
 
 function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
@@ -239,9 +246,13 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
   if (spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS) {
     return `${start} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`;
   }
-  const certainty = spell.probability != null && spell.probability < LIKELY_PROBABILITY ? 'možná začne' : 'začne nejspíš';
+  let certainty = 'začne nejspíš';
+  if (spell.probability != null && spell.probability < LIKELY_PROBABILITY) certainty = 'možná začne';
+  else if (spell.probability != null && spell.probability >= CERTAIN_PROBABILITY) certainty = 'začne';
+  const heavy = kind === 'rain' && spell.peakMmPerHour >= HEAVY_MM_PER_HOUR ? 'silně ' : '';
   const end = spell.openEnded ? '' : `, přestat by mělo ${words.around(spell.end)}`;
-  return `${start} ${certainty} ${START_VERBS[kind]}${end}.`;
+  const amount = amountText(spell, MIN_MM_FOR_OWN_SENTENCE);
+  return `${start} ${certainty} ${heavy}${START_VERBS[kind]}${end}.${amount ? ` Spadne ${amount}.` : ''}`;
 }
 
 function describeDry(steps: RainStep[], hoursAhead: number) {
@@ -295,7 +306,8 @@ export function rainOutlook({
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
     if (!current) return { text: `${start}, ale brzy by mělo přestat.`, wet: true };
     if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, wet: true };
-    return { text: `${start}, přestat by mělo ${words.around(current.end)}.`, wet: true };
+    const rest = amountText(current, MIN_MM_FOR_OWN_SENTENCE);
+    return { text: `${start}, přestat by mělo ${words.around(current.end)}.${rest ? ` Ještě spadne ${rest}.` : ''}`, wet: true };
   }
 
   // Not raining, so whatever the step in progress promised did not come.

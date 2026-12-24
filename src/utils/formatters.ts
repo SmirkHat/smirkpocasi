@@ -118,6 +118,11 @@ export function formatTime(value, timeZone = undefined) {
   return timeFormat(date, timeZone);
 }
 
+/** "8:05", the way a time is written in a sentence. */
+export function formatClock(value, timeZone = undefined) {
+  return formatTime(value, timeZone).replace(/^0/, '');
+}
+
 export function formatDay(value, timeZone = undefined) {
   if (!value) return '—';
   const date = parseDate(value);
