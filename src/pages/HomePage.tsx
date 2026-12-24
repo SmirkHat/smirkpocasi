@@ -209,7 +209,7 @@ export default function HomePage() {
     <AppPage
       hero={
         <>
-          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} isMissing={home.warningsMissing} />
+          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} isMissing={home.warningsMissing} now={now} />
           <WeatherHero
             location={readyLocation}
             image={placeImage}

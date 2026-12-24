@@ -10,7 +10,7 @@ const info = (event: string, onset: string, expires: string) => `<info><language
   <area><areaDesc>Hlavní město Praha</areaDesc>
     <geocode><valueName>CISORP</valueName><value>1100</value></geocode></area></info>`
 const FEED = `<alert>${info('Silný vítr', '2026-12-24T10:00:00Z', '2026-12-24T12:30:00Z')}
-  ${info('Náledí', '2026-12-24T12:10:00Z', '2026-12-24T20:00:00Z')}</alert>`
+  ${info('Náledí', '2026-12-26T12:10:00Z', '2026-12-26T20:00:00Z')}</alert>`
 
 let handler: unknown
 
