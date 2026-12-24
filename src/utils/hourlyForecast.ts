@@ -1,5 +1,5 @@
 import { formatTime } from './formatters';
-import { iconNameToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
+import { aladinIconAt, aladinIconToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
 import {
   ROBUST_FIELD,
   robustAggregate,
@@ -215,7 +215,6 @@ export function ingestAladinHourly(map: HourMap, aladin: any, weight = 5, source
     precip.length,
     temp.length,
     wind.length,
-    icons.length,
     Number(aladin.forecastLength) || 0,
   );
 
@@ -224,10 +223,12 @@ export function ingestAladinHourly(map: HourMap, aladin: any, weight = 5, source
     const row = ensureHour(map, time);
     row.sources.add(sourceId);
     pushMetric(row.temps, finite(temp[i]), weight, sourceId);
-    pushMetric(row.precips, finite(precip[i]), weight, sourceId);
+    // Dry hours often come as -0.0002 mm. Dropped as invalid, they left Aladin voting only when it rains.
+    const rain = finite(precip[i]);
+    pushMetric(row.precips, rain === null ? null : Math.max(0, rain), weight, sourceId);
     pushMetric(row.winds, metersPerSecondToKmh(wind[i]), weight, sourceId);
     pushMetric(row.dirs, finite(dir[i]), weight, sourceId);
-    const code = finite(iconNameToWeatherCode(icons[i]));
+    const code = aladinIconToWeatherCode(aladinIconAt(icons, i));
     if (code != null) row.codes.push({ value: code, weight, source: sourceId });
   }
 }

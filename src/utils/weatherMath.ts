@@ -265,6 +265,22 @@ export function iconNameToWeatherCode(iconName) {
   return null;
 }
 
+/** ČHMÚ sends one icon for every two forecast hours, while its numbers are hourly. */
+const ALADIN_HOURS_PER_ICON = 2;
+
+export function aladinIconAt(icons, hour) {
+  return icons?.[Math.floor(hour / ALADIN_HOURS_PER_ICON)] ?? null;
+}
+
+/** ČHMÚ names: wi_day, wi_night_cloud, wi_cloud, wi_cloud_rain_light, wi_cloud_snow_medium. Plain "cloud" is overcast. */
+export function aladinIconToWeatherCode(iconName) {
+  if (iconName === 'wi_day' || iconName === 'wi_night') return 0;
+  if (iconName === 'wi_day_cloud' || iconName === 'wi_night_cloud') return 2;
+  if (iconName === 'wi_cloud_rain_medium') return 63;
+  if (iconName === 'wi_cloud_snow_medium') return 73;
+  return iconNameToWeatherCode(iconName);
+}
+
 const SUN_TZ = 'Europe/Prague';
 
 const PRAGUE_OFFSET_FORMAT = new Intl.DateTimeFormat('en-US', { timeZone: SUN_TZ, timeZoneName: 'longOffset' });

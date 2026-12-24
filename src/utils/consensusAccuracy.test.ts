@@ -61,7 +61,7 @@ describe('Open-Meteo "now" value', () => {
 describe('Aladin "now" value', () => {
   const data = {
     forecastTimeIso: '2026-10-30 13:00:00',
-    weatherIconNames: ['wi_day_cloud', 'wi_day_cloud', 'wi_cloud', 'wi_cloud', 'wi_cloud', 'wi_night', 'wi_night'],
+    weatherIconNames: ['wi_day_cloud', 'wi_day', 'wi_night_cloud', 'wi_night'],
     parameterValues: {
       TEMPERATURE: [13, 14, 15, 16, 17, 18, 19],
       HUMIDITY: [0.5, 0.5, 0.5, 0.5, 0.5, 0.6, 0.7],
@@ -72,7 +72,11 @@ describe('Aladin "now" value', () => {
 
   it('reads the current hour, not the start of the model run', () => {
     expect(normalizeAladin(data, NOW).temperature).toBeCloseTo(18.5)
-    expect(normalizeAladin(data, NOW).iconName).toBe('wi_night')
+  })
+
+  it('knows that one icon covers two hours', () => {
+    expect(normalizeAladin(data, NOW).iconName).toBe('wi_night_cloud')
+    expect(normalizeAladin(data, NOW).weatherCode).toBe(2)
   })
 
   it('converts cloud fractions to percent', () => {
@@ -329,6 +333,32 @@ describe('Počasí.cz', () => {
 
   it('has no sun times rather than the wrong day', () => {
     expect(normalizePocasiCz({ ...data, daily: [data.daily[0]] }).sunrise).toBeNull()
+  })
+})
+
+describe('Aladin hourly series', () => {
+  const { days } = buildMergedForecastDays({
+    forecastSeries: [
+      {
+        id: 'aladin',
+        weight: 5,
+        kind: 'aladin',
+        data: {
+          forecastTimeIso: '2026-10-30 12:00:00',
+          forecastLength: 4,
+          weatherIconNames: ['wi_day', 'wi_cloud_rain_medium'],
+          parameterValues: { PRECIPITATION_TOTAL: [-0.0002, 0, 0.8, 1.2], TEMPERATURE: [9, 9, 9, 9] },
+        },
+      },
+    ],
+  })
+
+  it('counts a tiny negative amount as a dry hour, not as a missing one', () => {
+    expect(days[0].hours.map((hour) => hour.precipMm)).toEqual([0, 0, 0.8, 1.2])
+  })
+
+  it('spreads one icon over two hours and reads a bare day icon as clear sky', () => {
+    expect(days[0].hours.map((hour) => hour.weatherCode)).toEqual([0, 0, 63, 63])
   })
 })
 
