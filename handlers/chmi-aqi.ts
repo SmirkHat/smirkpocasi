@@ -23,26 +23,19 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function indexLabel(value) {
-  const discrete = {
-    0: { label: 'Neúplná data', level: null, aqi: null },
-    1: { label: 'Velmi dobrá až dobrá', level: '1A', aqi: 15 },
-    2: { label: 'Velmi dobrá až dobrá', level: '1B', aqi: 30 },
-    3: { label: 'Přijatelná', level: '2A', aqi: 45 },
-    4: { label: 'Přijatelná', level: '2B', aqi: 55 },
-    5: { label: 'Zhoršená až špatná', level: '3A', aqi: 75 },
-    6: { label: 'Zhoršená až špatná', level: '3B', aqi: 90 }
-  };
+// The feed carries the class ID from ČHMÚ's AirQualityIndex.csv, not the index itself (0 = incomplete data).
+// `aqi` is our rough position of the class on the European scale.
+const AIR_QUALITY_CLASSES = {
+  1: { label: 'Velmi dobrá až dobrá', level: '1A', aqi: 15 },
+  2: { label: 'Velmi dobrá až dobrá', level: '1B', aqi: 30 },
+  3: { label: 'Přijatelná', level: '2A', aqi: 45 },
+  4: { label: 'Přijatelná', level: '2B', aqi: 55 },
+  5: { label: 'Zhoršená až špatná', level: '3A', aqi: 75 },
+  6: { label: 'Zhoršená až špatná', level: '3B', aqi: 90 }
+};
 
-  if (!Number.isFinite(value)) return discrete[0];
-  if (Object.prototype.hasOwnProperty.call(discrete, value)) return discrete[value];
-
-  if (value < 0.34) return discrete[1];
-  if (value < 0.67) return discrete[2];
-  if (value < 1) return discrete[3];
-  if (value < 1.5) return discrete[4];
-  if (value < 2) return discrete[5];
-  return discrete[6];
+export function airQualityClass(id) {
+  return AIR_QUALITY_CLASSES[id] ?? { label: 'Neúplná data', level: null, aqi: null };
 }
 
 async function getStations() {
@@ -142,7 +135,7 @@ function stationReading(station, measurements) {
     return null;
   }
 
-  const index = indexLabel(indexValue);
+  const index = airQualityClass(indexValue);
   return {
     station: {
       code: station.code,
