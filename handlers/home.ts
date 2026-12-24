@@ -5,6 +5,7 @@ import { fetchAQI } from '../src/api/aqi'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
+import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
 import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
@@ -12,6 +13,9 @@ const STALE_TTL_MS = 5 * 60_000
 const MAX_CACHED_BUNDLES = 100
 // These answer quickly when healthy; a stuck upstream must not hold the whole page.
 const OPTIONAL_BUDGET_MS = 1500
+const UPSTREAM_TIMEOUT_MS = 6000
+// CAMS and OpenWeatherMap both publish air quality by the hour.
+const AIR_QUALITY_CACHE_MS = 15 * 60_000
 const cache = new Map()
 const inFlight = new Map()
 
@@ -144,6 +148,27 @@ function aggregateAqi(chmiPayload, openPayload, owmPayload) {
   }
 }
 
+function openMeteoBaseline(location, query) {
+  const run = () => withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
+  return sharedRun('weather', location, run, untilNextOpenMeteoStep)
+}
+
+function camsAirQuality(location) {
+  const run = () => withTimeout(fetchAQI(location.lat, location.lon), UPSTREAM_TIMEOUT_MS, 'CAMS AQI')
+  return sharedRun('cams-aqi', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
+}
+
+function openWeatherMapPollution(location, query) {
+  const run = async () => {
+    const pending = runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' })
+    const result = await withTimeout(pending, UPSTREAM_TIMEOUT_MS, 'OWM pollution')
+    const body = result.ok ? result.body : null
+    if (!body || typeof body !== 'object' || !('pollution' in body)) return null
+    return normalizeOpenWeatherMapPollution(body.pollution)
+  }
+  return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
+}
+
 async function buildHomeBundle(lat, lon) {
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
@@ -155,22 +180,14 @@ async function buildHomeBundle(lat, lon) {
     })
 
   const [weather, warningsResult, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
-    optional(runLegacyJson(weatherHandler, query), 'Weather'),
+    optional(openMeteoBaseline(location, query), 'Weather'),
     optional(runLegacyHandler(warningsHandler, query), 'Warnings'),
     buildServerConsensus(location),
     inCzechia(lat, lon)
       ? optional(runLegacyJson(chmiAqiHandler, query), 'ČHMÚ AQI')
       : Promise.resolve(null),
-    optional(fetchAQI(lat, lon), 'CAMS AQI'),
-    optional(
-      runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' }).then((result) => {
-        if (!result.ok) return null
-        const body = result.body
-        if (!body || typeof body !== 'object' || !('pollution' in body)) return null
-        return normalizeOpenWeatherMapPollution(body.pollution)
-      }),
-      'OWM pollution',
-    ),
+    optional(camsAirQuality(location), 'CAMS AQI'),
+    optional(openWeatherMapPollution(location, query), 'OWM pollution'),
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.

@@ -30,6 +30,7 @@ import { numberOrNull } from '../utils/weatherMath'
 import type { LegacyHandler } from './adaptVercelHandler'
 import { runLegacyJson } from './runLegacyHandler'
 import { settleWithQuorum } from './settleWithQuorum'
+import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from './sharedRuns'
 
 import handlerAccuweather from '../../handlers/accuweather'
 import handlerAladin from '../../handlers/aladin'
@@ -68,8 +69,6 @@ const FORECAST_QUORUM = 8
 // Late answers land here too, so the follow-up request is complete and instant.
 const MODEL_CACHE_MS = 5 * 60 * 1000
 const STATION_CACHE_MS = 3 * 60 * 1000
-const FAILURE_CACHE_MS = 45 * 1000
-const MAX_CACHED_RUNS = 600
 
 const CURRENT_FIELDS = [
   'temperature_2m',
@@ -107,9 +106,7 @@ const ENSEMBLE_MEAN_FIELDS = [
 ].join(',')
 
 type Normalizer = (data: unknown) => unknown
-type ProviderRun = { startedAt: number; ttlMs: number; promise: Promise<any> }
 
-const providerRuns = new Map<string, ProviderRun>()
 // Open-Meteo answers 429 to bursts: 3-4 refusals per load with every model at once, about one at six parallel,
 // none at four. Refused models fell out of the consensus and the failure stayed cached for 45 s.
 const openMeteoSlot = createParallelLimit(4)
@@ -187,7 +184,7 @@ async function fetchOpenMeteoModelServer(location: { lat: number; lon: number },
     forecast_days: '7',
   })
   if (provider.model) params.set('models', provider.model)
-  return normalizeOpenMeteo(await fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`))
+  return fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`)
 }
 
 async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number }, provider: { model?: string }) {
@@ -200,40 +197,7 @@ async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number
     timezone: 'Europe/Prague',
     forecast_days: '7',
   })
-  return normalizeOpenMeteo(await fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`))
-}
-
-function pruneProviderRuns(now: number) {
-  for (const [key, run] of providerRuns) {
-    if (now - run.startedAt >= run.ttlMs) providerRuns.delete(key)
-  }
-  while (providerRuns.size >= MAX_CACHED_RUNS) {
-    providerRuns.delete(providerRuns.keys().next().value as string)
-  }
-}
-
-/** Shares one upstream call between concurrent requests and recent repeats for the same ~1 km cell. */
-function cachedProviderRun(
-  provider: (typeof PROVIDERS)[number],
-  location: { lat: number; lon: number },
-  run: () => Promise<unknown>,
-) {
-  const key = `${provider.id}:${location.lat.toFixed(2)},${location.lon.toFixed(2)}`
-  const now = Date.now()
-  const existing = providerRuns.get(key)
-  if (existing && now - existing.startedAt < existing.ttlMs) return existing.promise
-
-  const entry: ProviderRun = {
-    startedAt: now,
-    ttlMs: OBSERVATION_SOURCE_IDS.has(provider.id) ? STATION_CACHE_MS : MODEL_CACHE_MS,
-    promise: run(),
-  }
-  entry.promise.catch(() => {
-    entry.ttlMs = FAILURE_CACHE_MS
-  })
-  pruneProviderRuns(now)
-  providerRuns.set(key, entry)
-  return entry.promise
+  return fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`)
 }
 
 const NO_COVERAGE = { providerStatus: 'not-applicable', error: 'Zdroj nemá pro tuto polohu pokrytí.' }
@@ -244,21 +208,30 @@ function noCoverageIfOutsideGrid(error: Error) {
   throw error
 }
 
+function isOpenMeteoModel(provider: (typeof PROVIDERS)[number]) {
+  return Boolean(provider.endpoint) || String(provider.model ?? '').includes('ensemble')
+}
+
+/** Cached raw and read again on every use: ensembles have no `current`, their "now" is a point between two hours. */
+async function fetchOpenMeteoProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
+  const request = provider.endpoint ? fetchOpenMeteoModelServer : fetchOpenMeteoEnsembleServer
+  const data = await sharedRun(
+    provider.id,
+    location,
+    () => withTimeout(request(location, provider).catch(noCoverageIfOutsideGrid), timeoutMs(provider), provider.name),
+    untilNextOpenMeteoStep,
+  )
+  return data === NO_COVERAGE ? data : normalizeOpenMeteo(data)
+}
+
 async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
   if (!locationInCoverage(provider, location)) return NO_COVERAGE
+  if (isOpenMeteoModel(provider)) return fetchOpenMeteoProvider(provider, location)
 
-  const budget = timeoutMs(provider)
   const controller = provider.id === 'opensensemap' ? new AbortController() : null
   const run = async () => {
     if (provider.id === 'brightsky') return fetchBrightsky(location)
     if (provider.id === 'opensensemap') return fetchOpenSenseMap(location, { signal: controller?.signal })
-
-    if (typeof provider.model === 'string' && String(provider.model).includes('ensemble')) {
-      return fetchOpenMeteoEnsembleServer(location, provider)
-    }
-    if (provider.endpoint) {
-      return fetchOpenMeteoModelServer(location, provider).catch(noCoverageIfOutsideGrid)
-    }
 
     const wired = PROXY_PROVIDERS[provider.id]
     if (!wired) throw new Error(`No server fetch for ${provider.id}`)
@@ -270,13 +243,15 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
   }
 
   // The budget belongs to the shared run, not each request: a hung upstream fails once for everybody.
-  return cachedProviderRun(provider, location, async () => {
+  const runWithBudget = async () => {
     try {
-      return await withTimeout(run(), budget, provider.name)
+      return await withTimeout(run(), timeoutMs(provider), provider.name)
     } finally {
       controller?.abort()
     }
-  })
+  }
+  const isStation = OBSERVATION_SOURCE_IDS.has(provider.id)
+  return sharedRun(provider.id, location, runWithBudget, expiresAfter(isStation ? STATION_CACHE_MS : MODEL_CACHE_MS))
 }
 
 function isForecastAnswer(provider: (typeof PROVIDERS)[number], result: any) {
