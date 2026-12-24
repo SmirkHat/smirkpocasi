@@ -5,6 +5,11 @@ import {
   WiDayRain,
   WiDayShowers,
   WiDaySunny,
+  WiNightAltCloudy,
+  WiNightAltRain,
+  WiNightAltShowers,
+  WiNightClear,
+  WiNightFog,
   WiRain,
   WiRainMix,
   WiSnow,
@@ -43,7 +48,23 @@ const WEATHER_CODES = {
   99: ['Silná bouřka s krupami', WiStormShowers]
 };
 
-export function getWeatherInfo(code) {
+/** Only the day icons that show a sun need a night version. */
+const NIGHT_ICONS = new Map([
+  [WiDaySunny, WiNightClear],
+  [WiDayCloudy, WiNightAltCloudy],
+  [WiDayFog, WiNightFog],
+  [WiDayShowers, WiNightAltShowers],
+  [WiDayRain, WiNightAltRain],
+]);
+
+export function getWeatherInfo(code, { night = false } = {}) {
   const [label, Icon] = WEATHER_CODES[code] || ['Neznámé počasí', WiThermometer];
-  return { label, Icon };
+  return { label, Icon: (night && NIGHT_ICONS.get(Icon)) || Icon };
+}
+
+/** Sunrise and sunset are minutes since midnight in Prague, as the consensus stores them. */
+export function isNightHour(hour, sunrise, sunset) {
+  if (sunrise == null || sunset == null) return false;
+  const middle = hour * 60 + 30;
+  return middle < sunrise || middle > sunset;
 }
