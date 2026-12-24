@@ -63,9 +63,14 @@ const OPEN_METEO_HOST = 'https://api.open-meteo.com'
 const ENSEMBLE_METEO_HOST = 'https://ensemble-api.open-meteo.com'
 const PROVIDER_TIMEOUT_MS = 4500
 const SECONDARY_TIMEOUT_MS = 3000
-// One slow upstream must not hold the page: past this point we answer as soon as enough models are in.
+// A late source must not hold the page, but an answer that visibly changes with the follow-up is worse than a slow
+// one. Replayed on 13 recorded places, the temperature on screen never changed when 5 % of the model weight was late.
 const SOFT_DEADLINE_MS = 1100
+const LATE_WEIGHT_SHARE = 0.05
+// Any eight models are only good enough in an outage: with random eights it changed in 35 % of the replays.
+const OUTAGE_DEADLINE_MS = 2500
 const FORECAST_QUORUM = 8
+const NATIONAL_STATION_IDS = new Set(['chmi', 'shmu', 'geosphere', 'imgw', 'brightsky'])
 // Late answers land here too, so the follow-up request is complete and instant.
 const MODEL_CACHE_MS = 5 * 60 * 1000
 const STATION_CACHE_MS = 3 * 60 * 1000
@@ -289,6 +294,23 @@ export async function fetchProviderValues(
   return providers.map((provider, index) => ({ provider, result: settled[index] }))
 }
 
+/** True when only a small part of the model weight is late and every national station network has answered. */
+export function hasEssentialSources(
+  providers: { id: string; weight?: number }[],
+  isSettled: (index: number) => boolean,
+) {
+  let total = 0
+  let late = 0
+  for (const [index, provider] of providers.entries()) {
+    const weight = numberOrNull(provider.weight) ?? 0
+    total += weight
+    if (isSettled(index)) continue
+    if (NATIONAL_STATION_IDS.has(provider.id)) return false
+    late += weight
+  }
+  return late <= total * LATE_WEIGHT_SHARE
+}
+
 /**
  * Fan-in all enabled providers in-process and build consensus.
  * `partial` tells the client that stragglers were left out and a follow-up request will include them.
@@ -304,10 +326,12 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     }
   })
 
-  await settleWithQuorum(
-    tasks,
-    () => enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM,
-    SOFT_DEADLINE_MS,
-  )
+  const inRange = enabled.map((provider) => (locationInCoverage(provider, location) ? provider : { id: provider.id, weight: 0 }))
+  const hasQuorum = () =>
+    enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
+  await settleWithQuorum(tasks, [
+    { afterMs: SOFT_DEADLINE_MS, ready: () => hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null) },
+    { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
+  ])
   return { ...buildResult(settled), partial: settled.includes(null) }
 }

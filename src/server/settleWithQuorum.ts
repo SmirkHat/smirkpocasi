@@ -1,26 +1,29 @@
+export type AnswerStage = { afterMs: number; ready: () => boolean }
+
 /**
- * Resolves when every task has finished, or as soon as the soft deadline has passed and
- * `hasQuorum` holds. Tasks must not reject. Unfinished tasks keep running in the background.
+ * Resolves when every task has finished, or earlier once a stage has both its time and its `ready` condition.
+ * Tasks must not reject. Unfinished tasks keep running in the background.
  */
-export function settleWithQuorum(
-  tasks: Promise<unknown>[],
-  hasQuorum: () => boolean,
-  softDeadlineMs: number,
-): Promise<void> {
+export function settleWithQuorum(tasks: Promise<unknown>[], stages: AnswerStage[]): Promise<void> {
   return new Promise((resolve) => {
-    let pastDeadline = false
-    const check = () => {
-      if (pastDeadline && hasQuorum()) resolve()
+    const reached = new Set<AnswerStage>()
+    const timers = stages.map((stage) =>
+      setTimeout(() => {
+        reached.add(stage)
+        check()
+      }, stage.afterMs),
+    )
+
+    function finish() {
+      timers.forEach(clearTimeout)
+      resolve()
     }
-    const timer = setTimeout(() => {
-      pastDeadline = true
-      check()
-    }, softDeadlineMs)
+
+    function check() {
+      if ([...reached].some((stage) => stage.ready())) finish()
+    }
 
     tasks.forEach((task) => task.then(check))
-    Promise.all(tasks).then(() => {
-      clearTimeout(timer)
-      resolve()
-    })
+    Promise.all(tasks).then(finish)
   })
 }
