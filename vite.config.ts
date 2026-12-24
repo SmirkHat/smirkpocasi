@@ -7,6 +7,14 @@ import viteTsConfigPaths from 'vite-tsconfig-paths'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** The page needs GPS and nothing else from the device, and no other site has a reason to frame it. */
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': "frame-ancestors 'self'; base-uri 'self'; object-src 'none'",
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'X-Content-Type-Options': 'nosniff',
+}
+
 export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
@@ -19,7 +27,7 @@ export default defineConfig({
     viteTsConfigPaths({ projects: ['./tsconfig.json'] }),
     tailwindcss(),
     tanstackStart(),
-    nitro(),
+    nitro({ routeRules: { '/**': { headers: SECURITY_HEADERS } } }),
     viteReact(),
     ...VitePWA({
       registerType: 'autoUpdate',
