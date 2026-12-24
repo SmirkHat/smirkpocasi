@@ -83,7 +83,7 @@ describe('/api/librewxr', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('marks a recent list as stale when upstream fails', async () => {
+  it('keeps a recent list when upstream fails', async () => {
     mockUpstream(catalog)
     const handler = await freshHandler()
     await call(handler)
@@ -91,7 +91,7 @@ describe('/api/librewxr', () => {
     vi.mocked(Date.now).mockReturnValue(START + 10 * MINUTE)
     const { status, body } = await call(handler)
     expect(status).toBe(200)
-    expect(body.stale).toBe(true)
+    expect(body.radar).toEqual(catalog.radar)
   })
 
   it('reports an outage once the last list is too old, so the client can switch radar', async () => {

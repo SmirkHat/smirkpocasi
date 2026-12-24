@@ -1,11 +1,13 @@
 import { aqiMeasurements, aqiStations } from '../../handlers/chmi-aqi'
 import { metarReports, tafReports } from '../../handlers/aviation'
 import { chmiReadings, chmiStations } from '../../handlers/chmi'
+import { chmiRadarFrames } from '../../handlers/chmi-radar'
+import { libreWxrCatalog } from '../../handlers/librewxr'
 import { warningsFeed } from '../../handlers/warnings'
 import { radarForecast, radarPicture } from './radarRain'
 
 /**
- * Open government files that serve every place and take up to seconds to download. Refreshing them
+ * Open data that serves every place and takes up to seconds to download. Refreshing it
  * on the container's health check costs no quota and spares the first visitor the wait.
  */
 export function keepNationalDataFresh() {
@@ -19,6 +21,8 @@ export function keepNationalDataFresh() {
     tafReports,
     radarPicture,
     radarForecast,
+    chmiRadarFrames,
+    libreWxrCatalog,
   ]
   for (const dataset of datasets) dataset.refreshAhead()
 }
