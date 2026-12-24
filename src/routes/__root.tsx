@@ -14,6 +14,7 @@ import { NotFoundScreen, RouteErrorScreen } from '@/components/StatusScreen'
 import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { getApiBase } from '@/lib/apiBase'
+import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
 import { LOCATION_KEY } from '@/store/weatherStore'
 import appCss from '../styles.css?url'
 
@@ -22,7 +23,7 @@ import appCss from '../styles.css?url'
  * downloaded. useHomeBundle picks the response up; any failure just means a normal fetch.
  */
 function homePrefetchScript() {
-  return `try{var l=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));if(location.pathname==='/'&&l&&isFinite(l.lat)&&isFinite(l.lon)){var u=${JSON.stringify(getApiBase())}+'/api/home?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3);window.__homePrefetch={url:u,response:fetch(u)}}}catch(e){}`
+  return `try{var l=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));if(location.pathname==='/'&&l&&isFinite(l.lat)&&isFinite(l.lon)){var u=${JSON.stringify(getApiBase())}+'/api/home?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3)+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'':'&view=compact');window.__homePrefetch={url:u,response:fetch(u)}}}catch(e){}`
 }
 
 export const Route = createRootRoute({

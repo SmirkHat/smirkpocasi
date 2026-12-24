@@ -19,8 +19,9 @@ import { useHomeBundle } from '../hooks/useHomeBundle'
 import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useWeatherStore } from '../store/weatherStore'
+import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { firstDailyValue } from '../utils/forecast'
-import { buildMergedForecastDays, daysFromToday } from '../utils/hourlyForecast'
+import { daysFromToday } from '../utils/hourlyForecast'
 import { getWeatherInfo } from '../utils/weatherCodes'
 
 const loadForecastExplorer = () => import('../components/ForecastExplorer')
@@ -98,31 +99,28 @@ export default function HomePage() {
   const location = useWeatherStore((state) => state.location)
   // Before hydration the store holds the default city; nothing may load for it.
   const readyLocation = hydrated ? location : null
-  const home = useHomeBundle(readyLocation)
-  const placeImage = usePlaceImage(readyLocation)
   const { enabled: showFieldSources, setEnabled: setShowFieldSources } = useShowFieldSources()
+  const home = useHomeBundle(readyLocation, { withSources: showFieldSources })
+  const placeImage = usePlaceImage(readyLocation)
 
   const weatherData: any = home.weather
   const current = weatherData?.current
   const daily = weatherData?.daily
-  const hourly = weatherData?.hourly
   const consensus = home.consensus
   const consensusValues = consensus?.consensus
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode)
   const showPageSkeleton = home.loading && !home.weather
 
+  const forecastSeries = consensus?.forecastSeries
+
   // Same merged days for the hero, the temperature chart and the week overview.
   const { days: forecastDays, sourceNames: forecastSourceNames } = useMemo(() => {
-    const merged = buildMergedForecastDays({
-      hourly,
-      daily,
-      utcOffsetSeconds: weatherData?.utc_offset_seconds,
-      timeZone: weatherData?.timezone,
-      forecastSeries: consensus?.forecastSeries,
-    })
+    const merged = home.forecast
+      ? { days: decodeForecast(home.forecast), sourceNames: undefined }
+      : mergeBundleForecast({ weather: weatherData, consensus: { forecastSeries } })
     return { ...merged, days: daysFromToday(merged.days, weatherData?.timezone) }
-  }, [weatherData, hourly, daily, consensus?.forecastSeries])
+  }, [home.forecast, weatherData, forecastSeries])
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
@@ -173,7 +171,7 @@ export default function HomePage() {
                 timeZone={weatherData?.timezone}
                 seriesNames={forecastSourceNames}
                 sourceMeta={consensus?.sources}
-                showCalculations={showFieldSources}
+                showCalculations={showFieldSources && !home.forecast}
                 fallback={home.error ? null : <ForecastExplorerSkeleton />}
               />
             </Suspense>

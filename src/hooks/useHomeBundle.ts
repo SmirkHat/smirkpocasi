@@ -66,8 +66,9 @@ function rememberBundle(key, bundle) {
   whenIdle(() => persistBundle(bundle))
 }
 
-function needsRevalidation(bundle, key) {
+function needsRevalidation(bundle, key, withSources) {
   if (!bundle || bundle.partial || bundle.stale) return true
+  if (withSources && bundle.forecast) return true
   const sameCell = locationKey({ lat: bundle.requestLat, lon: bundle.requestLon }) === key
   return !sameCell || bundleAge(bundle) >= SKIP_REVALIDATE_MS
 }
@@ -114,10 +115,12 @@ async function requestHome(url, signal) {
   return prefetched?.ok ? prefetched : fetch(url, { signal })
 }
 
-async function fetchHomeBundle(location, signal) {
+/** The head script in __root.tsx builds the same URL. */
+async function fetchHomeBundle(location, withSources, signal) {
   const params = new URLSearchParams({
     lat: Number(location.lat).toFixed(3),
     lon: Number(location.lon).toFixed(3),
+    ...(withSources ? {} : { view: 'compact' }),
   })
   const response = await requestHome(apiUrl(`/api/home?${params}`), signal)
   if (!response.ok) {
@@ -134,7 +137,7 @@ async function fetchHomeBundle(location, signal) {
  *
  * localStorage is only read after hydration so SSR HTML matches the first client paint.
  */
-export function useHomeBundle(location) {
+export function useHomeBundle(location, { withSources = false } = {}) {
   const key = locationKey(location)
   const [state, setState] = useState<HomeState>(IDLE_STATE)
   const locationRef = useRef(location)
@@ -161,7 +164,7 @@ export function useHomeBundle(location) {
     const controller = new AbortController()
     requestRef.current = controller
 
-    return fetchHomeBundle(target, controller.signal)
+    return fetchHomeBundle(target, withSources, controller.signal)
       .then((payload) => {
         if (controller.signal.aborted) return
         rememberBundle(targetKey, payload)
@@ -179,17 +182,17 @@ export function useHomeBundle(location) {
           error: fetchError.message,
         })
       })
-  }, [])
+  }, [withSources])
 
   useEffect(() => {
     if (!key) return undefined
     setState({ ...visibleRef.current, key })
-    if (needsRevalidation(visibleRef.current.bundle, key)) void load(locationRef.current)
+    if (needsRevalidation(visibleRef.current.bundle, key, withSources)) void load(locationRef.current)
     return () => {
       requestRef.current?.abort()
       clearTimeout(retryRef.current)
     }
-  }, [key, load])
+  }, [key, load, withSources])
 
   useEffect(() => {
     if (!key) return undefined
@@ -241,6 +244,7 @@ export function useHomeBundle(location) {
     warningsAttribution: bundle?.warningsAttribution ?? null,
     aqi: bundle?.aqi ?? null,
     consensus,
+    forecast: bundle?.forecast ?? null,
     updatedAt: bundle?.updatedAt ?? null,
     clientMeta: bundle?.clientMeta ?? null,
     refresh,

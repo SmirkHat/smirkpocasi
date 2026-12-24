@@ -6,6 +6,7 @@ import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openwea
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
+import { compactHomeBundle } from '../src/utils/compactHome'
 import { numberOrNull } from '../src/utils/weatherMath'
 import openweathermapHandler from './openweathermap'
 
@@ -19,6 +20,7 @@ const UPSTREAM_TIMEOUT_MS = 6000
 const AIR_QUALITY_CACHE_MS = 15 * 60_000
 const cache = new Map()
 const inFlight = new Map()
+const compactViews = new WeakMap()
 
 function cacheKey(lat, lon) {
   return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
@@ -199,6 +201,16 @@ async function buildHomeBundle(lat, lon) {
   }
 }
 
+/** Merging every hour of every model takes about 10 ms, so each bundle is merged once. */
+function compactView(bundle) {
+  let compact = compactViews.get(bundle)
+  if (!compact) {
+    compact = compactHomeBundle(bundle)
+    compactViews.set(bundle, compact)
+  }
+  return compact
+}
+
 function refreshHomeBundle(key, lat, lon) {
   let pending = inFlight.get(key)
   if (pending) return pending
@@ -224,13 +236,14 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Chybí lat nebo lon.' })
   }
 
+  const view = req.query.view === 'compact' ? compactView : (bundle) => bundle
   const key = cacheKey(lat, lon)
   const cached = cache.get(key)
   const cacheAge = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
   if (cached && cacheAge < MEMORY_TTL_MS) {
     res.setHeader('Cache-Control', sharedCacheControl(cacheAge))
     res.setHeader('X-Home-Cache', 'HIT')
-    return res.status(200).json(cached.payload)
+    return res.status(200).json(view(cached.payload))
   }
 
   if (cached && cacheAge < STALE_TTL_MS) {
@@ -238,7 +251,7 @@ export default async function handler(req, res) {
     // The client asks again in a moment for the refreshed copy, so this one must not stay on a CDN.
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Home-Cache', 'STALE')
-    return res.status(200).json({ ...cached.payload, stale: true })
+    return res.status(200).json({ ...view(cached.payload), stale: true })
   }
 
   try {
@@ -247,11 +260,11 @@ export default async function handler(req, res) {
       // The client asks again in a moment and must not get this incomplete copy back from a CDN.
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Home-Cache', 'PARTIAL')
-      return res.status(200).json(payload)
+      return res.status(200).json(view(payload))
     }
     res.setHeader('Cache-Control', sharedCacheControl(0))
     res.setHeader('X-Home-Cache', 'MISS')
-    return res.status(200).json(payload)
+    return res.status(200).json(view(payload))
   } catch (error) {
     // A bundle past its five minutes stays unused: the client keeps its own copy and labels it as offline data.
     return res.status(502).json({

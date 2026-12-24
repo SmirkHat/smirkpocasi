@@ -21,7 +21,7 @@ const START = 1_800_000_000_000
 
 type Answer = { status?: number; body?: any; headers: Record<string, string> }
 
-function call(handler: any, lat: number): Promise<Answer> {
+function call(handler: any, lat: number, view?: string): Promise<Answer> {
   const result: Answer = { headers: {} }
   const res = {
     setHeader(name: string, value: string) {
@@ -39,7 +39,7 @@ function call(handler: any, lat: number): Promise<Answer> {
       return this
     },
   }
-  return Promise.resolve(handler({ method: 'GET', query: { lat: String(lat), lon: '16.6' } }, res)).then(() => result)
+  return Promise.resolve(handler({ method: 'GET', query: { lat: String(lat), lon: '16.6', ...(view && { view }) } }, res)).then(() => result)
 }
 
 // A later microtask is enough: the mocked upstreams answer at once.
@@ -102,6 +102,20 @@ describe('/api/home memory cache', () => {
     expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=90, stale-while-revalidate=210')
     vi.mocked(Date.now).mockReturnValue(START + 60 * SECOND)
     expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=30, stale-while-revalidate=210')
+  })
+
+  it('serves the compact and the whole bundle from one build, at every age', async () => {
+    build.mockResolvedValue(consensus(10))
+    const handler = await freshHandler()
+    const compact = await call(handler, 49.75, 'compact')
+    expect(compact.body.forecast).toBeDefined()
+    expect(compact.body.consensus.forecastSeries).toBeUndefined()
+    const whole = await call(handler, 49.75)
+    expect(whole.headers['X-Home-Cache']).toBe('HIT')
+    expect(whole.body.forecast).toBeUndefined()
+    expect(whole.body.consensus.forecastSeries).toEqual([])
+    vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
+    expect((await call(handler, 49.75, 'compact')).body).toMatchObject({ stale: true, forecast: { days: [] } })
   })
 
   it('starts one refresh however many clients ask for the older bundle', async () => {
