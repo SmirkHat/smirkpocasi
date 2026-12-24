@@ -9,6 +9,7 @@ import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer';
 import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES } from '../config/radar';
+import { knownTimeZone } from '../hooks/useHomeBundle';
 import { useNow } from '../hooks/useNow';
 import { useRadarEstimate, useRadarFrames, useRadarPlayback } from '../hooks/useRadar';
 import { useUiStore } from '../store/uiStore';
@@ -228,6 +229,7 @@ export default function RadarMap({ location, fullscreen = false }) {
   const [wanted, setWanted] = useState(rememberedSource);
   const [progress, setProgress] = useState(EVERYTHING_LOADING);
   const [touched, setTouched] = useState(false);
+  const timeZone = useMemo(() => knownTimeZone({ lat, lon }), [lat, lon]);
   const [mapMotion] = useState(() => !prefersReducedMotion());
   const { radar, setRadar, failed, giveUpOn, retry } = useRadarFrames(wanted, available, now);
 
@@ -413,7 +415,7 @@ export default function RadarMap({ location, fullscreen = false }) {
                 title={extrapolationNote(activeFrame) ?? 'Zpátky na poslední měření'}
                 onClick={() => showFrame(observationIndex)}
               >
-                <span className="block text-sm font-semibold tabular-nums leading-tight">{formatTime(new Date(activeFrame.timeMs))}</span>
+                <span className="block text-sm font-semibold tabular-nums leading-tight">{formatTime(new Date(activeFrame.timeMs), timeZone)}</span>
                 <span className={cn('block text-xs leading-tight', isForecast(activeFrame) ? 'text-primary' : 'text-muted-foreground')}>
                   {statusLabel(activeFrame, statuses[index], clock)}
                 </span>

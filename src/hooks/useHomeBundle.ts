@@ -48,6 +48,11 @@ function readKnownBundle(key, maxAgeMs) {
   return bundle && bundleAge(bundle) < maxAgeMs ? bundle : null
 }
 
+/** The place's time zone, if its weather has been loaded on this device; undefined means the device's own. */
+export function knownTimeZone(location): string | undefined {
+  return readKnownBundle(locationKey(location), Infinity)?.weather?.timezone
+}
+
 function persistBundle(bundle) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(bundle))
