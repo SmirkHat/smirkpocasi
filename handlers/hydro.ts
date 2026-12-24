@@ -1,4 +1,3 @@
-import { parse } from 'node-html-parser';
 import { parsePragueTime } from '../src/utils/weatherMath';
 import { parseCoordinates } from './coordinates';
 import {
@@ -24,7 +23,6 @@ import {
   CA_BOUNDS,
   CH_BOUNDS,
 } from './hydroIntl';
-import ALL_PROFILES from '../data/hydro-stations.json';
 const OPENDATA_META_URL = 'https://opendata.chmi.cz/hydrology/now/metadata/meta1.json';
 const OPENDATA_DATA_BASE = 'https://opendata.chmi.cz/hydrology/now/data/';
 const INPOCASI_HYDRO_URL = 'https://www.in-pocasi.cz/stavy-rek/ajax/stations.json.php';
@@ -195,53 +193,30 @@ async function getMetadata() {
     if (!response.ok) throw new Error('Metadata fetch failed');
     const json = await response.json();
     const values = json.data?.data?.values || [];
-    const byKey = new Map();
-    const stations = values.map((v) => {
-      const station = {
-        objID: v[0],
-        dbc: v[1],
-        name: v[2],
-        river: v[3],
-        lat: Number(v[4]),
-        lon: Number(v[5]),
-        spaLimits: {
-          spa1: spaLevel(v[10]),
-          spa2: spaLevel(v[11]),
-          spa3: spaLevel(v[12]),
-          spa4: spaLevel(v[13]),
-          dry: spaLevel(v[9]) ?? finite(v[9]),
-        },
-        flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
-        limitsApplyToFlow: v[6] === 'Q',
-      };
-      const key = `${String(v[2]).toLowerCase().trim()}|${String(v[3]).toLowerCase().trim()}`;
-      byKey.set(key, station);
-      return station;
-    });
-    metaCache = { byKey, stations };
+    const stations = values.map((v) => ({
+      objID: v[0],
+      dbc: v[1],
+      name: v[2],
+      river: v[3],
+      lat: Number(v[4]),
+      lon: Number(v[5]),
+      spaLimits: {
+        spa1: spaLevel(v[10]),
+        spa2: spaLevel(v[11]),
+        spa3: spaLevel(v[12]),
+        spa4: spaLevel(v[13]),
+        dry: spaLevel(v[9]) ?? finite(v[9]),
+      },
+      flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
+      limitsApplyToFlow: v[6] === 'Q',
+    }));
+    metaCache = { stations };
     metaCacheAt = Date.now();
     return metaCache;
   } catch (e) {
     console.error('Hydro metadata error:', e.message);
-    return { byKey: new Map(), stations: [] };
+    return { stations: [] };
   }
-}
-
-function parseSpaLimitsHTML(root) {
-  const limits = { spa1: null, spa2: null, spa3: null, spa4: null, dry: null };
-  const rows = root.querySelectorAll('tr');
-  for (const row of rows) {
-    const cells = row.querySelectorAll('td, th');
-    if (cells.length < 2) continue;
-    const label = (cells[0].text || '').toLowerCase();
-    const value = numberFrom(cells[1].text);
-    if (label.includes('1. spa') || label.includes('spa1') || label.includes('bd1')) limits.spa1 = value;
-    else if (label.includes('2. spa') || label.includes('spa2') || label.includes('bd2')) limits.spa2 = value;
-    else if (label.includes('3. spa') || label.includes('spa3') || label.includes('bd3')) limits.spa3 = value;
-    else if (label.includes('4. spa') || label.includes('spa4') || label.includes('bd4')) limits.spa4 = value;
-    else if (label.includes('sucho') || label.includes('dry')) limits.dry = value;
-  }
-  return limits;
 }
 
 /** Null when it cannot be told, because no reading or no official limit is known. That is not the same as 0. */
@@ -321,88 +296,12 @@ async function fetchOpenDataStation(station) {
   }
 }
 
-async function scrapeStation(profile, metaByKey) {
-  const response = await fetch(`https://hydro.chmi.cz/hpps/hpps_prfbk_detail.php?seq=${profile.seq}`, {
-    headers: {
-      'User-Agent': 'Mozilla/5.0 (compatible; SmirkPocasi/1.0)',
-      Accept: 'text/html,application/xhtml+xml',
-    },
-  });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const html = await response.text();
-  const root = parse(html);
-
-  let height = null;
-  let flow = null;
-  let waterTemperature = null;
-  let time = null;
-
-  const rows = root.querySelectorAll('tr');
-  for (const row of rows) {
-    const cells = row.querySelectorAll('td, th');
-    if (cells.length < 2) continue;
-    const label = (cells[0].text || '').toLowerCase();
-    if (label.includes('vodní stav') || label.includes('vodni stav') || label.includes('výška') || label.includes('vyska')) {
-      height = numberFrom(cells[1].text);
-      if (cells.length > 2) time = (cells[2].text || '').trim() || time;
-    }
-    if (label.includes('průtok') || label.includes('prutok') || label.includes('flow')) {
-      flow = numberFrom(cells[1].text);
-    }
-    if (label.includes('teplota')) {
-      waterTemperature = numberFrom(cells[1].text);
-    }
-  }
-
-  if (height == null) {
-    const pageText = root.text || '';
-    const heightMatch = pageText.match(/vodn[ií]\s*stav[^0-9-]*(-?\d+[.,]?\d*)/i);
-    if (heightMatch) height = numberFrom(heightMatch[1]);
-    const flowMatch = pageText.match(/pr[uů]tok[^0-9-]*(-?\d+[.,]?\d*)/i);
-    if (flowMatch) flow = numberFrom(flowMatch[1]);
-  }
-
-  if (waterTemperature == null) {
-    const pageText = root.text || '';
-    const tempMatch = pageText.match(/teplot[ay]\s*vody[^0-9-]*(-?\d+[.,]?\d*)/i);
-    if (tempMatch) waterTemperature = numberFrom(tempMatch[1]);
-  }
-
-  const key = `${profile.name.toLowerCase().trim()}|${profile.river.toLowerCase().trim()}`;
-  const meta = metaByKey.get(key);
-  const gauge = meta || { spaLimits: parseSpaLimitsHTML(root) };
-
-  return enrichMetrics({
-    id: String(profile.seq),
-    name: profile.name,
-    river: profile.river,
-    lat: finite(meta?.lat ?? profile.lat),
-    lon: finite(meta?.lon ?? profile.lon),
-    height,
-    flow,
-    waterTemperature: Number.isFinite(waterTemperature) ? waterTemperature : null,
-    time,
-    ...officialFloodState(gauge, height, flow),
-    history: [],
-    source: 'hpps-scrape',
-    attribution: 'ČHMÚ HPPS',
-    country: 'CZ',
-  });
-}
-
-function selectStations(lat, lon, meta) {
-  if (Number.isFinite(lat) && Number.isFinite(lon) && meta.stations.length) {
-    return meta.stations
-      .map((s) => ({ ...s, distance: distanceKm(lat, lon, s.lat, s.lon) }))
-      .filter((s) => Number.isFinite(s.distance) && s.distance <= MAX_STATION_KM)
-      .sort((a, b) => a.distance - b.distance)
-      .slice(0, 8);
-  }
-  return ALL_PROFILES.slice(0, 8).map((p) => {
-    const key = `${p.name.toLowerCase().trim()}|${p.river.toLowerCase().trim()}`;
-    const metaStation = meta.byKey.get(key);
-    return metaStation || { ...p, objID: null, spaLimits: {} };
-  });
+function nearestGauges(meta, lat, lon) {
+  return meta.stations
+    .map((s) => ({ ...s, distance: distanceKm(lat, lon, s.lat, s.lon) }))
+    .filter((s) => Number.isFinite(s.distance) && s.distance <= MAX_STATION_KM)
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, 8);
 }
 
 async function ensureInpocasiCache() {
@@ -850,7 +749,7 @@ function toMapMarker(s) {
 function buildAttribution(stations) {
   const sources = new Set(stations.map((s) => s.source).filter(Boolean));
   const parts = [];
-  if (sources.has('opendata') || sources.has('hpps-scrape')) parts.push('ČHMÚ OpenData HPPS');
+  if (sources.has('opendata')) parts.push('ČHMÚ OpenData HPPS');
   if (sources.has('in-pocasi')) parts.push('In-počasí');
   if (sources.has('pegelonline')) parts.push('PEGELONLINE (WSV)');
   if (sources.has('shmu')) parts.push('SHMÚ');
@@ -871,69 +770,40 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   try {
-    const point = parseCoordinates(req.query);
-    const hasPoint = point !== null;
-    const { lat, lon } = point ?? { lat: NaN, lon: NaN };
+    const place = parseCoordinates(req.query);
+    if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' });
+    const { lat, lon } = place;
 
     // Activate each network only when the point is in/near that country — not "all of CZ → SK+PL+DE".
-    const wantCz = !hasPoint || inBounds(lat, lon, CZ_BOUNDS);
-    const wantDe = hasPoint && (
-      inBounds(lat, lon, DE_BOUNDS) || distanceKm(lat, lon, 51.0, 10.5) <= 220
-    );
-    const wantSk = hasPoint && (
-      inBounds(lat, lon, SK_BOUNDS) || distanceKm(lat, lon, 48.7, 19.5) <= 180
-    );
-    const wantFr = hasPoint && (
-      inBounds(lat, lon, FR_BOUNDS) || distanceKm(lat, lon, 46.5, 2.5) <= 320
-    );
-    const wantUk = hasPoint && (
-      inBounds(lat, lon, UK_BOUNDS) || distanceKm(lat, lon, 54.0, -2.5) <= 350
-    );
-    const wantUs = hasPoint && (
-      inBounds(lat, lon, US_BOUNDS) || distanceKm(lat, lon, 39.5, -98.0) <= 800
-    );
-    const wantPl = hasPoint && (
-      inBounds(lat, lon, PL_BOUNDS) || distanceKm(lat, lon, 52.0, 19.5) <= 220
-    );
-    const wantIe = hasPoint && (
-      inBounds(lat, lon, IE_BOUNDS) || distanceKm(lat, lon, 53.4, -8.0) <= 280
-    );
-    const wantCa = hasPoint && (
-      inBounds(lat, lon, CA_BOUNDS) || distanceKm(lat, lon, 56.0, -96.0) <= 1200
-    );
-    const wantCh = hasPoint && (
-      inBounds(lat, lon, CH_BOUNDS) || distanceKm(lat, lon, 46.8, 8.2) <= 180
-    );
+    const wantCz = inBounds(lat, lon, CZ_BOUNDS);
+    const wantDe =
+      inBounds(lat, lon, DE_BOUNDS) || distanceKm(lat, lon, 51.0, 10.5) <= 220;
+    const wantSk =
+      inBounds(lat, lon, SK_BOUNDS) || distanceKm(lat, lon, 48.7, 19.5) <= 180;
+    const wantFr =
+      inBounds(lat, lon, FR_BOUNDS) || distanceKm(lat, lon, 46.5, 2.5) <= 320;
+    const wantUk =
+      inBounds(lat, lon, UK_BOUNDS) || distanceKm(lat, lon, 54.0, -2.5) <= 350;
+    const wantUs =
+      inBounds(lat, lon, US_BOUNDS) || distanceKm(lat, lon, 39.5, -98.0) <= 800;
+    const wantPl =
+      inBounds(lat, lon, PL_BOUNDS) || distanceKm(lat, lon, 52.0, 19.5) <= 220;
+    const wantIe =
+      inBounds(lat, lon, IE_BOUNDS) || distanceKm(lat, lon, 53.4, -8.0) <= 280;
+    const wantCa =
+      inBounds(lat, lon, CA_BOUNDS) || distanceKm(lat, lon, 56.0, -96.0) <= 1200;
+    const wantCh =
+      inBounds(lat, lon, CH_BOUNDS) || distanceKm(lat, lon, 46.8, 8.2) <= 180;
 
     const tasks = [];
 
     if (wantCz) {
       tasks.push((async () => {
         const meta = await getMetadata();
-        const selected = selectStations(lat, lon, meta);
         const stations = await Promise.all(
-          selected.map(async (station) => {
-            if (station.objID) {
-              const openData = await fetchOpenDataStation(station);
-              if (openData) {
-                return { ...openData, _dist: station.distance ?? null };
-              }
-            }
-
-            const local = ALL_PROFILES.find(
-              (p) =>
-                p.name.toLowerCase() === String(station.name || '').toLowerCase() &&
-                p.river.toLowerCase() === String(station.river || '').toLowerCase(),
-            );
-            if (local) {
-              try {
-                const scraped = await scrapeStation(local, meta.byKey);
-                return { ...scraped, _dist: station.distance ?? null };
-              } catch {
-                return null;
-              }
-            }
-            return null;
+          nearestGauges(meta, lat, lon).map(async (station) => {
+            const reading = await fetchOpenDataStation(station);
+            return reading && { ...reading, _dist: station.distance };
           }),
         );
 

@@ -146,7 +146,7 @@ The Živě.cz poradna thread about weather and hydrology APIs adds several pract
 | Dataset | Data | Priority |
 | --- | --- | --- |
 | Meteorological stations | Temperature, precipitation, wind, pressure, snow, near real time | High |
-| Hydrology | Water levels, flow, water temperature, flood stages | High; should replace current HTML scraping. First check `open-data-chmi.hub.arcgis.com`, `Naměřená hydrologická data – now`, and basin authority endpoints. |
+| Hydrology | Water levels, flow, water temperature, flood stages | High; the nearest stations already come from here. First check `open-data-chmi.hub.arcgis.com`, `Naměřená hydrologická data – now`, and basin authority endpoints. |
 | Radar and lightning | Official radar frames and lightning network | High; could reduce RainViewer and Blitzortung dependency. |
 | Air quality | AQI, PM2.5, PM10, O3, NO2 | Medium; out of current scope. |
 | Floods | Warnings, historical events, soil saturation | Medium |
@@ -179,7 +179,7 @@ The Živě.cz poradna thread about weather and hydrology APIs adds several pract
 
 ## Suggested future integrations
 
-1. **ČHMÚ open data first**: replace hydro scraping and evaluate `open-data-chmi.hub.arcgis.com`, official `now` hydrology datasets, and basin authority endpoints before adding more global providers.
+1. **ČHMÚ open data first**: evaluate `open-data-chmi.hub.arcgis.com`, official `now` hydrology datasets, and basin authority endpoints before adding more global providers.
 2. **openSenseMap observations**: add nearby community stations to map and current weather detail.
 3. **Brightsky / DWD observations**: add station observations and potentially compare with Czech border regions.
 4. **Optional API-key providers**: WeatherAPI.com, Visual Crossing, Pirate Weather, or Google Weather API as self-host-only extensions.
@@ -212,7 +212,7 @@ These providers need no user API key and are included in the consensus or source
 | ČHMÚ radar | Map layer | `/api/chmi-radar` | Czech radar toggle. RainViewer remains a toggle too. |
 | ČHMÚ warnings | CAP alerts | `handlers/warnings.ts` | Home banner. |
 | ČHMÚ AQI | Air quality | `handlers/chmi-aqi.ts` | Primary; Open-Meteo CAMS fallback. |
-| Hydro HPPS | Hydrology | `/api/hydro` | OpenData-first (nearest stations), scrape fallback. |
+| Hydro HPPS | Hydrology | `/api/hydro` | ČHMÚ OpenData for the nearest stations, In-počasí for the rest; flood levels always from the limits ČHMÚ publishes. |
 
 ### Optional API-key providers
 
