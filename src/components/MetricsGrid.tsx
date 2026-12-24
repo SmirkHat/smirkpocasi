@@ -179,7 +179,7 @@ export function HumidityPrecipTiles({
 
   const humidity = consensusValues?.humidity ?? current?.relative_humidity_2m;
   const precipitationChance =
-    consensusValues?.precipitationProbability ?? nextHourlyValue(hourly, 'precipitation_probability');
+    consensusValues?.precipitationProbability ?? nextHourlyValue(hourly, 'precipitation_probability', weather?.utc_offset_seconds);
   const todayPrecipitation =
     todayPrecipMm != null && Number.isFinite(Number(todayPrecipMm))
       ? Number(todayPrecipMm)
@@ -243,10 +243,9 @@ export default function MetricsGrid({
   const pressure = consensusValues?.pressure ?? current?.pressure_msl ?? current?.surface_pressure;
   const cloudCover = consensusValues?.cloudCover ?? current?.cloud_cover;
   const visibility = consensusValues?.visibility ?? current?.visibility;
-  const sunrise =
-    consensusValues?.sunrise ?? toLocalDayMinutes(firstDailyValue(daily, 'sunrise'));
-  const sunset =
-    consensusValues?.sunset ?? toLocalDayMinutes(firstDailyValue(daily, 'sunset'));
+  // The consensus keeps Prague time, the weather block the time of the place.
+  const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise;
+  const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset;
 
   return (
     <>

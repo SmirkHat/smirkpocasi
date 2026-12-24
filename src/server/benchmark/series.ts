@@ -14,8 +14,16 @@ export type ForecastRow = HourValues & { valid: number }
 type ForecastSeriesInput = { id: string; name?: string; weight: number; kind: string; data: unknown }
 
 /** Runs the series through the page's own merge, so the benchmark scores exactly what a visitor would have seen. */
-export function hourlyValues({ series, hourly }: { series: ForecastSeriesInput[]; hourly?: unknown }) {
-  const { days } = buildMergedForecastDays({ hourly, forecastSeries: series })
+export function hourlyValues({
+  series,
+  hourly,
+  utcOffsetSeconds,
+}: {
+  series: ForecastSeriesInput[]
+  hourly?: unknown
+  utcOffsetSeconds?: number
+}) {
+  const { days } = buildMergedForecastDays({ hourly, utcOffsetSeconds, forecastSeries: series })
   const values = new Map<number, HourValues>()
   for (const day of days) {
     for (const hour of day.hours) {

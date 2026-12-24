@@ -69,7 +69,10 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     (provider) => !OBSERVATION_SOURCE_IDS.has(provider.id) && (limited || isOpenSource(provider)),
   )
   const baseline = await runLegacyHandler(handlerWeather, { lat: String(station.lat), lon: String(station.lon) })
-  const hourly = baseline.ok ? (baseline.body as { hourly?: unknown })?.hourly : undefined
+  const { hourly, utc_offset_seconds: utcOffsetSeconds } = (baseline.ok ? baseline.body : {}) as {
+    hourly?: unknown
+    utc_offset_seconds?: number
+  }
 
   const forConsensus: { open: boolean; series: any }[] = []
   inTransaction(db, () => {
@@ -92,13 +95,13 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     }
 
     if (hourly) {
-      const values = hourlyValues({ series: [], hourly })
+      const values = hourlyValues({ series: [], hourly, utcOffsetSeconds })
       saveForecastRows(db, station.id, SOURCE_OPEN_METEO, issued, forecastRows(values, issued))
       saveSnapshot(db, { station: station.id, source: SOURCE_OPEN_METEO, issued, delivered: true, reachHours: reachHours(values, issued) })
     }
 
     const saveConsensus = (source: string, series: any[]) => {
-      const values = hourlyValues({ series, hourly })
+      const values = hourlyValues({ series, hourly, utcOffsetSeconds })
       if (!values.size) return
       saveForecastRows(db, station.id, source, issued, forecastRows(values, issued))
       saveSnapshot(db, { station: station.id, source, issued, delivered: true, reachHours: reachHours(values, issued) })

@@ -286,6 +286,15 @@ export function parsePragueTime(value) {
   return new Date(epoch);
 }
 
+/**
+ * Open-Meteo stamps every hour of an answer with today's UTC offset, even hours past a clock change,
+ * so reading them as wall clock would be an hour off for the week around it.
+ */
+export function parseOpenMeteoTime(value, utcOffsetSeconds) {
+  if (!Number.isFinite(utcOffsetSeconds)) return parsePragueTime(value);
+  return new Date(Date.parse(`${value}Z`) - utcOffsetSeconds * 1000);
+}
+
 /** Clock minutes since local midnight (0–1439) in `timeZone`. */
 export function toLocalDayMinutes(value, timeZone = SUN_TZ) {
   if (value == null || value === '') return null;

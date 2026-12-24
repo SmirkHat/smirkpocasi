@@ -15,7 +15,13 @@ import {
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import type { ForecastDay, HourlyCalculation, HourlyCalculations, HourlyPoint } from '../utils/hourlyForecast';
+import {
+  DEFAULT_TIME_ZONE,
+  type ForecastDay,
+  type HourlyCalculation,
+  type HourlyCalculations,
+  type HourlyPoint,
+} from '../utils/hourlyForecast';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
   formatDay,
@@ -71,18 +77,20 @@ const calculationMethodLabel = {
   'circular-mean': 'kruhový vážený průměr',
 };
 
-function dayLabel(day: ForecastDay, index: number) {
+function dayLabel(day: ForecastDay, index: number, timeZone: string) {
   if (index === 0) return 'Dnes';
   if (index === 1) return 'Zítra';
-  return formatDay(day.date);
+  return formatDay(day.date, timeZone);
 }
 
 function WeekOverview({
   days,
+  timeZone,
   activeKey,
   onSelect,
 }: {
   days: ForecastDay[];
+  timeZone: string;
   activeKey: string;
   onSelect: (key: string) => void;
 }) {
@@ -118,7 +126,7 @@ function WeekOverview({
             >
               <div className="min-w-0">
                 <div className={cn('truncate text-sm', selected ? 'font-bold text-foreground' : 'font-semibold')}>
-                  {dayLabel(day, index)}
+                  {dayLabel(day, index, timeZone)}
                 </div>
                 <div className="truncate text-xs text-muted-foreground">{info.label}</div>
               </div>
@@ -155,11 +163,11 @@ function WeekOverview({
   );
 }
 
-function chartRows(hours: HourlyPoint[]) {
+function chartRows(hours: HourlyPoint[], timeZone: string) {
   return hours.map((hour) => ({
     key: hour.key,
-    label: formatTime(hour.time),
-    fullLabel: `${formatDay(hour.time)} ${formatTime(hour.time)}`,
+    label: formatTime(hour.time, timeZone),
+    fullLabel: `${formatDay(hour.time, timeZone)} ${formatTime(hour.time, timeZone)}`,
     temperature: hour.temperature,
     precipMm: hour.precipMm ?? 0,
     precipProb: hour.precipProb,
@@ -666,14 +674,21 @@ function ForecastCalculationPanel({
   );
 }
 
+/** A visitor whose clock differs from the place's has to know which one the chart follows. */
+function clocksDiffer(date: Date, timeZone: string) {
+  return formatTime(date, timeZone) !== formatTime(date);
+}
+
 export default function ForecastExplorer({
   days,
+  timeZone = DEFAULT_TIME_ZONE,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
   fallback = null,
 }: {
   days: ForecastDay[];
+  timeZone?: string;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -698,7 +713,7 @@ export default function ForecastExplorer({
 
   const activeKey = selectedKey && days.some((day) => day.key === selectedKey) ? selectedKey : days[0]?.key;
   const activeDay = days.find((day) => day.key === activeKey) || days[0];
-  const rows = useMemo(() => (activeDay ? chartRows(activeDay.hours) : []), [activeDay]);
+  const rows = useMemo(() => (activeDay ? chartRows(activeDay.hours, timeZone) : []), [activeDay, timeZone]);
 
   if (!days.length || !activeDay) return fallback;
 
@@ -706,7 +721,9 @@ export default function ForecastExplorer({
     <Card className="flex h-full min-h-0 flex-col">
       <CardHeader className="shrink-0 pb-0">
         <CardTitle>Podrobná předpověď</CardTitle>
-        <CardDescription>Hodinový graf a týdenní přehled</CardDescription>
+        <CardDescription>
+          Hodinový graf a týdenní přehled{clocksDiffer(activeDay.date, timeZone) ? ' v místním čase' : ''}
+        </CardDescription>
       </CardHeader>
       <CardPanel className="flex min-h-0 flex-1 flex-col gap-3">
         <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="shrink-0">
@@ -743,7 +760,7 @@ export default function ForecastExplorer({
           />
         ) : null}
 
-        <WeekOverview days={days} activeKey={activeKey!} onSelect={setSelectedKey} />
+        <WeekOverview days={days} timeZone={timeZone} activeKey={activeKey!} onSelect={setSelectedKey} />
       </CardPanel>
     </Card>
   );
