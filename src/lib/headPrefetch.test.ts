@@ -1,47 +1,96 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { IMAGE_CACHE_KEY } from '@/config/placeImage'
 import { LOCATION_KEY } from '@/store/weatherStore'
 import { headPrefetchScript, takePrefetched } from './headPrefetch'
 
-function runScript(storage: Record<string, string>, pathname = '/') {
+const HOME = '/api/home?lat=50.075&lon=14.400'
+const IMAGE = '/api/place-image?lat=50.0755&lon=14.4&name=Praha&version=v22'
+
+type Page = {
+  storage?: Record<string, string>
+  pathname?: string
+  permission?: PermissionState | 'unsupported'
+  geo?: object
+}
+
+async function runScript({ storage = {}, pathname = '/', permission = 'prompt', geo = {} }: Page) {
   const fetched: string[] = []
-  const window: { __prefetch?: PrefetchSlots } = {}
-  vi.stubGlobal('window', window)
-  const fakeFetch = (url: string) => {
-    fetched.push(url)
-    return Promise.resolve(new Response('{}'))
-  }
-  new Function('window', 'location', 'localStorage', 'fetch', headPrefetchScript())(
+  vi.stubGlobal('window', {})
+  const permissions = permission === 'unsupported' ? undefined : { query: async () => ({ state: permission }) }
+  new Function('window', 'location', 'localStorage', 'navigator', 'fetch', headPrefetchScript())(
     window,
     { pathname },
     { getItem: (key: string) => storage[key] ?? null },
-    fakeFetch,
+    { permissions },
+    async (url: string) => {
+      fetched.push(url)
+      return Response.json(url.startsWith('/api/geo') ? geo : {})
+    },
   )
-  return { fetched, window }
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  return fetched
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+})
 
 const saved = { [LOCATION_KEY]: JSON.stringify({ name: 'Praha', lat: 50.0755, lon: 14.4 }) }
 
-describe('head prefetch', () => {
-  it('requests the saved place with the same rounded URL the hook builds', () => {
-    expect(runScript(saved).fetched).toEqual(['/api/home?lat=50.075&lon=14.400'])
+describe('head prefetch with a saved place', () => {
+  it('requests the weather and the photo with the URLs the hooks build', async () => {
+    expect(await runScript({ storage: saved })).toEqual([HOME, IMAGE])
   })
 
-  it('stays quiet without a usable saved place and on other pages', () => {
-    expect(runScript({}).fetched).toEqual([])
-    expect(runScript({ [LOCATION_KEY]: '{broken' }).fetched).toEqual([])
-    expect(runScript({ [LOCATION_KEY]: '{"name":"x"}' }).fetched).toEqual([])
-    expect(runScript(saved, '/radar').fetched).toEqual([])
+  it('skips a photo that is already remembered for the area', async () => {
+    const storage = { ...saved, [IMAGE_CACHE_KEY]: JSON.stringify({ '50.1,14.4:praha': {} }) }
+    expect(await runScript({ storage })).toEqual([HOME])
   })
 
-  it('hands each request out once, and only for the URL it was made for', () => {
-    runScript(saved)
-    expect(takePrefetched('home', '/api/home?lat=50.075&lon=14.400')).toBeInstanceOf(Promise)
-    expect(takePrefetched('home', '/api/home?lat=50.075&lon=14.400')).toBeNull()
+  it('stays quiet on other pages and never throws on broken storage', async () => {
+    expect(await runScript({ storage: saved, pathname: '/radar' })).toEqual([])
+    expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual([])
+  })
+})
 
-    runScript(saved)
+describe('head prefetch on a first visit', () => {
+  const geo = { name: 'Praha', lat: 50.0755, lon: 14.4, accuracy: 'ip' }
+
+  it('asks for the network estimate and continues with its place', async () => {
+    expect(await runScript({ geo })).toEqual(['/api/geo', HOME, IMAGE])
+    expect(await runScript({ geo, permission: 'unsupported' })).toEqual(['/api/geo', HOME, IMAGE])
+  })
+
+  it('leaves a guess that knows only the country to the app', async () => {
+    expect(await runScript({ geo: { ...geo, accuracy: 'country' } })).toEqual(['/api/geo'])
+  })
+
+  it('spends nothing when GPS is about to answer', async () => {
+    expect(await runScript({ geo, permission: 'granted' })).toEqual([])
+  })
+
+  it('leaves the estimate readable for the app', async () => {
+    await runScript({ geo })
+    const response = await takePrefetched('geo', '/api/geo')
+    expect(await response!.json()).toEqual(geo)
+  })
+})
+
+describe('takePrefetched', () => {
+  it('hands each request out once, and only for the URL it was made for', async () => {
+    await runScript({ storage: saved })
+    expect(takePrefetched('home', HOME)).toBeInstanceOf(Promise)
+    expect(takePrefetched('home', HOME)).toBeNull()
+
+    await runScript({ storage: saved })
     expect(takePrefetched('home', '/api/home?lat=49.195&lon=16.607')).toBeNull()
-    expect(takePrefetched('home', '/api/home?lat=50.075&lon=14.400')).toBeNull()
+    expect(takePrefetched('home', HOME)).toBeNull()
+  })
+
+  it('never returns an answer from minutes ago', async () => {
+    await runScript({ storage: saved })
+    vi.useFakeTimers({ now: Date.now() + 5 * 60 * 1000 })
+    expect(takePrefetched('home', HOME)).toBeNull()
   })
 })

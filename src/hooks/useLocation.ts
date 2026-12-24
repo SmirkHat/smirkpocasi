@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiUrl } from '@/lib/apiBase'
+import { takePrefetched } from '@/lib/headPrefetch'
 import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import {
   GPS_PLACEHOLDER_NAME,
@@ -114,11 +115,23 @@ async function fetchBrowserGeoJs(): Promise<WeatherLocation> {
   }
 }
 
+/** The head script asks before the app loads; its request has no timeout of its own. */
+function requestGeo(): Promise<Response> {
+  const url = apiUrl('/api/geo')
+  const signal = timeoutSignal(IP_TIMEOUT_MS)
+  const prefetched = takePrefetched('geo', url)
+  if (!prefetched) return fetch(url, { signal })
+  return new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('Geo endpoint neodpověděl včas')))
+    prefetched.then(resolve, reject)
+  })
+}
+
 async function fetchIpLocation(): Promise<WeatherLocation> {
   let weak: WeatherLocation | null = null
 
   try {
-    const response = await fetch(apiUrl('/api/geo'), { signal: timeoutSignal(IP_TIMEOUT_MS) })
+    const response = await requestGeo()
     if (response.ok) {
       const payload = await response.json()
       const location = locationFromGeoPayload(payload)
