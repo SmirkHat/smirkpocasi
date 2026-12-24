@@ -40,7 +40,7 @@ export default defineConfig({
         importScripts: ['sw-update.js'],
         // Every script and style belongs here: a cached page may need any of them after the next deploy
         // has removed them from the server.
-        globPatterns: ['assets/*.{js,css,woff2}'],
+        globPatterns: ['assets/*.{js,css,woff2,png}'],
         // Rarely shown, and their names change only with the font itself, so they are cached when first used.
         globIgnores: ['assets/*Italic*', 'assets/GeistMono*'],
         manifestTransforms: [
