@@ -101,6 +101,11 @@ function withClientMeta(payload, response) {
   }
 }
 
+/** Browsers report a lost connection in English and only as "Failed to fetch". */
+function failureMessage(error) {
+  return error instanceof TypeError ? 'Server není dostupný, nejspíš chybí připojení k internetu.' : error.message
+}
+
 async function requestHome(url, signal) {
   const started = takePrefetched('home', url)
   const prefetched = started && (await untilAborted(started.catch(() => null), signal))
@@ -173,7 +178,7 @@ export function useHomeBundle(location) {
           key: targetKey,
           bundle: readKnownBundle(targetKey, OFFLINE_MAX_AGE_MS),
           loading: false,
-          error: fetchError.message,
+          error: failureMessage(fetchError),
         })
       })
       .finally(() => clearTimeout(timeout))
