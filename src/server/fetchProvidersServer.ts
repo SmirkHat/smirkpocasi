@@ -179,7 +179,7 @@ async function requestOpenMeteoJson(url: string) {
   // Without its own timeout a hung request would keep its slot long after the provider's budget ran out.
   const response = await fetch(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) })
   const data = await response.json().catch(() => null)
-  if (!response.ok || data?.error) {
+  if (!response.ok || !data || data.error) {
     throw new Error(data?.reason || data?.error || 'Open-Meteo request failed.')
   }
   return data
@@ -314,8 +314,9 @@ export function hasEssentialSources(
 /**
  * Fan-in all enabled providers in-process and build consensus.
  * `partial` tells the client that stragglers were left out and a follow-up request will include them.
+ * `patient` is for work nobody is waiting for: it stays until every provider answered or ran out of its budget.
  */
-export async function buildServerConsensus(location: { lat: number; lon: number }) {
+export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false } = {}) {
   const enabled = PROVIDERS.filter((provider) => provider.enabled)
   const settled: any[] = enabled.map(() => null)
   const tasks = enabled.map(async (provider, index) => {
@@ -329,9 +330,10 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
   const inRange = enabled.map((provider) => (locationInCoverage(provider, location) ? provider : { id: provider.id, weight: 0 }))
   const hasQuorum = () =>
     enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
-  await settleWithQuorum(tasks, [
+  const stages = [
     { afterMs: SOFT_DEADLINE_MS, ready: () => hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null) },
     { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
-  ])
+  ]
+  await settleWithQuorum(tasks, patient ? [] : stages)
   return { ...buildResult(settled), partial: settled.includes(null) }
 }
