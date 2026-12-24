@@ -30,6 +30,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 - **Rain:** six-hour totals, with an event at 0.5 mm or more. One-hour windows would count a shower one hour off as both a miss and a false alarm, and sources disagree on whether a step's rain falls before or after its timestamp. The score is ETS, shown with hit rate and false alarm ratio because ETS alone is sensitive to bias.
 - **Cold rain is not scored:** if any hour of the window is at 2 °C or below, the window is skipped, because unheated gauges can miss snow.
 - **Reach** is how far a source forecasts at all, up to the seven days the app asks for. **Useful horizon** is how far its bucket errors stay within 2 °C, 5 km/h or ETS 0.2.
+- **Not scored:** the shift from current station readings that the home page adds to the first hours. The benchmark's stations are the ones it would be measured against, so the score would only show that a station agrees with itself.
 - **Baseline:** "the same hour on the latest whole day known at issue". A source that does not beat it adds nothing.
 - **Fair comparison:** commercial sources run at two stations only, so "Proti konsenzu" compares each source with the open consensus only on the station-months and leads where that source was measured.
 
@@ -43,6 +44,8 @@ Two consensus lines answer whether the commercial sources help: `consensus` uses
 - WeatherAPI reports only the current day, and Pirate Weather 48 hours, so their curves stop there.
 - The archive covers only Open-Meteo's deterministic models. Its day-sized buckets come from the age of the run, so it is not directly comparable with live numbers. Its reach stops at seven days because the old runs do, so seven days there means "at least seven".
 - The archive's consensus is built from those models alone, with weights partly tuned on the same months. Treat its lead over single models as an upper estimate until live data confirms it.
+- The archive's consensus uses the general weights, without ICON-D2's higher one for temperature and rain: with only ten models, weight 5 already gives ICON the share that weight 15 gives it on the home page.
+- Changing how the consensus is calculated does not rescore finished months or past live forecasts. Compare a change only on forecasts issued after it went live.
 - DWD ICON takes ICON-D2's values for as long as ICON-D2 reaches, so the two match in the first two days. Both still enter the consensus, as they do on the home page.
 - AROME returned values only for Praha, Plzeň, České Budějovice, Cheb and Doksany, so it has fewer pairs than the other models.
 - Pirate Weather's hourly block and all keyed sources were not exercised during development, because the keys live on the API host.

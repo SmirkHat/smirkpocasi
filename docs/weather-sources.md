@@ -18,6 +18,8 @@ Community feedback from Python/weather API discussions strongly favors Open-Mete
 
 Czech weights below come from a backtest against 12 ČHMÚ stations over January, April, July and September 2026, using archived runs from Open-Meteo's Previous Runs API at 0, 1, 2, 3 and 5 days ahead. Ensemble means, Aladin, Yr and the commercial APIs have no such archive, so their weights are judgement, not measurement. An ensemble mean never weighs more than its parent model.
 
+ICON-D2 has a second weight, 15, for temperature and rain. It was measured in December 2026 in the mix the home page really has: at weight 5, sixteen open sources dilute ICON to a fifth of the vote, and the consensus trailed ICON alone for the first twelve hours. Wind keeps weight 5, because every increase made it worse on the second day.
+
 Endpoints without `models` are seamless blends, not one model. `/v1/dwd-icon` is ICON-D2 for about 48 h, then ICON-EU, then global. `/v1/meteofrance` is AROME where it exists (west of about 14.7°E, up to about 48 h) and ARPEGE everywhere else. `knmi_seamless`, `dmi_seamless` and `metno_seamless` fall back to ECMWF IFS, and MET Norway has no data over Czechia at all, so it is a pure IFS copy here. A point outside a regional grid gets HTTP 400 `No data is available for this location`, which we report as "out of coverage".
 
 Each row can be treated as a separate model source in the consensus engine, if the endpoint is available for the selected location and returns the required variables.
@@ -26,8 +28,8 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | --- | --- | ---: | --- | --- | --- | ---: | --- |
 | ECMWF IFS HRES | ECMWF | 9 km | 6h | 15 days | `/v1/ecmwf` | 3 | Active, use hourly fallback because `current` may be absent. |
 | ECMWF AIFS | ECMWF | 25 km | 6h | 15 days | `/v1/ecmwf?models=ecmwf_aifs025_single` | 3 | Active. Open-Meteo model id is `ecmwf_aifs025_single`. Better temperature than IFS at every tested lead. |
-| DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: their sum gives ICON 8 for two days and 3 after. |
-| DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5 | Active where data exists. Best short-range temperature of all tested models. |
+| DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: together they give ICON a high weight for two days and 3 after. |
+| DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5, temperature and rain 15 | Active where data exists. Best short-range temperature of all tested models. |
 | DWD ICON-EU EPS Mean | DWD | 13 km | 6h | 5 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=dwd_icon_eu_eps_ensemble_mean` | 3 | Active. Ensemble mean source with `temperature_2m_spread` for uncertainty. |
 | Aladin / ČHMÚ | ČHMÚ | 2.3 km | 6h | 54 hours | `/api/aladin` | 5 | Active through proxy because browser CORS is unreliable. |
 | Météo-France AROME | Météo-France | 1.3 km | 3h | 2 days | `/v1/meteofrance?models=meteofrance_arome_france` | 6 | Active west of about 14.7°E (Prague, western Bohemia). Out of coverage further east. |
