@@ -10,8 +10,7 @@ import openweathermapHandler from './openweathermap'
 const MEMORY_TTL_MS = 90_000
 const STALE_TTL_MS = 5 * 60_000
 const MAX_CACHED_BUNDLES = 100
-const WEATHER_BUDGET_MS = 6000
-// Warnings and AQI answer quickly when healthy; a stuck upstream must not hold the whole page.
+// These answer quickly when healthy; a stuck upstream must not hold the whole page.
 const OPTIONAL_BUDGET_MS = 1500
 const cache = new Map()
 const inFlight = new Map()
@@ -155,8 +154,8 @@ async function buildHomeBundle(lat, lon) {
       return null
     })
 
-  const [weatherResult, warningsResult, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
-    withTimeout(runLegacyHandler(weatherHandler, query), WEATHER_BUDGET_MS, 'Weather'),
+  const [weather, warningsResult, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
+    optional(runLegacyJson(weatherHandler, query), 'Weather'),
     optional(runLegacyHandler(warningsHandler, query), 'Warnings'),
     buildServerConsensus(location),
     inCzechia(lat, lon)
@@ -174,9 +173,8 @@ async function buildHomeBundle(lat, lon) {
     ),
   ])
 
-  if (!weatherResult.ok) {
-    throw new Error(weatherResult.error || 'Weather unavailable')
-  }
+  // One missing Open-Meteo answer must not blank the page while other models have a forecast.
+  if (!weather && !Number.isFinite(consensus.consensus?.temperature)) throw new Error('Weather unavailable')
 
   const warningsBody =
     warningsResult?.ok && warningsResult.body && typeof warningsResult.body === 'object'
@@ -184,7 +182,7 @@ async function buildHomeBundle(lat, lon) {
       : { warnings: [], attribution: null }
 
   return {
-    weather: weatherResult.body,
+    weather,
     warnings: warningsBody.warnings || [],
     warningsAttribution: warningsBody.attribution || null,
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
@@ -250,11 +248,7 @@ export default async function handler(req, res) {
     res.setHeader('X-Home-Cache', 'MISS')
     return res.status(200).json(payload)
   } catch (error) {
-    if (cached?.payload) {
-      res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120')
-      res.setHeader('X-Home-Cache', 'STALE')
-      return res.status(200).json({ ...cached.payload, stale: true })
-    }
+    // A bundle past its five minutes stays unused: the client keeps its own copy and labels it as offline data.
     return res.status(502).json({
       error: 'Home bundle failed.',
       detail: error instanceof Error ? error.message : String(error),

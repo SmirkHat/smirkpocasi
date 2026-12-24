@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const build = vi.hoisted(() => vi.fn())
+const weather = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -8,7 +9,7 @@ vi.mock('../src/server/fetchProvidersServer', () => ({
 }))
 vi.mock('../src/server/runLegacyHandler', () => ({
   runLegacyHandler: async () => ({ ok: true, status: 200, body: {} }),
-  runLegacyJson: async () => ({}),
+  runLegacyJson: weather,
 }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
@@ -52,6 +53,7 @@ async function freshHandler() {
 
 beforeEach(() => {
   build.mockReset()
+  weather.mockReset().mockResolvedValue({})
   vi.spyOn(Date, 'now').mockReturnValue(START)
 })
 
@@ -140,5 +142,33 @@ describe('/api/home memory cache', () => {
     const again = await call(handler, 49.6)
     expect(again.status).toBe(200)
     expect(again.body.consensus.consensus.temperature).toBe(10)
+  })
+
+  it('answers an error rather than an outdated bundle when everything is down', async () => {
+    build.mockResolvedValueOnce(consensus(10)).mockRejectedValue(new Error('upstream down'))
+    const handler = await freshHandler()
+    await call(handler, 49.8)
+    vi.mocked(Date.now).mockReturnValue(START + 3 * 60 * 60 * SECOND)
+    const answer = await call(handler, 49.8)
+    expect(answer.status).toBe(502)
+    expect(answer.body.weather).toBeUndefined()
+  })
+
+  it('shows the consensus as provisional when only the Open-Meteo baseline is down', async () => {
+    build.mockResolvedValue(consensus(10))
+    weather.mockRejectedValue(new Error('Open-Meteo 429'))
+    const handler = await freshHandler()
+    const answer = await call(handler, 49.9)
+    expect(answer.status).toBe(200)
+    expect(answer.headers['X-Home-Cache']).toBe('PARTIAL')
+    expect(answer.headers['Cache-Control']).toBe('no-store')
+    expect(answer.body).toMatchObject({ weather: null, consensus: { consensus: { temperature: 10 } } })
+  })
+
+  it('fails when neither the baseline nor any model has a temperature', async () => {
+    build.mockResolvedValue({ consensus: { temperature: null }, sources: [], partial: false })
+    weather.mockRejectedValue(new Error('Open-Meteo 429'))
+    const handler = await freshHandler()
+    expect((await call(handler, 49.95)).status).toBe(502)
   })
 })
