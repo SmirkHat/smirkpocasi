@@ -1,11 +1,12 @@
 import weatherHandler from './weather'
 import warningsHandler from './warnings'
-import chmiAqiHandler from './chmi-aqi'
+import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
 import { fetchAQI } from '../src/api/aqi'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
+import { numberOrNull } from '../src/utils/weatherMath'
 import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
@@ -47,9 +48,10 @@ function idwMean(stations, key, power = 2) {
   let numerator = 0
   let denominator = 0
   for (const reading of stations || []) {
-    const value = Number(reading?.[key])
-    const distanceKm = Number(reading?.station?.distanceKm)
-    if (!Number.isFinite(value) || !Number.isFinite(distanceKm)) continue
+    // Number(null) is 0, and most stations do not measure every pollutant.
+    const value = numberOrNull(reading?.[key])
+    const distanceKm = numberOrNull(reading?.station?.distanceKm)
+    if (value === null || distanceKm === null) continue
     const weight = 1 / Math.max(distanceKm, 0.5) ** power
     numerator += value * weight
     denominator += weight
@@ -59,8 +61,8 @@ function idwMean(stations, key, power = 2) {
 
 function nearestDistanceKm(stations) {
   const distances = (stations || [])
-    .map((reading) => Number(reading?.station?.distanceKm))
-    .filter(Number.isFinite)
+    .map((reading) => numberOrNull(reading?.station?.distanceKm))
+    .filter((distanceKm) => distanceKm !== null)
   return distances.length ? Math.min(...distances) : null
 }
 
@@ -94,23 +96,14 @@ function round(value, digits = 0) {
   return Math.round(value * factor) / factor
 }
 
-function indexLabelFromValue(indexValue) {
-  if (!Number.isFinite(indexValue)) return null
-  if (indexValue < 0.34) return { label: 'Velmi dobrá až dobrá', level: '1A' }
-  if (indexValue < 0.67) return { label: 'Velmi dobrá až dobrá', level: '1B' }
-  if (indexValue < 1) return { label: 'Přijatelná', level: '2A' }
-  if (indexValue < 1.5) return { label: 'Přijatelná', level: '2B' }
-  if (indexValue < 2) return { label: 'Zhoršená až špatná', level: '3A' }
-  return { label: 'Zhoršená až špatná', level: '3B' }
-}
-
-function aggregateAqi(chmiPayload, openPayload, owmPayload) {
+export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
   const stations = chmiPayload?.stations || []
   const nearestKm = nearestDistanceKm(stations)
   const chmiWeight = chmiBlendWeight(nearestKm)
   const chmi = {
     aqi: idwMean(stations, 'aqi'),
-    indexValue: idwMean(stations, 'indexValue'),
+    // Class 0 means incomplete data, so averaging it in would make the air look cleaner than measured.
+    indexValue: idwMean(stations.filter((reading) => reading.indexValue > 0), 'indexValue'),
     pm10: idwMean(stations, 'pm10'),
     pm25: idwMean(stations, 'pm25'),
     no2: idwMean(stations, 'no2'),
@@ -126,7 +119,7 @@ function aggregateAqi(chmiPayload, openPayload, owmPayload) {
     so2: meanModels(openPayload?.so2, owmPayload?.so2),
   }
   const indexValue = chmi.indexValue
-  const indexMeta = indexLabelFromValue(indexValue)
+  const indexMeta = indexValue == null ? null : airQualityClass(Math.round(indexValue))
   const sources = []
   if (stations.length) sources.push('ČHMÚ')
   if (openPayload) sources.push('Open-Meteo CAMS')
