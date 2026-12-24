@@ -11,6 +11,7 @@ const MAX_MISSING_FILES = 2000;
 const MAX_STATION_ATTEMPTS = 20;
 const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
+const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
 
 function timestampMs(value) {
   const ms = Date.parse(value);
@@ -125,10 +126,25 @@ async function firstMeasuring(stations, element, readStation) {
     for (const station of stations) {
       const values = await readStation(station, day);
       const latest = values && latestMeasurement(values);
-      if (measurementIsFresh(latest) && hasValue(latest[element])) return { station, values, latest };
+      if (measurementIsFresh(latest) && hasValue(latest[element])) return { station, day, values, latest };
     }
   }
   return null;
+}
+
+/**
+ * Rain from the closest gauge that is no further than the thermometer and has not fallen behind it.
+ * A gauge that went silent hours ago would otherwise report its last shower as rain falling now.
+ */
+async function rainNear(gauges, thermometer, readStation) {
+  const oldestAllowed = timestampMs(thermometer.latest.dt) - MAX_GAUGE_LAG_MS;
+  for (const station of gauges) {
+    if (station.dist > thermometer.station.dist) break;
+    const values = await readStation(station, thermometer.day);
+    const latest = values && latestMeasurement(values);
+    if (latest && hasValue(latest.SRA10M) && timestampMs(latest.dt) >= oldestAllowed) return { station, latest };
+  }
+  return thermometer;
 }
 
 export default async function handler(req, res) {
@@ -158,15 +174,15 @@ export default async function handler(req, res) {
       if (!files.has(key)) files.set(key, fetchStationData(station, day));
       return files.get(key);
     };
+    const gauges = nearestStations.filter((station) => station.hasGauge);
+    // Usually the one that is needed, so its download need not wait for the thermometer.
+    if (gauges.length) readStation(gauges[0], dayStamp()).catch(() => undefined);
+
     // More than a third of the stations are bare rain gauges, and the closest one often is.
-    const [thermometer, gauge] = await Promise.all([
-      firstMeasuring(nearestStations.filter((station) => station.hasThermometer), 'T', readStation),
-      firstMeasuring(nearestStations.filter((station) => station.hasGauge), 'SRA10M', readStation),
-    ]);
+    const thermometer = await firstMeasuring(nearestStations.filter((station) => station.hasThermometer), 'T', readStation);
     if (!thermometer) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
     const { station: nearest, values, latest } = thermometer;
-    // The distance we report belongs to the thermometer, so a gauge further away must not hide behind it.
-    const rainfall = gauge && gauge.station.dist <= nearest.dist ? gauge.latest : latest;
+    const rain = await rainNear(gauges, thermometer, readStation);
 
     const measurements = measurementsFromValues(values);
     const sortedTimes = Object.keys(measurements).sort().reverse();
@@ -186,7 +202,9 @@ export default async function handler(req, res) {
         pressure: latest.P,
         windSpeed: latest.F,
         windDirection: latest.D,
-        precipitation: rainfall.SRA10M,
+        precipitation: rain.latest.SRA10M,
+        precipitationTime: rain.latest.dt,
+        precipitationDistance: rain.station.dist,
         windGust: latest.Fmax
       },
       history: sortedTimes.slice(0, 12).map(t => ({

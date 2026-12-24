@@ -10,6 +10,9 @@ export function normalizeCHMI(data) {
     apparentTemperature: null, // CHMI doesn't provide apparent temp in this 10m feed
     precipitation: current.precipitation,
     precipitationIntervalMinutes: 10,
+    // Rain may come from a closer gauge than the rest, and that gauge can lag behind.
+    precipitationObservedAt: current.precipitationTime ?? null,
+    precipitationDistanceKm: current.precipitationDistance ?? null,
     observedAt: current.time ?? null,
     stationName: data?.station?.name ?? null,
     stationId: data?.station?.id ?? data?.station?.wsi ?? null,
