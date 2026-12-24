@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl } from '@/lib/apiBase'
+import { takePrefetched } from '@/lib/headPrefetch'
 import { pendingSources } from '../utils/consensusCore'
 import { distanceMeters } from '../utils/locationPolicy'
 
@@ -102,15 +103,8 @@ function withClientMeta(payload, response) {
   }
 }
 
-/** One-shot: the head script's request is only ever valid for the first load after page start. */
-function takePrefetchedResponse(url): Promise<Response> | null {
-  const prefetched = window.__homePrefetch
-  window.__homePrefetch = null
-  return prefetched?.url === url ? prefetched.response : null
-}
-
 async function requestHome(url, signal) {
-  const prefetched = await takePrefetchedResponse(url)?.catch(() => null)
+  const prefetched = await takePrefetched('home', url)?.catch(() => null)
   return prefetched?.ok ? prefetched : fetch(url, { signal })
 }
 
