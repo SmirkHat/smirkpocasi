@@ -57,6 +57,8 @@ const OBSERVATION_MAX_AGE_MINUTES = 90;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
 const OBSERVATION_MAX_BLEND = 0.8;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
+/** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
+const LAPSE_RATE = 0.0065;
 const PRECIPITATION_WEATHER_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]);
 const FIELD_LIMITS = {
   temperature: [-70, 60],
@@ -217,6 +219,7 @@ export function publicSource(provider, value, status) {
     stationName: enriched.stationName ?? null,
     stationId: enriched.stationId ?? null,
     distanceKm: enriched.distanceKm ?? null,
+    elevation: enriched.elevation ?? null,
     windSpeed: enriched.windSpeed,
     windDirection: enriched.windDirection,
     windGust: enriched.windGust,
@@ -342,12 +345,29 @@ function stationEvidence(sources, now) {
   });
 }
 
+/** Altitude of the place itself, which every Open-Meteo answer carries. */
+function placeElevation(settled) {
+  for (const result of settled) {
+    const elevation = numberOrNull(result?.value?.raw?.elevation);
+    if (elevation !== null) return elevation;
+  }
+  return null;
+}
+
+/** What the station would read at the place's altitude. Without it, blending made "now" worse than the models alone. */
+function readingAtPlace(source, field, elevation) {
+  const value = numberOrNull(source[field]);
+  const stationElevation = numberOrNull(source.elevation);
+  if (field !== 'temperature' || value === null || stationElevation === null || elevation === null) return value;
+  return value + (stationElevation - elevation) * LAPSE_RATE;
+}
+
 /**
  * Models say what the air should be doing, stations measure what it is doing. Nudge the "now" values
  * towards fresh nearby measurements: a close station can carry most of the value, a far one barely moves it.
  * Forecast series stay model-only.
  */
-function blendObservations(consensus, sources, now) {
+function blendObservations(consensus, sources, now, elevation) {
   const evidence = stationEvidence(sources, now);
   const modelTemperature = numberOrNull(consensus.temperature);
   const blended: Record<string, { value: number; weight: number; entries: any[] }> = {};
@@ -356,7 +376,7 @@ function blendObservations(consensus, sources, now) {
     const modelValue = numberOrNull(consensus[field]);
     if (modelValue === null) continue;
     const entries = evidence.flatMap(({ source, weight }) => {
-      const value = numberOrNull(source[field]);
+      const value = readingAtPlace(source, field, elevation);
       // Too far from every model to be the same air: a mountain-top station, a sensor in the sun, a bad feed.
       if (value === null || !fieldWithinLimits(field, value) || Math.abs(value - modelValue) > OUTLIER_TOLERANCE[field]) {
         return [];
@@ -495,7 +515,7 @@ export function buildResult(settled, now = Date.now()) {
   consensus.precipitation = weightedMean(precipitationGroupEntries);
   const currentRain = buildCurrentRain(sources, now);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
-  const blended = forecastSources.length ? blendObservations(consensus, sources, now) : {};
+  const blended = forecastSources.length ? blendObservations(consensus, sources, now, placeElevation(settled)) : {};
   deriveHumidityValues(consensus);
   const sunSource = sunTimesSource(consensusSources);
   consensus.sunrise = sunSource?.sunrise ?? null;

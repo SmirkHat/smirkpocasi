@@ -168,6 +168,20 @@ describe('consensus with stations', () => {
     expect(result.includedSourceIds).toContain('chmi')
   })
 
+  it('moves a station reading to the altitude of the place before blending', () => {
+    // 200 m above the place, so 6.7 °C up there matches the models' 8 °C down here.
+    const result = buildResult(
+      settledFor({
+        ...models,
+        gfs: { ...models.gfs, raw: { elevation: 250 } },
+        chmi: { temperature: 6.7, humidity: 70, observedAt, distanceKm: 3, elevation: 450 },
+      }),
+      NOW,
+    )
+    expect(result.consensus.temperature).toBeCloseTo(8)
+    expect(result.observationBlend.temperature.stations).toBe(1)
+  })
+
   it('ignores a station whose reading cannot be the same air, or is stale or far away', () => {
     for (const station of [
       { temperature: 0, humidity: 70, observedAt, distanceKm: 3 },
