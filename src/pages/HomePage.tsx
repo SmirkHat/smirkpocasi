@@ -24,6 +24,7 @@ import { useWeatherStore } from '../store/weatherStore'
 import { firstDailyValue } from '../utils/forecast'
 import { buildMergedForecastDays } from '../utils/hourlyForecast'
 import { getWeatherInfo } from '../utils/weatherCodes'
+import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
 const RadarMap = lazy(loadRadarMap)
@@ -39,8 +40,8 @@ function photoCredit(image) {
   return [credit, license].filter(Boolean).join(' · ')
 }
 
-/** Mounts its children shortly before they scroll into view, so their requests don't compete with the first paint. */
-function WhenNearViewport({ children }: { children: ReactNode }) {
+/** True from shortly before the element scrolls into view, so its requests don't compete with the first paint. */
+function useNearViewport() {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
 
@@ -57,14 +58,21 @@ function WhenNearViewport({ children }: { children: ReactNode }) {
     return () => observer.disconnect()
   }, [])
 
+  return [ref, near] as const
+}
+
+function WhenNearViewport({ children }: { children: ReactNode }) {
+  const [ref, near] = useNearViewport()
   return <div ref={ref} className="min-h-48">{near ? children : null}</div>
 }
 
+/** `location` stays null until the weather is on screen: the map must not slow the first numbers down. */
 function RadarPreviewCard({ location, className }: { location: { lat?: number; lon?: number; name?: string } | null; className?: string }) {
   const navigate = useNavigate()
+  const [ref, near] = useNearViewport()
 
   return (
-    <Card className={cn('flex flex-col overflow-hidden', className)}>
+    <Card ref={ref} className={cn('flex flex-col overflow-hidden', className)}>
       <CardHeader className="pb-0">
         <CardTitle>Radar</CardTitle>
         <CardAction>
@@ -76,7 +84,7 @@ function RadarPreviewCard({ location, className }: { location: { lat?: number; l
       </CardHeader>
       <CardPanel className="pt-3">
         <ClientOnly fallback={RADAR_PLACEHOLDER}>
-          {location ? (
+          {location && near ? (
             <div className="relative aspect-square overflow-hidden rounded-md bg-[#0b0f14] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
               <Suspense fallback={RADAR_PLACEHOLDER}>
                 <RadarMap location={location} />
@@ -118,8 +126,8 @@ export default function HomePage() {
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
-    void loadRadarMap()
-  }, [])
+    if (!showPageSkeleton) whenIdle(() => void loadRadarMap())
+  }, [showPageSkeleton])
 
   const hero = home.loading && !current ? (
     <WeatherHeroSkeleton />
@@ -169,7 +177,7 @@ export default function HomePage() {
         </section>
 
         <aside className="anim-rise flex flex-col gap-4 lg:col-span-4" aria-label="Radar a krátkodobý výhled srážek" style={{ animationDelay: '50ms' }}>
-          <RadarPreviewCard location={readyLocation} />
+          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation} />
           {consensus.aladin ? <NowcastBar aladin={consensus.aladin} /> : null}
         </aside>
 

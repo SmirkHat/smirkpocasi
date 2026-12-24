@@ -3,6 +3,7 @@ import { apiUrl } from '@/lib/apiBase'
 import { takePrefetched } from '@/lib/headPrefetch'
 import { pendingSources } from '../utils/consensusCore'
 import { distanceMeters } from '../utils/locationPolicy'
+import { whenIdle } from '../utils/whenIdle'
 
 const CACHE_KEY = 'smirkpocasi:last-home:v2'
 const LEGACY_CACHE_KEY = 'smirkpocasi:last-home:v1'
@@ -53,11 +54,6 @@ function persistBundle(bundle) {
   } catch {
     localStorage.removeItem(CACHE_KEY)
   }
-}
-
-function whenIdle(task: () => void) {
-  if ('requestIdleCallback' in window) window.requestIdleCallback(task, { timeout: 2000 })
-  else setTimeout(task, 200)
 }
 
 function rememberBundle(key, bundle) {
