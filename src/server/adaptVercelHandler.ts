@@ -3,6 +3,8 @@
  * Also applies CORS so the same API can be hosted on a separate VPS origin.
  */
 
+import { rememberAnswers } from './rememberAnswers'
+
 export type LegacyRequest = {
   method?: string
   url?: string
@@ -140,8 +142,8 @@ export function adaptVercelHandler(handler: LegacyHandler) {
 }
 
 /** GET + OPTIONS (+ HEAD) for every API route — needed for cross-origin VPS API. */
-export function apiHandlers(handler: LegacyHandler) {
-  const adapted = adaptVercelHandler(handler)
+export function apiHandlers(handler: LegacyHandler, { remember = false } = {}) {
+  const adapted = remember ? rememberAnswers(adaptVercelHandler(handler)) : adaptVercelHandler(handler)
   return {
     GET: adapted,
     HEAD: adapted,
