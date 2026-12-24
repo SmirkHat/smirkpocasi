@@ -50,11 +50,63 @@ export const CHMI_RADAR_SOURCE_COLORS = [
   [60, 252, 252, 252]
 ];
 
+/** Pale variants of the same scale: precipitation aloft that does not reach the ground. */
+export const CHMI_RADAR_ALOFT_COLORS = [
+  [4, 139, 110, 168],
+  [8, 154, 141, 186],
+  [12, 177, 177, 208],
+  [16, 152, 175, 193],
+  [20, 137, 184, 137],
+  [24, 150, 192, 150],
+  [28, 171, 199, 162],
+  [32, 190, 200, 164],
+  [36, 201, 201, 166],
+  [40, 208, 199, 177],
+  [44, 208, 193, 177],
+  [48, 208, 188, 177],
+  [52, 208, 177, 177],
+  [56, 184, 137, 137]
+];
+
+/** Outside the range of the radars. */
+export const CHMI_RADAR_NO_DATA_COLOR = [196, 196, 196];
+
+/** RainViewer's published "Universal Blue" table as [dBZ, r, g, b, a]; colours in between lie on straight lines. */
+export const UNIVERSAL_BLUE_RAIN_STOPS = [
+  [-10, 99, 97, 89, 20],
+  [5, 146, 136, 113, 100],
+  [10, 206, 192, 135, 150],
+  [14, 222, 208, 151, 190],
+  [15, 136, 221, 238, 255],
+  [20, 0, 163, 224, 255],
+  [25, 0, 119, 170, 255],
+  [30, 0, 85, 136, 255],
+  [34, 0, 71, 104, 255],
+  [35, 255, 238, 0, 255],
+  [40, 255, 170, 0, 255],
+  [44, 255, 129, 0, 255],
+  [45, 255, 68, 0, 255],
+  [50, 193, 0, 0, 255],
+  [54, 93, 0, 0, 255],
+  [55, 255, 170, 255, 255],
+  [64, 255, 78, 255, 255],
+  [65, 255, 255, 255, 255],
+  [74, 255, 255, 255, 255]
+];
+
+export const UNIVERSAL_BLUE_SNOW_STOPS = [
+  [-9, 206, 255, 255, 12],
+  [10, 191, 255, 255, 255],
+  [25, 95, 159, 255, 255],
+  [54, 2, 66, 255, 255],
+  [74, 0, 2, 255, 255]
+];
+
 function interpolateChannel(start, end, ratio) {
   return Math.round(start + (end - start) * ratio);
 }
 
-function colorForDbz(stops, dbz) {
+export function colorForDbz(stops, dbz) {
   if (dbz <= stops[0][0]) return stops[0].slice(1);
 
   for (let index = 1; index < stops.length; index += 1) {
@@ -159,31 +211,4 @@ export function estimateDbzFromChmi(red, green, blue) {
 
   if (bestDbz == null || bestScore > 900) return null;
   return { dbz: bestDbz, exact: false };
-}
-
-export function colorizeChmiRadar(imageData, colorTable = createRainviewerColorTable()) {
-  const pixels = imageData.data;
-
-  for (let index = 0; index < pixels.length; index += 4) {
-    const sourceAlpha = pixels[index + 3];
-    if (sourceAlpha < 10) {
-      pixels[index + 3] = 0;
-      continue;
-    }
-
-    const estimate = estimateDbzFromChmi(pixels[index], pixels[index + 1], pixels[index + 2]);
-    if (!estimate) {
-      pixels[index + 3] = 0;
-      continue;
-    }
-
-    const { dbz, exact } = estimate;
-    const tableIndex = Math.max(0, Math.min(127, dbz + 32)) * 4;
-    const alphaScale = exact ? 1 : 0.78;
-
-    pixels[index] = colorTable[tableIndex];
-    pixels[index + 1] = colorTable[tableIndex + 1];
-    pixels[index + 2] = colorTable[tableIndex + 2];
-    pixels[index + 3] = Math.round(colorTable[tableIndex + 3] * alphaScale);
-  }
 }
