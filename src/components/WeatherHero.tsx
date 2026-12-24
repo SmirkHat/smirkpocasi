@@ -187,7 +187,7 @@ export function WeatherHeroError({ location, image, credit, message, onRetry }: 
       <div className={cn(PANEL_CLASS, 'flex flex-col items-start gap-3 pt-3')} role="alert">
         <div>
           <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
-          <p className="mt-1 text-sm text-muted-foreground">{message} Radar a vodu níž to neovlivní.</p>
+          <p className="mt-1 text-sm text-muted-foreground">{message}</p>
         </div>
         <Button type="button" size="xl" onClick={() => void retry()} loading={retrying}>
           <RefreshCw aria-hidden="true" />
