@@ -1,0 +1,108 @@
+import { renderToString } from 'react-dom/server'
+import { afterEach, expect, it, vi } from 'vitest'
+import { compactHomeBundle } from '../utils/compactHome'
+import HomePage from './HomePage'
+
+const home = vi.hoisted(() => ({ current: null as any }))
+vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }) => children,
+  ClientOnly: ({ fallback }) => fallback,
+  useNavigate: () => () => undefined,
+  useRouterState: () => '/',
+  useLocation: () => ({ pathname: '/' }),
+}))
+// Everything that opens on a tap starts open, so its contents are read as well.
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>()
+  const useState = (initial) => react.useState(initial === false ? true : initial)
+  return { ...react, useState }
+})
+
+const NOW = Date.parse('2026-12-25T10:10:00Z')
+const hours = Array.from({ length: 48 }, (_, hour) => new Date(NOW - 10 * 60_000 + hour * 3_600_000 + 3_600_000).toISOString().slice(0, 16))
+const every = <T,>(value: T) => hours.map(() => value)
+const hourly = { time: hours, temperature_2m: every(3), precipitation: every(1), precipitation_probability: every(70), weathercode: every(61) }
+
+function fullBundle() {
+  return {
+    weather: {
+      timezone: 'Europe/Prague',
+      utc_offset_seconds: 3600,
+      current: { temperature_2m: 3 },
+      daily: { time: ['2026-12-25'], sunrise: ['2026-12-25T08:00'], sunset: ['2026-12-25T16:04'], uv_index_max: [1] },
+      hourly,
+      hourly_units: { temperature_2m: '°C' },
+    },
+    warnings: [{ id: 'a', event: 'Náledí', severity: 'Moderate', areas: ['Praha'], onset: '2026-12-25T03:00:00+01:00' }],
+    warningsAttribution: 'ČHMÚ',
+    aqi: { label: 'Velmi dobrá až dobrá', aqi: 16, pm25: 7, pm10: 9 },
+    consensus: {
+      consensus: { temperature: 3, weatherCode: 61, windSpeed: 10, windDirection: 270 },
+      sources: [{ id: 'arome', name: 'AROME', status: 'ok', type: 'forecast', weight: 6 }],
+      divergence: 1,
+      confidence: 'high',
+      currentRain: { state: 'raining', observedMm60: 1 },
+      forecastSeries: [{ id: 'arome', name: 'AROME', weight: 6, kind: 'openmeteo', data: hourly }],
+      fieldSources: { temperature: [{ id: 'arome', name: 'AROME', value: 3 }] },
+      precipitationGroups: { models: 1 },
+      observationBlend: { weight: 1 },
+      aladin: {
+        forecastTimeIso: '2026-12-25 10:00:00',
+        parameterValues: { TEMPERATURE: every(3) },
+        nowCasting: { nowIdx: 0, nowUtc: '2026-12-25 10:10:00', intervalMinutes: 10, moments: Array(12).fill({ rainAmountMillimetersPerHour: 1.5 }) },
+      },
+    },
+    updatedAt: new Date(NOW).toISOString(),
+  }
+}
+
+/** Reads like `compact`, but notes every field that only `full` has. */
+function watched(compact, full, path: string, missed: Set<string>) {
+  if (compact === null || typeof compact !== 'object') return compact
+  return new Proxy(compact, {
+    get(target, key) {
+      if (typeof key !== 'string') return Reflect.get(target, key)
+      if (!(key in target) && full?.[key] !== undefined) missed.add(`${path}.${key}`)
+      return Object.hasOwn(target, key) ? watched(target[key], full?.[key], `${path}.${key}`, missed) : Reflect.get(target, key)
+    },
+  })
+}
+
+function readOnlyInFull(read: (bundle: any) => void) {
+  const missed = new Set<string>()
+  const full = fullBundle()
+  read(watched(JSON.parse(JSON.stringify(compactHomeBundle(full))), full, 'bundle', missed))
+  return [...missed]
+}
+
+afterEach(() => vi.useRealTimers())
+
+it('notices a read of something the compact answer leaves out', () => {
+  expect(readOnlyInFull((bundle) => bundle.consensus.fieldSources)).toEqual(['bundle.consensus.fieldSources'])
+  expect(readOnlyInFull((bundle) => bundle.consensus.aladin.parameterValues)).toEqual(['bundle.consensus.aladin.parameterValues'])
+})
+
+it('draws the home page from the compact answer alone', () => {
+  vi.useFakeTimers({ now: NOW })
+  let html = ''
+  const missed = readOnlyInFull((bundle) => {
+    home.current = {
+      weather: bundle.weather,
+      weatherUpdatedAt: bundle.updatedAt,
+      warnings: bundle.warnings,
+      warningsAttribution: bundle.warningsAttribution,
+      aqi: bundle.aqi,
+      consensus: bundle.consensus,
+      forecast: bundle.forecast,
+      updatedAt: bundle.updatedAt,
+      loading: false,
+      error: null,
+      offline: false,
+      clientMeta: null,
+    }
+    html = renderToString(<HomePage />)
+  })
+  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME']) expect(html).toContain(part)
+  expect(missed).toEqual([])
+})

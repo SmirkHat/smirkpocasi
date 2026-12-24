@@ -122,13 +122,12 @@ export default function HomePage() {
   const nothingLoaded = Boolean(home.error && !home.weather)
 
   const timeZone = weatherData?.timezone || DEFAULT_TIME_ZONE
-  const forecastSeries = consensus?.forecastSeries
   const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
     () =>
       home.forecast
         ? { days: decodeForecast(home.forecast), sourceNames: undefined }
-        : mergeBundleForecast({ weather: weatherData, consensus: { forecastSeries } }),
-    [home.forecast, weatherData, forecastSeries],
+        : mergeBundleForecast({ weather: home.weather, consensus: home.consensus }),
+    [home.forecast, home.weather, home.consensus],
   )
   const days = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
