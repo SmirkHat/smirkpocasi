@@ -71,3 +71,17 @@ describe('a place outside the Prague time zone', () => {
     expect(days[0].hours[0].time.toISOString()).toBe('2026-12-24T05:00:00.000Z')
   })
 })
+
+describe('places whose clock is not a whole number of hours from UTC', () => {
+  // Open-Meteo cuts the offset to whole hours: these are the first hours it really labels 00:00 there.
+  it.each([
+    ['Kolkata', 19800, '2026-12-24T19:00:00.000Z'],
+    ['Kathmandu', 20700, '2026-12-24T19:00:00.000Z'],
+    ["St. John's", -12600, '2026-12-25T03:00:00.000Z'],
+    ['Adelaide', 37800, '2026-12-24T14:00:00.000Z'],
+  ])('puts the hours of %s where the other models have them', (_name, utcOffsetSeconds, firstHour) => {
+    const hourly = { time: ['2026-12-25T00:00', '2026-12-25T01:00'], temperature_2m: [16.7, 16.4] }
+    const { days } = buildMergedForecastDays({ hourly, utcOffsetSeconds })
+    expect(days.flatMap((day) => day.hours)[0].time.toISOString()).toBe(firstHour)
+  })
+})
