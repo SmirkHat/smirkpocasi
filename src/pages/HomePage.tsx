@@ -1,35 +1,39 @@
 import type { ReactNode } from 'react'
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { HiArrowsPointingOut } from 'react-icons/hi2'
-import { ClientOnly, useNavigate } from '@tanstack/react-router'
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { ClientOnly, Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
-import { cn } from '@/lib/utils'
 import { AppPage } from '../components/AppChrome'
-import AirQuality from '../components/AirQuality'
+import CurrentDetails, { CurrentDetailsSkeleton } from '../components/CurrentDetails'
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
 import ForecastExplorer from '../components/ForecastExplorer'
 import { ForecastExplorerSkeleton } from '../components/ForecastExplorerSkeleton'
-import MetricsGrid, { HumidityPrecipTiles, HumidityPrecipTilesSkeleton, MetricsGridSkeleton } from '../components/MetricsGrid'
 import NerdZone from '../components/NerdZone'
+import NextHours from '../components/NextHours'
 import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
-import WeatherHero, { WeatherHeroSkeleton } from '../components/WeatherHero'
+import WeatherHero, { WeatherHeroError, WeatherHeroSkeleton } from '../components/WeatherHero'
 import { useHomeBundle } from '../hooks/useHomeBundle'
+import { useNow } from '../hooks/useNow'
 import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useWeatherStore } from '../store/weatherStore'
+import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { firstDailyValue } from '../utils/forecast'
-import { buildMergedForecastDays, daysFromToday } from '../utils/hourlyForecast'
-import { getWeatherInfo } from '../utils/weatherCodes'
+import { hourOfDay } from '../utils/formatters'
+import { DEFAULT_TIME_ZONE, buildMergedForecastDays, daysFromToday } from '../utils/hourlyForecast'
+import { aladinNowcastSteps } from '../utils/nowcastSteps'
+import { hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
+import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
+import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
 const RadarMap = lazy(loadRadarMap)
 
-const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14]" />
+const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14] sm:aspect-[4/3]" />
 
 function photoCredit(image) {
   if (!image) return null
@@ -63,37 +67,35 @@ function useNearViewport() {
 
 function WhenNearViewport({ children }: { children: ReactNode }) {
   const [ref, near] = useNearViewport()
-  return <div ref={ref} className="min-h-48">{near ? children : null}</div>
+  return <div ref={ref} className="h-full min-h-48">{near ? children : null}</div>
 }
 
 /** `location` stays null until the weather is on screen: the map must not slow the first numbers down. */
-function RadarPreviewCard({ location, className }: { location: { lat?: number; lon?: number; name?: string } | null; className?: string }) {
-  const navigate = useNavigate()
+function RadarPreviewCard({ location, children }: { location: { lat?: number; lon?: number; name?: string } | null; children?: ReactNode }) {
   const [ref, near] = useNearViewport()
 
   return (
-    <Card ref={ref} className={cn('flex flex-col overflow-hidden', className)}>
-      <CardHeader className="pb-0">
-        <CardTitle>Radar</CardTitle>
+    <Card ref={ref}>
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle render={<h2 />}>Radar</CardTitle>
         <CardAction>
-          <Button type="button" variant="ghost" size="sm" onClick={() => navigate({ to: '/radar' })}>
+          <Button render={<Link to="/radar" />} variant="ghost" size="sm" className="-my-2 -mr-2">
             <HiArrowsPointingOut aria-hidden="true" />
             Otevřít
           </Button>
         </CardAction>
       </CardHeader>
-      <CardPanel className="pt-3">
+      <CardPanel className="px-4 sm:px-6">
         <ClientOnly fallback={RADAR_PLACEHOLDER}>
           {location && near ? (
-            <div className="relative aspect-square overflow-hidden rounded-md bg-[#0b0f14] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
-              <Suspense fallback={RADAR_PLACEHOLDER}>
-                <RadarMap location={location} />
-              </Suspense>
-            </div>
+            <Suspense fallback={RADAR_PLACEHOLDER}>
+              <RadarMap location={location} />
+            </Suspense>
           ) : (
             RADAR_PLACEHOLDER
           )}
         </ClientOnly>
+        {children}
       </CardPanel>
     </Card>
   )
@@ -107,6 +109,7 @@ export default function HomePage() {
   const home = useHomeBundle(readyLocation)
   const placeImage = usePlaceImage(readyLocation)
   const { enabled: showFieldSources, setEnabled: setShowFieldSources } = useShowFieldSources()
+  const now = useNow()
 
   const weatherData: any = home.weather
   const current = weatherData?.current
@@ -115,131 +118,148 @@ export default function HomePage() {
   const consensus = home.consensus
   const consensusValues = consensus?.consensus
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
-  const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode)
   const showPageSkeleton = home.loading && !home.weather
+  const nothingLoaded = Boolean(home.error && !home.weather)
 
-  // Same merged days for the hero, the temperature chart and the week overview.
-  const { days: forecastDays, sourceNames: forecastSourceNames } = useMemo(() => {
-    const merged = buildMergedForecastDays({
-      hourly,
-      daily,
-      utcOffsetSeconds: weatherData?.utc_offset_seconds,
-      timeZone: weatherData?.timezone,
-      forecastSeries: consensus?.forecastSeries,
-    })
-    return { ...merged, days: daysFromToday(merged.days, weatherData?.timezone) }
-  }, [weatherData, hourly, daily, consensus?.forecastSeries])
-  const todayForecast = forecastDays[0] ?? null
+  const timeZone = weatherData?.timezone || DEFAULT_TIME_ZONE
+  const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
+    () =>
+      buildMergedForecastDays({
+        hourly,
+        daily,
+        utcOffsetSeconds: weatherData?.utc_offset_seconds,
+        timeZone,
+        forecastSeries: consensus?.forecastSeries,
+      }),
+    [weatherData, hourly, daily, timeZone, consensus?.forecastSeries],
+  )
+  const days = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
+  const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
+  // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
+  const range = useMemo(() => temperatureRange(upcomingHours(hours, now)), [hours, now])
+  const nowcast = useMemo(() => aladinNowcastSteps(consensus?.aladin, now), [consensus?.aladin, now])
+  const outlook = useMemo(
+    () =>
+      rainOutlook({
+        steps: joinRainSteps(nowcast, hourlyRainSteps(hours)),
+        currentRain: consensus?.currentRain,
+        now,
+        timeZone,
+      }),
+    [hours, nowcast, consensus?.currentRain, now, timeZone],
+  )
+
+  // The consensus keeps Prague time, the weather block the time of the place.
+  const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
+  const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset ?? null
+  const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode, {
+    night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
+  })
 
   useEffect(() => {
     if (!showPageSkeleton) whenIdle(() => void loadRadarMap())
   }, [showPageSkeleton])
 
-  const hero = home.loading && !current ? (
-    <WeatherHeroSkeleton />
-  ) : (
-    <WeatherHero
-      location={location}
-      info={info}
-      WeatherIcon={info.Icon}
-      temperature={consensusValues?.temperature ?? current?.temperature_2m}
-      tempMax={todayForecast?.tempMax ?? firstDailyValue(daily, 'temperature_2m_max')}
-      tempMin={todayForecast?.tempMin ?? firstDailyValue(daily, 'temperature_2m_min')}
-      image={placeImage}
-      credit={photoCredit(placeImage)}
-      offline={home.offline}
-      temperatureSources={fieldSources?.temperature}
-    />
-  )
-
   return (
-    <AppPage hero={hero}>
-      <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} />
-
-      {home.error && !home.weather ? (
-        <Alert className="mb-4" variant="error">
-          <AlertTitle>Počasí se nepodařilo načíst</AlertTitle>
-          <AlertDescription>{home.error}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-stretch lg:gap-4">
-        <section
-          className="anim-rise lg:col-span-8 lg:row-span-2"
-          aria-label="Podrobná předpověď"
-          style={{ animationDelay: '30ms' }}
-        >
+    <AppPage
+      hero={
+        <>
+          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} />
           {showPageSkeleton ? (
-            <ForecastExplorerSkeleton />
-          ) : (
-            <ForecastExplorer
-              days={forecastDays}
-              timeZone={weatherData?.timezone}
-              seriesNames={forecastSourceNames}
-              sourceMeta={consensus?.sources}
-              showCalculations={showFieldSources}
-              fallback={home.error ? null : <ForecastExplorerSkeleton />}
+            <WeatherHeroSkeleton location={readyLocation} image={placeImage} credit={photoCredit(placeImage)} />
+          ) : nothingLoaded ? (
+            <WeatherHeroError
+              location={location}
+              image={placeImage}
+              credit={photoCredit(placeImage)}
+              message={home.error}
+              onRetry={home.refresh}
             />
+          ) : (
+            <WeatherHero
+              location={location}
+              info={info}
+              temperature={consensusValues?.temperature ?? current?.temperature_2m}
+              apparentTemperature={consensusValues?.apparentTemperature ?? current?.apparent_temperature}
+              tempMax={range.max ?? firstDailyValue(daily, 'temperature_2m_max')}
+              tempMin={range.min ?? firstDailyValue(daily, 'temperature_2m_min')}
+              outlook={outlook}
+              image={placeImage}
+              credit={photoCredit(placeImage)}
+              staleSince={home.offline ? home.updatedAt : null}
+              temperatureSources={fieldSources?.temperature}
+              apparentTemperatureSources={fieldSources?.apparentTemperature}
+            >
+              <NextHours hours={hours} now={now} timeZone={timeZone} sunrise={sunrise} sunset={sunset} />
+            </WeatherHero>
           )}
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+        {nothingLoaded ? null : (
+          <section className="lg:col-span-7" aria-label="Předpověď na týden">
+            {showPageSkeleton ? (
+              <ForecastExplorerSkeleton />
+            ) : (
+              <ForecastExplorer
+                days={days}
+                now={now}
+                timeZone={timeZone}
+                seriesNames={forecastSourceNames}
+                sourceMeta={consensus?.sources}
+                showCalculations={showFieldSources}
+              />
+            )}
+          </section>
+        )}
+
+        <section className="lg:col-span-5" aria-label="Radar">
+          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation}>
+            <NowcastBar steps={nowcast} source="ČHMÚ Aladin" timeZone={timeZone} />
+          </RadarPreviewCard>
         </section>
 
-        <aside className="anim-rise flex flex-col gap-4 lg:col-span-4" aria-label="Radar a krátkodobý výhled srážek" style={{ animationDelay: '50ms' }}>
-          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation} />
-          {consensus.aladin ? <NowcastBar aladin={consensus.aladin} /> : null}
-        </aside>
+        {nothingLoaded ? null : (
+          <section className="lg:col-span-7" aria-label="Aktuální podmínky">
+            {showPageSkeleton ? (
+              <CurrentDetailsSkeleton />
+            ) : (
+              <CurrentDetails
+                weather={home.weather}
+                consensusValues={consensusValues}
+                currentRain={consensus?.currentRain}
+                rainToday={dayRainTotal(days[0], now)}
+                aqi={home.aqi}
+                fieldSources={fieldSources}
+                sunrise={sunrise}
+                sunset={sunset}
+              />
+            )}
+          </section>
+        )}
 
-        <aside className="anim-rise flex flex-col gap-3 lg:col-span-4" aria-label="Kvalita ovzduší a srážky" style={{ animationDelay: '70ms' }}>
-          <AirQuality data={home.aqi} loading={home.loading && !home.aqi} />
-          {showPageSkeleton ? (
-            <HumidityPrecipTilesSkeleton />
-          ) : (
-            <HumidityPrecipTiles
-              weather={home.weather}
-              consensusValues={consensusValues}
-              todayPrecipMm={todayForecast?.precipSum}
-              currentRain={consensus?.currentRain}
-              fieldSources={fieldSources}
-            />
-          )}
-        </aside>
-
-        <section
-          className="anim-rise grid grid-cols-2 gap-3 sm:grid-cols-2 lg:col-span-12 lg:grid-cols-4 lg:gap-4"
-          aria-label="Aktuální podmínky"
-          style={{ animationDelay: '100ms' }}
-        >
-          {showPageSkeleton ? (
-            <MetricsGridSkeleton />
-          ) : (
-            <MetricsGrid weather={home.weather} consensusValues={consensusValues} fieldSources={fieldSources} />
-          )}
-        </section>
-
-        <section className="anim-rise lg:col-span-12" aria-label="Voda" style={{ animationDelay: '115ms' }}>
+        <section className="lg:col-span-5 lg:self-stretch" aria-label="Voda">
           <WhenNearViewport>
             <VodaPreview location={readyLocation} />
           </WhenNearViewport>
         </section>
       </div>
 
-      {!showPageSkeleton ? (
-        <div className="anim-rise mt-5" style={{ animationDelay: '130ms' }}>
+      {showPageSkeleton || nothingLoaded ? null : (
+        <div className="mt-4">
           <NerdZone
             consensus={consensus}
             updatedAt={home.weatherUpdatedAt}
             offline={home.offline}
+            clientMeta={home.clientMeta}
             showFieldSources={showFieldSources}
             onShowFieldSourcesChange={setShowFieldSources}
           />
         </div>
-      ) : null}
+      )}
 
-      <DataUpdateFooter
-        updatedAt={home.updatedAt}
-        clientMeta={home.clientMeta}
-        offline={home.offline}
-        className="anim-rise mb-2"
-      />
+      <DataUpdateFooter updatedAt={home.updatedAt} offline={home.offline} now={now} className="mb-2" />
     </AppPage>
   )
 }

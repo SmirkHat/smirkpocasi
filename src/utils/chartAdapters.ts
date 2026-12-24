@@ -1,5 +1,4 @@
 import { formatDay, formatHydroName, formatTemperature, formatTime } from './formatters';
-import { adaptAladinHourlyPrecip, adaptAladinNowcast } from './hourlyForecast';
 
 function finite(value) {
   if (value === null || value === undefined || value === '') return null;
@@ -45,13 +44,6 @@ export function adaptDailyRange(daily) {
       precip: finite(daily.precipitation_sum?.[i]) ?? 0,
     };
   });
-}
-
-export function adaptNowcastPrecip(aladin, limit = 10) {
-  // Prefer 10-min nowcast moments; fall back to hourly PRECIPITATION_TOTAL.
-  const fromMoments = adaptAladinNowcast(aladin, limit);
-  if (fromMoments.length) return fromMoments;
-  return adaptAladinHourlyPrecip(aladin, limit);
 }
 
 export function adaptAqiStations(stations) {

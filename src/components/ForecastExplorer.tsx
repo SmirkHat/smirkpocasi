@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { WiRaindrop } from 'react-icons/wi';
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { HiChevronDown } from 'react-icons/hi2';
+import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -10,9 +10,14 @@ import {
   type HourlyCalculations,
   type HourlyPoint,
 } from '../utils/hourlyForecast';
+import { dayOutlook, dayRainTotal, type DayOutlook } from '../utils/dayOutlook';
+import { isWetHour } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
   formatDay,
+  formatDecimal,
+  formatDegrees,
+  formatHour,
   formatPercent,
   formatPrecipitation,
   formatTemperature,
@@ -36,7 +41,11 @@ type ForecastSourceMeta = {
 
 const EMPTY_SERIES_NAMES: Record<string, string> = {};
 const EMPTY_SOURCE_META: ForecastSourceMeta[] = [];
-const CHART_MARGIN = { top: 28, right: 8, left: 24 };
+const HOUR_MS = 60 * 60 * 1000;
+/** Below this the axis would stretch hundredths of a millimetre over the full height. */
+const MIN_PRECIP_SCALE_MM = 2;
+const CHART_HEIGHT = 200;
+const CHART_MARGIN = { top: 28, right: 12, left: 28 };
 
 const calculationConfig: Record<
   TabId,
@@ -63,111 +72,122 @@ const calculationMethodLabel = {
   'circular-mean': 'kruhový vážený průměr',
 };
 
-function dayLabel(day: ForecastDay, index: number, timeZone: string) {
-  if (index === 0) return 'Dnes';
+function dayLabel(day: ForecastDay, index: number, timeZone: string, partial: boolean) {
+  if (index === 0) return partial ? 'Zbytek dne' : 'Dnes';
   if (index === 1) return 'Zítra';
   return formatDay(day.date, timeZone);
 }
 
-function WeekOverview({
-  days,
-  timeZone,
-  activeKey,
-  onSelect,
-}: {
-  days: ForecastDay[];
-  timeZone: string;
-  activeKey: string;
-  onSelect: (key: string) => void;
-}) {
-  const temperatures = days.flatMap((day) => [day.tempMin, day.tempMax]).filter((value) => Number.isFinite(value));
-  const rangeMin = temperatures.length ? Math.min(...temperatures) : 0;
-  const rangeMax = temperatures.length ? Math.max(...temperatures) : 0;
-  const range = Math.max(rangeMax - rangeMin, 1);
+/** "Déšť v noci": when it falls matters more here than "slabý", which the millimetres say as well. */
+function conditionText(label: string, rainPart: string | null) {
+  if (!rainPart) return label;
+  const kind = label.replace(/^Slab[ýé] /u, '');
+  return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} ${rainPart}`;
+}
+
+function RainCell({ probability, amount }: { probability: number | null; amount: number | null }) {
+  return (
+    <span className="text-right text-sm leading-tight tabular-nums">
+      {probability == null && amount == null ? null : <span className="sr-only">srážky </span>}
+      {probability == null ? null : (
+        <span className={amount == null ? 'text-muted-foreground' : 'font-semibold text-info-foreground'}>
+          {formatPercent(probability)}
+        </span>
+      )}
+      {amount == null ? null : (
+        <span className="block text-xs whitespace-nowrap text-info-foreground">
+          {formatDecimal(amount, amount < 1 ? 1 : 0)} mm
+        </span>
+      )}
+    </span>
+  );
+}
+
+function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin: number; weekSpan: number }) {
+  const start = Number.isFinite(day.tempMin) ? (day.tempMin! - weekMin) / weekSpan : 0;
+  const end = Number.isFinite(day.tempMax) ? (day.tempMax! - weekMin) / weekSpan : 1;
+  const width = Math.min(1 - start, Math.max(0.08, end - start));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col border-t border-border/70 pt-3">
-      <p className="mb-2 shrink-0 text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">
-        Týdenní přehled
-      </p>
-      <div className="min-h-0" role="listbox" aria-label="Výběr dne">
-        {days.map((day, index) => {
-          const info = getWeatherInfo(day.weatherCode);
-          const WeatherIcon = info.Icon;
-          const selected = day.key === activeKey;
-          const start = Number.isFinite(day.tempMin) ? ((day.tempMin! - rangeMin) / range) * 100 : 0;
-          const end = Number.isFinite(day.tempMax) ? ((day.tempMax! - rangeMin) / range) * 100 : 100;
+    <span className="flex min-w-0 items-center justify-between gap-2 tabular-nums">
+      <span className="w-9 shrink-0 text-right text-base text-muted-foreground">
+        <span className="sr-only">nejníž </span>
+        {formatDegrees(day.tempMin)}
+      </span>
+      <span className="relative hidden h-1.5 min-w-6 flex-1 overflow-hidden rounded-full bg-foreground/10 min-[375px]:block" aria-hidden="true">
+        {/* One gradient spans the whole week and each day shows its slice, so the colour means a temperature. */}
+        <span
+          className="absolute inset-0 bg-[linear-gradient(90deg,var(--info),var(--primary))]"
+          style={{ clipPath: `inset(0 ${(1 - start - width) * 100}% 0 ${start * 100}% round 999px)` }}
+        />
+      </span>
+      <span className="w-9 shrink-0 text-base font-semibold">
+        <span className="sr-only">, nejvýš </span>
+        {formatDegrees(day.tempMax)}
+      </span>
+    </span>
+  );
+}
 
-          return (
-            <button
-              key={day.key}
-              type="button"
-              role="option"
-              aria-selected={selected}
-              onClick={() => onSelect(day.key)}
-              className={cn(
-                'grid w-full grid-cols-[5.5rem_2rem_minmax(0,1fr)_2.75rem] items-center gap-2 rounded-lg px-2 py-2 text-left transition-colors sm:grid-cols-[6.5rem_2.25rem_minmax(0,1fr)_3rem] sm:gap-3',
-                selected ? 'bg-muted text-foreground' : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground'
-              )}
-            >
-              <div className="min-w-0">
-                <div className={cn('truncate text-sm', selected ? 'font-bold text-foreground' : 'font-semibold')}>
-                  {dayLabel(day, index, timeZone)}
-                </div>
-                <div className="truncate text-xs text-muted-foreground">{info.label}</div>
-              </div>
-              <WeatherIcon className="size-7 shrink-0 justify-self-center text-primary sm:size-8" aria-hidden="true" title={info.label} />
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="w-7 shrink-0 text-right text-sm font-semibold tabular-nums text-muted-foreground sm:w-8">
-                  {day.tempMin == null ? '—' : `${Math.round(day.tempMin)}°`}
-                </span>
-                <div className="relative h-1.5 min-w-8 flex-1 rounded-full bg-background/80" aria-hidden="true">
-                  <span
-                    className="absolute inset-y-0 min-w-1.5 rounded-full bg-[linear-gradient(90deg,var(--info),var(--primary))]"
-                    style={{ left: `${start}%`, width: `${Math.max(6, end - start)}%` }}
-                  />
-                </div>
-                <span className="w-7 shrink-0 text-sm font-semibold tabular-nums text-foreground sm:w-8">
-                  {day.tempMax == null ? '—' : `${Math.round(day.tempMax)}°`}
-                </span>
-              </div>
-              <div className="flex items-center justify-end gap-0.5 text-xs font-semibold tabular-nums text-info">
-                {day.precipSum != null && day.precipSum > 0 ? (
-                  <>
-                    <WiRaindrop className="size-3.5 shrink-0" aria-hidden="true" />
-                    {day.precipSum < 1 ? day.precipSum.toFixed(1) : Math.round(day.precipSum)}
-                  </>
-                ) : (
-                  <span className="text-muted-foreground/40">—</span>
-                )}
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+function DayRow({
+  id,
+  outlook,
+  label,
+  weekMin,
+  weekSpan,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  outlook: DayOutlook;
+  label: string;
+  weekMin: number;
+  weekSpan: number;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const info = getWeatherInfo(outlook.weatherCode);
+  const panelId = `den-${id}`;
+
+  return (
+    <li className="border-t border-border/70 first:border-0">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={onToggle}
+          className="grid min-h-14 w-full grid-cols-[4.75rem_2rem_2.75rem_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-lg text-left outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[8rem_2.25rem_3.5rem_minmax(0,1fr)_1.25rem] sm:gap-x-3"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold sm:text-base">{label}</span>
+            <span className="line-clamp-3 text-xs leading-tight text-muted-foreground">{conditionText(info.label, outlook.rainPart)}</span>
+          </span>
+          <info.Icon className="size-8 text-foreground/90" aria-hidden="true" />
+          <RainCell probability={outlook.probability} amount={outlook.amount} />
+          <TemperatureRange day={outlook} weekMin={weekMin} weekSpan={weekSpan} />
+          <HiChevronDown className={cn('size-4 text-muted-foreground sm:size-5', open && 'rotate-180')} aria-hidden="true" />
+        </button>
+      </h3>
+      {open ? <div id={panelId} className="pt-1 pb-4">{children}</div> : null}
+    </li>
   );
 }
 
 function chartRows(hours: HourlyPoint[], timeZone: string) {
   return hours.map((hour) => ({
     key: hour.key,
-    label: formatTime(hour.time, timeZone),
-    fullLabel: `${formatDay(hour.time, timeZone)} ${formatTime(hour.time, timeZone)}`,
+    label: formatHour(hour.time, timeZone),
+    fullLabel: `${formatDay(hour.time, timeZone)} ${formatHour(hour.time, timeZone)}`,
     temperature: hour.temperature,
     precipMm: hour.precipMm ?? 0,
     precipProb: hour.precipProb,
     windSpeed: hour.windSpeed,
     windDirection: hour.windDirection,
     calculations: hour.calculations,
-    tempLabel: hour.temperature == null ? '' : `${Math.round(hour.temperature)}`,
-    precipLabel:
-      (hour.precipMm ?? 0) < 0.05
-        ? '0'
-        : hour.precipMm! >= 1
-          ? `${Math.round(hour.precipMm!)}`
-          : hour.precipMm!.toFixed(1),
-    windLabel: hour.windSpeed == null ? '' : `${Math.round(hour.windSpeed)}`,
+    precipLabel: isWetHour(hour) ? formatDecimal(hour.precipMm, hour.precipMm! >= 10 ? 0 : 1) : '',
   }));
 }
 
@@ -252,9 +272,16 @@ type ChartRow = ReturnType<typeof chartRows>[number];
 
 type ChartProps = {
   rows: ChartRow[];
+  /** Position of the hour in progress, -1 on other days. */
+  nowIndex: number;
   showCalculations: boolean;
   sourceNames: Record<string, string>;
 };
+
+/** "0, 3, 6" because "0:00 3:00 6:00" collide on a phone. */
+function axisLabels(rows: ChartRow[]) {
+  return rows.map((row) => row.label.split(':')[0]);
+}
 
 /** Google-style density. */
 function isEvery3h(index: number) {
@@ -287,20 +314,21 @@ function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: T
 }
 
 function TempChart(props: ChartProps) {
-  const { rows, showCalculations } = props;
+  const { rows, nowIndex, showCalculations } = props;
   return (
     <HourlyChart
       label="Hodinová teplota"
-      height={220}
+      height={CHART_HEIGHT}
       margin={CHART_MARGIN}
-      labels={rows.map((row) => row.label)}
+      labels={axisLabels(rows)}
+      nowIndex={nowIndex}
       showLabel={isEvery3h}
       values={rows.map((row) => row.temperature)}
-      formatTick={(value) => `${Math.round(value)}°`}
+      formatTick={formatDegrees}
       color="var(--primary)"
       mark={{ type: 'line', width: 2.5, filled: true, dotStroke: 'var(--card)' }}
-      valueLabels={rows.map((row) => `${row.tempLabel}°`)}
-      valueLabelSize={12}
+      // The first label would sit on the axis numbers.
+      valueLabels={rows.map((row, index) => (index ? formatDegrees(row.temperature) : ''))}
       tooltip={hourTooltip(props, 'temp', 'var(--primary)', (row) =>
         row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
       )}
@@ -310,45 +338,48 @@ function TempChart(props: ChartProps) {
 }
 
 function PrecipChart(props: ChartProps) {
-  const { rows, showCalculations } = props;
-  const maxPrecip = Math.max(...rows.map((row) => row.precipMm), 0.5);
+  const { rows, nowIndex, showCalculations } = props;
+  const peak = Math.max(...rows.map((row) => row.precipMm));
 
   return (
     <HourlyChart
       label="Hodinové srážky v milimetrech"
-      height={220}
+      height={CHART_HEIGHT}
       margin={CHART_MARGIN}
-      labels={rows.map((row) => row.label)}
+      labels={axisLabels(rows)}
+      nowIndex={nowIndex}
       showLabel={isEvery3h}
       values={rows.map((row) => row.precipMm)}
-      max={Math.ceil(maxPrecip * 1.15 * 10) / 10}
-      formatTick={(value) => value.toFixed(value >= 1 ? 0 : 1)}
+      max={Math.max(MIN_PRECIP_SCALE_MM, Math.ceil(peak * 1.15))}
+      formatTick={(value) => formatDecimal(value, 1, { trim: true })}
       color="var(--info)"
-      mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 0.55 }}
+      mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 1 }}
       valueLabels={rows.map((row) => row.precipLabel)}
       valueLabelGap={6}
-      tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) => `Srážky: ${formatPrecipitation(row.precipMm)}`)}
+      tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) =>
+        `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
+      )}
       interactiveTooltip={showCalculations}
     />
   );
 }
 
 function WindChart(props: ChartProps) {
-  const { rows, showCalculations } = props;
+  const { rows, nowIndex, showCalculations } = props;
 
   return (
     <div className="space-y-3">
       <HourlyChart
         label="Hodinový vítr"
         height={160}
-        margin={{ ...CHART_MARGIN, left: 28 }}
-        labels={rows.map((row) => row.label)}
+        margin={CHART_MARGIN}
+        labels={axisLabels(rows)}
+      nowIndex={nowIndex}
         showLabel={isEvery3h}
         values={rows.map((row) => row.windSpeed)}
         formatTick={(value) => `${Math.round(value)}`}
         color="var(--chart-2)"
         mark={{ type: 'line', width: 2.25, dotStroke: '#fff' }}
-        valueLabels={rows.map((row) => row.windLabel)}
         tooltip={hourTooltip(props, 'wind', 'var(--chart-2)', (row) =>
           row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
         )}
@@ -361,11 +392,11 @@ function WindChart(props: ChartProps) {
           .slice(0, 8)
           .map((row) => (
             <div key={row.key} className="flex flex-col items-center gap-1 text-center">
-              <span className="text-[0.6875rem] font-semibold tabular-nums text-foreground">
+              <span className="text-xs font-semibold tabular-nums text-foreground">
                 {row.windSpeed == null ? '—' : `${Math.round(row.windSpeed)}`}
               </span>
               <WindArrow degrees={row.windDirection} />
-              <span className="text-[0.625rem] text-muted-foreground">{row.label}</span>
+              <span className="text-xs text-muted-foreground">{row.label}</span>
             </div>
           ))}
       </div>
@@ -516,20 +547,84 @@ function clocksDiffer(date: Date, timeZone: string) {
   return formatTime(date, timeZone) !== formatTime(date);
 }
 
+function rainTotalText({ total, past }: { total: number; past: number }) {
+  const whole = `celý den ${formatPrecipitation(total)}`;
+  return past >= 0.05 ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
+}
+
+function DayDetail({
+  day,
+  label,
+  now,
+  timeZone,
+  tab,
+  onTabChange,
+  showCalculations,
+  sourceNames,
+  sourceUrls,
+}: {
+  day: ForecastDay;
+  label: string;
+  now: number;
+  timeZone: string;
+  tab: TabId;
+  onTabChange: (tab: TabId) => void;
+  showCalculations: boolean;
+  sourceNames: Record<string, string>;
+  sourceUrls: Record<string, string | null>;
+}) {
+  const rows = useMemo(() => chartRows(day.hours, timeZone), [day, timeZone]);
+  const nowIndex = day.hours.findIndex((hour) => hour.time.getTime() <= now && now < hour.time.getTime() + HOUR_MS);
+  const chart = { rows, nowIndex, showCalculations, sourceNames };
+  const rain = dayRainTotal(day, now);
+
+  return (
+    <div className="flex flex-col gap-3">
+      <Tabs value={tab} onValueChange={(value) => onTabChange(value as TabId)}>
+        <TabsList aria-label={`Co ukázat: ${label}`} className="w-full sm:w-fit">
+          <TabsTab className="h-10" value="temp">Teplota</TabsTab>
+          <TabsTab className="h-10" value="precip">Srážky</TabsTab>
+          <TabsTab className="h-10" value="wind">Vítr</TabsTab>
+        </TabsList>
+
+        <TabsPanel value="temp">
+          <TempChart {...chart} />
+        </TabsPanel>
+        <TabsPanel value="precip">
+          <PrecipChart {...chart} />
+          <p className="mt-1 text-center text-xs text-muted-foreground">
+            mm za hodinu{rain ? `, ${rainTotalText(rain)}` : ''}
+          </p>
+        </TabsPanel>
+        <TabsPanel value="wind">
+          <WindChart {...chart} />
+          <p className="mt-2 text-center text-xs text-muted-foreground">km/h, šipka ukazuje, kam vítr fouká</p>
+        </TabsPanel>
+      </Tabs>
+
+      {showCalculations ? (
+        <ForecastCalculationPanel day={day} sourceNames={sourceNames} sourceUrls={sourceUrls} tab={tab} />
+      ) : null}
+    </div>
+  );
+}
+
+/** The week as a list; a day opens its hourly charts right where it was tapped. */
 export default function ForecastExplorer({
   days,
+  now,
   timeZone = DEFAULT_TIME_ZONE,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
-  fallback = null,
 }: {
+  /** From today on. */
   days: ForecastDay[];
+  now: number;
   timeZone?: string;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
-  fallback?: ReactNode;
 }) {
   const sourceNames = useMemo(
     () => ({
@@ -545,59 +640,56 @@ export default function ForecastExplorer({
     }),
     [sourceMeta],
   );
-  const [tab, setTab] = useState<TabId>('precip');
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [chosenTab, setChosenTab] = useState<TabId | null>(null);
+  const [openKey, setOpenKey] = useState<string | null>(null);
 
-  const activeKey = selectedKey && days.some((day) => day.key === selectedKey) ? selectedKey : days[0]?.key;
-  const activeDay = days.find((day) => day.key === activeKey) || days[0];
-  const rows = useMemo(() => (activeDay ? chartRows(activeDay.hours, timeZone) : []), [activeDay, timeZone]);
+  if (!days.length) return null;
 
-  if (!days.length || !activeDay) return fallback;
+  const outlooks = days.map((day) => dayOutlook(day, now, timeZone));
+  const temperatures = outlooks.flatMap((day) => [day.tempMin, day.tempMax]).filter((value): value is number => value != null);
+  const weekMin = temperatures.length ? Math.min(...temperatures) : 0;
+  const weekSpan = temperatures.length ? Math.max(Math.max(...temperatures) - weekMin, 1) : 1;
 
   return (
-    <Card className="flex h-full min-h-0 flex-col">
-      <CardHeader className="shrink-0 pb-0">
-        <CardTitle>Podrobná předpověď</CardTitle>
-        <CardDescription>
-          Hodinový graf a týdenní přehled{clocksDiffer(activeDay.date, timeZone) ? ' v místním čase' : ''}
-        </CardDescription>
+    <Card>
+      <CardHeader className="px-4 pb-1! sm:px-6">
+        <CardTitle render={<h2 />}>
+          Týden
+          {clocksDiffer(new Date(now), timeZone) ? <span className="text-sm font-normal text-muted-foreground"> v místním čase</span> : null}
+        </CardTitle>
       </CardHeader>
-      <CardPanel className="flex min-h-0 flex-1 flex-col gap-3">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as TabId)} className="shrink-0">
-          <div className="border-b">
-            <TabsList variant="underline">
-              <TabsTab className="rounded-none" value="temp">Teplota</TabsTab>
-              <TabsTab className="rounded-none" value="precip">Srážky</TabsTab>
-              <TabsTab className="rounded-none" value="wind">Vítr</TabsTab>
-            </TabsList>
-          </div>
-
-          <TabsPanel value="temp" className="pt-3">
-            <TempChart rows={rows} showCalculations={showCalculations} sourceNames={sourceNames} />
-          </TabsPanel>
-          <TabsPanel value="precip" className="pt-3">
-            <PrecipChart rows={rows} showCalculations={showCalculations} sourceNames={sourceNames} />
-            <p className="mt-2 text-center text-xs text-muted-foreground">
-              mm / hodinu
-              {activeDay.precipSum != null ? ` · denní úhrn ${formatPrecipitation(activeDay.precipSum)}` : ''}
-            </p>
-          </TabsPanel>
-          <TabsPanel value="wind" className="pt-3">
-            <WindChart rows={rows} showCalculations={showCalculations} sourceNames={sourceNames} />
-            <p className="mt-2 text-center text-xs text-muted-foreground">km/h · šipka ve směru proudění</p>
-          </TabsPanel>
-        </Tabs>
-
-        {showCalculations ? (
-          <ForecastCalculationPanel
-            day={activeDay}
-            sourceNames={sourceNames}
-            sourceUrls={sourceUrls}
-            tab={tab}
-          />
-        ) : null}
-
-        <WeekOverview days={days} timeZone={timeZone} activeKey={activeKey!} onSelect={setSelectedKey} />
+      <CardPanel className="px-4 pb-2 sm:px-6">
+        <ul>
+          {days.map((day, index) => {
+            const outlook = outlooks[index];
+            const label = dayLabel(day, index, timeZone, outlook.partial);
+            return (
+              <DayRow
+                key={day.key}
+                id={day.key}
+                outlook={outlook}
+                label={label}
+                weekMin={weekMin}
+                weekSpan={weekSpan}
+                open={openKey === day.key}
+                onToggle={() => setOpenKey((current) => (current === day.key ? null : day.key))}
+              >
+                <DayDetail
+                  day={day}
+                  label={label}
+                  now={now}
+                  timeZone={timeZone}
+                  // An empty rain chart answers nothing, so a dry day opens on temperature.
+                  tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
+                  onTabChange={setChosenTab}
+                  showCalculations={showCalculations}
+                  sourceNames={sourceNames}
+                  sourceUrls={sourceUrls}
+                />
+              </DayRow>
+            );
+          })}
+        </ul>
       </CardPanel>
     </Card>
   );

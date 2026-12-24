@@ -1,36 +1,37 @@
-import { useMemo } from 'react';
-import { adaptNowcastPrecip } from '../../utils/chartAdapters';
-import { formatPrecipitation } from '../../utils/formatters';
+import { DEFAULT_TIME_ZONE } from '../../utils/hourlyForecast';
+import { formatClock, formatDecimal } from '../../utils/formatters';
+import type { RainStep } from '../../utils/rainOutlook';
 import { ChartTooltip } from './ChartTooltip';
 import { HourlyChart } from './HourlyChart';
 
-export default function PrecipBarsChart({ aladin, limit = 10 }) {
-  const data = useMemo(() => adaptNowcastPrecip(aladin, limit), [aladin, limit]);
-  const maxPrecip = Math.max(...data.map((row) => row.precip), 0.1);
+/** Below this the axis would stretch hundredths of a millimetre over the full height. */
+const MIN_SCALE_MM_PER_HOUR = 2;
 
-  if (!data.length) return null;
+/** Rain step by step as a rate, so steps of any length compare. */
+export default function PrecipBarsChart({ steps, label, timeZone = DEFAULT_TIME_ZONE }: { steps: RainStep[]; label: string; timeZone?: string }) {
+  const rates = steps.map((step) => ((step.mm ?? 0) * 60) / step.minutes);
+  const labels = steps.map((step) => formatClock(step.time, timeZone));
 
   return (
     <HourlyChart
-      label="Graf srážkového výhledu Aladin"
-      height={160}
-      margin={{ top: 8, right: 4, left: 16 }}
-      labels={data.map((row) => row.label)}
-      values={data.map((row) => row.precip)}
-      formatTick={(value) => value.toFixed(value >= 1 ? 0 : 1)}
+      label={label}
+      height={132}
+      margin={{ top: 22, right: 4, left: 4 }}
+      labels={labels}
+      values={rates}
+      max={Math.max(MIN_SCALE_MM_PER_HOUR, Math.ceil(Math.max(...rates)))}
+      // Every bar carries its number, so the axis needs none.
+      formatTick={() => ''}
       color="var(--info)"
-      mark={{
-        type: 'bars',
-        radius: 4,
-        maxWidth: 28,
-        opacity: (index) => 0.35 + (data[index].precip / maxPrecip) * 0.65,
-      }}
+      mark={{ type: 'bars', radius: 3, maxWidth: 28, opacity: () => 1 }}
+      valueLabels={rates.map((rate) => (rate >= 0.05 ? formatDecimal(rate) : ''))}
+      valueLabelGap={5}
       tooltip={(index) => (
         <ChartTooltip
           active
-          label={data[index].label}
-          payload={[{ value: data[index].precip, color: 'var(--info)' }]}
-          formatter={(value) => `Srážky: ${formatPrecipitation(value)}`}
+          label={labels[index]}
+          payload={[{ value: rates[index], color: 'var(--info)' }]}
+          formatter={(value) => `Srážky: ${formatDecimal(value)} mm/h`}
         />
       )}
     />

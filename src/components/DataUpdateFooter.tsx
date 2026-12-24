@@ -1,64 +1,45 @@
-import { formatDateTimeDetailed } from '@/utils/formatters'
+import { Link } from '@tanstack/react-router'
+import { formatClock, formatDateTime } from '@/utils/formatters'
 import { cn } from '@/lib/utils'
 
-type ClientMeta = {
-  receivedAt?: string | null
-  serverHttpDate?: string | null
-  serverUpdatedAt?: string | null
+const OLD_AFTER_MS = 30 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+
+function agoText(ageMs: number) {
+  const minutes = Math.round(ageMs / 60_000)
+  if (minutes < 90) return `před ${minutes} minutami`
+  const hours = Math.round(minutes / 60)
+  return hours === 1 ? 'před hodinou' : `před ${hours} hodinami`
 }
 
-function skewLabel(serverIso?: string | null, clientIso?: string | null) {
-  if (!serverIso || !clientIso) return null
-  const server = Date.parse(serverIso)
-  const client = Date.parse(clientIso)
-  if (!Number.isFinite(server) || !Number.isFinite(client)) return null
-  const deltaSec = Math.round((client - server) / 1000)
-  if (Math.abs(deltaSec) < 2) return 'Δ < 2 s'
-  const sign = deltaSec > 0 ? '+' : '−'
-  return `Δ ${sign}${Math.abs(deltaSec)} s`
-}
-
-/**
- * Subtle footer stamp: server assembly time + when this device received the payload.
- */
+/** How current the page is, in one plain sentence; the exact stamps are in the nerd zone. */
 export function DataUpdateFooter({
   updatedAt,
-  clientMeta,
   offline = false,
+  now,
   className,
 }: {
   updatedAt?: string | null
-  clientMeta?: ClientMeta | null
   offline?: boolean
+  now: number
   className?: string
 }) {
-  const serverAt = clientMeta?.serverUpdatedAt || updatedAt || clientMeta?.serverHttpDate
-  const deviceAt = clientMeta?.receivedAt
-  if (!serverAt && !deviceAt) return null
-
-  const skew = skewLabel(serverAt, deviceAt)
+  const age = updatedAt ? now - Date.parse(updatedAt) : null
+  const old = offline || (age != null && age > OLD_AFTER_MS)
+  const at = age != null && age < DAY_MS ? formatClock(updatedAt) : formatDateTime(updatedAt)
 
   return (
-    <footer
-      className={cn(
-        'mt-8 border-t border-border/50 pt-3 pb-1 text-center text-[0.6875rem] leading-relaxed text-muted-foreground tabular-nums',
-        className,
+    <footer className={cn('mt-4 pb-1 text-center text-sm text-muted-foreground', className)}>
+      {age == null ? null : old ? (
+        <p className="font-medium text-warning-foreground">
+          Data jsou z {at}, {agoText(age)}.{offline ? ' Nová se nepodařilo načíst.' : ''}
+        </p>
+      ) : (
+        <p>Aktualizováno v {at}</p>
       )}
-    >
-      {serverAt ? (
-        <p>
-          <span className="text-muted-foreground/80">Server </span>
-          {formatDateTimeDetailed(serverAt)}
-        </p>
-      ) : null}
-      {deviceAt ? (
-        <p>
-          <span className="text-muted-foreground/80">Zařízení </span>
-          {formatDateTimeDetailed(deviceAt)}
-          {skew ? <span className="text-muted-foreground/70"> · {skew}</span> : null}
-        </p>
-      ) : null}
-      {offline ? <p className="text-warning">Offline cache</p> : null}
+      <Link to="/benchmark" className="inline-flex min-h-11 items-center px-3 text-foreground underline underline-offset-4">
+        Jak přesné jsou předpovědi
+      </Link>
     </footer>
   )
 }

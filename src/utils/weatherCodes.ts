@@ -62,7 +62,7 @@ export function getWeatherInfo(code, { night = false } = {}) {
   return { label, Icon: (night && NIGHT_ICONS.get(Icon)) || Icon };
 }
 
-/** Sunrise and sunset are minutes since midnight in Prague, as the consensus stores them. */
+/** Sunrise and sunset in minutes since midnight, on the same clock as `hour`. */
 export function isNightHour(hour, sunrise, sunset) {
   if (sunrise == null || sunset == null) return false;
   const middle = hour * 60 + 30;

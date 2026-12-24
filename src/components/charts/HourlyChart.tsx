@@ -8,8 +8,8 @@ type Mark =
 type Pointer = { index: number; y: number };
 
 const AXIS_HEIGHT = 30;
-const AXIS_FONT_SIZE = 11;
-const AXIS_CHARACTER_WIDTH = 6;
+const AXIS_FONT_SIZE = 12;
+const AXIS_CHARACTER_WIDTH = 6.5;
 const MIN_LABEL_GAP = 5;
 const TOOLTIP_GAP = 10;
 const FILL_ID = 'hourly-chart-fill';
@@ -98,8 +98,9 @@ export function HourlyChart({
   color,
   mark,
   valueLabels,
-  valueLabelSize = 11,
+  valueLabelSize = 12,
   valueLabelGap = 8,
+  nowIndex = -1,
   tooltip,
   interactiveTooltip = false,
 }: {
@@ -119,6 +120,8 @@ export function HourlyChart({
   valueLabels?: string[];
   valueLabelSize?: number;
   valueLabelGap?: number;
+  /** The step in progress, marked with a line; what lies before it is past. */
+  nowIndex?: number;
   tooltip: (index: number) => ReactNode;
   interactiveTooltip?: boolean;
 }) {
@@ -231,6 +234,20 @@ export function HourlyChart({
               </text>
             ))}
           </g>
+          {nowIndex >= 0 ? (
+            <g>
+              <rect x={plot.left} y={plot.top} width={xAt(nowIndex) - plot.left} height={plot.bottom - plot.top} fill="var(--color-black)" fillOpacity={0.2} />
+              <line x1={xAt(nowIndex)} x2={xAt(nowIndex)} y1={plot.top - 12} y2={plot.bottom} stroke="var(--foreground)" strokeOpacity={0.6} />
+              <text
+                x={xAt(nowIndex)}
+                y={12}
+                fill="var(--foreground)"
+                textAnchor={nowIndex > values.length - 3 ? 'end' : nowIndex < 2 ? 'start' : 'middle'}
+              >
+                teď
+              </text>
+            </g>
+          ) : null}
           {mark.type === 'line' ? renderLine(mark) : renderBars(mark)}
           {valueLabels ? (
             <g fill="var(--foreground)" fontSize={valueLabelSize} fontWeight={600} textAnchor="middle">
