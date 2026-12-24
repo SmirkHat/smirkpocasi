@@ -62,7 +62,7 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --animate-skeleton: skeleton 2s -1s infinite linear;
+  --animate-skeleton: skeleton 2s ease-in-out infinite;
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -93,9 +93,11 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Opacity only: it runs beside the main thread. The moving gradient this replaces restyled and
+     repainted some thirty placeholders on every frame, exactly while the app was starting. */
   @keyframes skeleton {
-  to {
-    background-position: -200% 0;
+  50% {
+    opacity: 0.55;
     }
   }
   @keyframes caret-blink {
