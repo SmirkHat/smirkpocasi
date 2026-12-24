@@ -168,6 +168,20 @@ describe('consensus with stations', () => {
     expect(result.includedSourceIds).toContain('chmi')
   })
 
+  it('moves a station reading to the altitude of the place before blending', () => {
+    // 200 m above the place, so 6.7 °C up there matches the models' 8 °C down here.
+    const result = buildResult(
+      settledFor({
+        ...models,
+        gfs: { ...models.gfs, raw: { elevation: 250 } },
+        chmi: { temperature: 6.7, humidity: 70, observedAt, distanceKm: 3, elevation: 450 },
+      }),
+      NOW,
+    )
+    expect(result.consensus.temperature).toBeCloseTo(8)
+    expect(result.observationBlend.temperature.stations).toBe(1)
+  })
+
   it('ignores a station whose reading cannot be the same air, or is stale or far away', () => {
     for (const station of [
       { temperature: 0, humidity: 70, observedAt, distanceKm: 3 },
@@ -194,6 +208,12 @@ describe('consensus with stations', () => {
     )
     expect(result.currentRain.state).toBe('raining')
     expect(result.consensus.weatherCode).toBe(61)
+  })
+
+  it('gives ICON-D2 its higher weight for temperature but not for wind', () => {
+    const { fieldSources } = buildResult(settledFor({ icon_d2: { temperature: 8, windSpeed: 10 } }), NOW)
+    expect(fieldSources.temperature[0].weight).toBe(15)
+    expect(fieldSources.windSpeed[0].weight).toBe(5)
   })
 
   it('weights wind direction by wind speed', () => {
@@ -346,19 +366,20 @@ describe('Aladin hourly series', () => {
         data: {
           forecastTimeIso: '2026-10-30 12:00:00',
           forecastLength: 4,
-          weatherIconNames: ['wi_day', 'wi_cloud_rain_medium'],
-          parameterValues: { PRECIPITATION_TOTAL: [-0.0002, 0, 0.8, 1.2], TEMPERATURE: [9, 9, 9, 9] },
+          weatherIconNames: ['wi_day', 'wi_day', 'wi_cloud_rain_medium'],
+          // ČHMÚ files rain two hours late: the shower of 14:00 to 16:00 sits at 16:00 and 17:00.
+          parameterValues: { PRECIPITATION_TOTAL: [0.3, 0.3, -0.0002, 0, 0.8, 1.2], TEMPERATURE: [9, 9, 9, 9] },
         },
       },
     ],
   })
 
   it('counts a tiny negative amount as a dry hour, not as a missing one', () => {
-    expect(days[0].hours.map((hour) => hour.precipMm)).toEqual([0, 0, 0.8, 1.2])
+    expect(days[0].hours.slice(0, 4).map((hour) => hour.precipMm)).toEqual([0, 0, 0.8, 1.2])
   })
 
-  it('spreads one icon over two hours and reads a bare day icon as clear sky', () => {
-    expect(days[0].hours.map((hour) => hour.weatherCode)).toEqual([0, 0, 63, 63])
+  it('spreads one icon over two hours, takes rain from the later one and reads a bare day icon as clear sky', () => {
+    expect(days[0].hours.slice(0, 4).map((hour) => hour.weatherCode)).toEqual([0, 0, 63, 63])
   })
 })
 

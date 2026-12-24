@@ -4,6 +4,7 @@ import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
+  DAILY_EXTREME_MARGIN,
   DEFAULT_TIME_ZONE,
   type ForecastDay,
   type HourlyCalculation,
@@ -191,6 +192,10 @@ function chartRows(hours: HourlyPoint[], timeZone: string) {
   }));
 }
 
+function formatShift(shift: number) {
+  return `${shift < 0 ? '' : '+'}${formatDecimal(shift)} °C`;
+}
+
 function formatWeight(weight: number) {
   return Number(weight).toLocaleString('cs-CZ', { maximumFractionDigits: 2 });
 }
@@ -216,6 +221,7 @@ function ForecastCalculationSection({
       </div>
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
         {calculationMethodLabel[calculation.method]}
+        {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
       </p>
       <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {calculation.inputs.map((input, index) => (
@@ -451,7 +457,7 @@ function summarizeForecastSources(
 function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
   if (tab === 'temp') {
     const count = day.hours.filter((hour) => hour.temperature != null).length;
-    return `Denní ${formatTemperature(day.tempMin)} / ${formatTemperature(day.tempMax)} = minimum / maximum z ${count} hodinových výsledků.`;
+    return `Denní ${formatTemperature(day.tempMin)} / ${formatTemperature(day.tempMax)} = minimum / maximum z ${count} hodinových výsledků, rozšířené na obou koncích o ${formatPercent(DAILY_EXTREME_MARGIN * 100)} denního rozpětí. Skutečné extrémy totiž přijdou mezi celými hodinami a každý model je čeká jindy.`;
   }
   if (tab === 'precip') {
     const count = day.hours.filter((hour) => hour.precipMm != null).length;
@@ -461,8 +467,8 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
 }
 
 const calculationExplanation: Record<TabId, string> = {
-  temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
-  precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů.`,
+  temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. V nejbližších hodinách se přičte slábnoucí rozdíl mezi tím, co právě měří stanice, a tím, co pro tuto chvíli čekaly modely. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
+  precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Hodina, na kterou po zprůměrování zbude méně než ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)}, platí za suchou. Pravděpodobnost se nakonec sníží, protože zdroje slibují déšť častěji, než přijde: z hodin, kterým daly 50 %, jich ve skutečnosti pršelo asi 30 %.`,
   wind: `Rychlost je robustní vážený průměr s minimální tolerancí filtru ${ROBUST_FIELD.windSpeed.tolerance} km/h. Směr je kruhový průměr vážený rychlostí větru, takže slabý vítr ho skoro neovlivní.`,
 };
 

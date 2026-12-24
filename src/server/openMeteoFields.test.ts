@@ -28,6 +28,7 @@ describe('openMeteoFields', () => {
     const { raw, ...values } = normalizeOpenMeteo(answer(openMeteoFields(endpoint)), NOW)
     const { raw: completeRaw, ...completeValues } = normalizeOpenMeteo(answer(complete), NOW)
     expect(values).toEqual(completeValues)
-    expect(slimOpenMeteoHourly(raw.hourly)).toEqual(slimOpenMeteoHourly(completeRaw.hourly))
+    expect(slimOpenMeteoHourly(raw)?.time).toHaveLength(HOURS.length)
+    expect(slimOpenMeteoHourly(raw)).toEqual(slimOpenMeteoHourly(completeRaw))
   })
 })

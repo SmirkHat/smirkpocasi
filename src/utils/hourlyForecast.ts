@@ -1,10 +1,20 @@
-import { aladinIconAt, aladinIconToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
+import {
+  ALADIN_RAIN_LAG_HOURS,
+  aladinIconAt,
+  aladinIconToWeatherCode,
+  metersPerSecondToKmh,
+  parseOpenMeteoTime,
+  parsePragueTime,
+} from './weatherMath';
 import {
   ROBUST_FIELD,
+  isWetWeatherCode,
   robustAggregate,
   robustAggregateDetails,
   weatherCodeConsensus,
+  weatherCodeOfHour,
   type AggregateExclusionReason,
+  type WeightedValue,
 } from './robustAggregate';
 
 export const DEFAULT_TIME_ZONE = 'Europe/Prague';
@@ -15,6 +25,7 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 export type HourlyPoint = {
   key: string;
   dayKey: string;
+  /** Start of the hour. Temperature and wind are read at it, rain falls between it and the next one. */
   time: Date;
   temperature: number | null;
   precipMm: number | null;
@@ -37,6 +48,8 @@ export type HourlyCalculationInput = {
 export type HourlyCalculation = {
   method: 'robust-mean' | 'weighted-mean' | 'circular-mean';
   result: number | null;
+  /** Part of `result` that comes from what stations measure right now, not from the inputs. */
+  observedShift?: number;
   inputs: HourlyCalculationInput[];
 };
 
@@ -62,9 +75,14 @@ type ForecastSeries = {
   id: string;
   name?: string;
   weight: number;
+  /** Fields where a measurement gave this source another weight than `weight`. */
+  fieldWeights?: Partial<Record<'temperature' | 'precipitation' | 'precipitationProbability', number>>;
   kind: string;
   data: any;
 };
+
+/** How far stations have just moved the current temperature away from the models, and when. */
+export type ObservedShift = { shift: number; at: string | number | Date };
 
 type WeightedSourceValue = { value: number; weight: number; source: string };
 
@@ -155,7 +173,7 @@ function pushMetric(
 
 function robustCalculation(
   entries: WeightedSourceValue[],
-  options: { tolerance?: number; limits?: [number, number]; circular?: boolean; mean?: boolean },
+  options: Parameters<typeof robustAggregateDetails>[1],
 ): HourlyCalculation {
   const details = robustAggregateDetails(entries, options);
   const kept = new Set(details.kept);
@@ -179,6 +197,7 @@ export function ingestOpenMeteoHourly(
   sourceId = 'openmeteo',
   weight = 1,
   utcOffsetSeconds?: number,
+  fieldWeights: ForecastSeries['fieldWeights'] = {},
 ) {
   if (!hourly?.time?.length) return;
   for (let i = 0; i < hourly.time.length; i += 1) {
@@ -186,9 +205,14 @@ export function ingestOpenMeteoHourly(
     if (Number.isNaN(time.getTime())) continue;
     const row = ensureHour(map, time);
     row.sources.add(sourceId);
-    pushMetric(row.temps, finite(hourly.temperature_2m?.[i]), weight, sourceId);
-    pushMetric(row.precips, finite(hourly.precipitation?.[i]), weight, sourceId);
-    pushMetric(row.precipProbs, finite(hourly.precipitation_probability?.[i]), weight, sourceId);
+    pushMetric(row.temps, finite(hourly.temperature_2m?.[i]), fieldWeights.temperature ?? weight, sourceId);
+    pushMetric(row.precips, finite(hourly.precipitation?.[i]), fieldWeights.precipitation ?? weight, sourceId);
+    pushMetric(
+      row.precipProbs,
+      finite(hourly.precipitation_probability?.[i]),
+      fieldWeights.precipitationProbability ?? weight,
+      sourceId,
+    );
     pushMetric(row.winds, finite(hourly.wind_speed_10m?.[i] ?? hourly.windspeed_10m?.[i]), weight, sourceId);
     pushMetric(row.dirs, finite(hourly.wind_direction_10m?.[i] ?? hourly.winddirection_10m?.[i]), weight, sourceId);
     const code = finite(hourly.weather_code?.[i] ?? hourly.weathercode?.[i]);
@@ -223,11 +247,14 @@ export function ingestAladinHourly(map: HourMap, aladin: any, weight = 5, source
     row.sources.add(sourceId);
     pushMetric(row.temps, finite(temp[i]), weight, sourceId);
     // Dry hours often come as -0.0002 mm. Dropped as invalid, they left Aladin voting only when it rains.
-    const rain = finite(precip[i]);
+    const rain = finite(precip[i + ALADIN_RAIN_LAG_HOURS]);
     pushMetric(row.precips, rain === null ? null : Math.max(0, rain), weight, sourceId);
     pushMetric(row.winds, metersPerSecondToKmh(wind[i]), weight, sourceId);
     pushMetric(row.dirs, finite(dir[i]), weight, sourceId);
-    const code = aladinIconToWeatherCode(aladinIconAt(icons, i));
+    const code = weatherCodeOfHour(
+      aladinIconToWeatherCode(aladinIconAt(icons, i)),
+      aladinIconToWeatherCode(aladinIconAt(icons, i + ALADIN_RAIN_LAG_HOURS)),
+    );
     if (code != null) row.codes.push({ value: code, weight, source: sourceId });
   }
 }
@@ -311,7 +338,7 @@ function ingestSeries(map: HourMap, series: ForecastSeries) {
     return;
   }
   if (series.kind === 'openmeteo') {
-    ingestOpenMeteoHourly(map, series.data, series.id, weight, series.data?.utc_offset_seconds);
+    ingestOpenMeteoHourly(map, series.data, series.id, weight, series.data?.utc_offset_seconds, series.fieldWeights);
   }
 }
 
@@ -324,9 +351,26 @@ function speedWeightedDirections(row: MutableHour) {
   }));
 }
 
-function hourCalculations(row: MutableHour): HourlyCalculations {
+// What the models get wrong now they mostly still get wrong in an hour, and hardly at all in six.
+const OBSERVATION_FADE_HOURS = 3;
+const OBSERVATION_REACH_HOURS = 12;
+
+function observedShiftAt(time: Date, observed?: ObservedShift) {
+  if (!observed) return 0;
+  const hoursAhead = (time.getTime() - new Date(observed.at).getTime()) / MS_PER_HOUR;
+  if (!(hoursAhead >= 0 && hoursAhead <= OBSERVATION_REACH_HOURS)) return 0;
+  return observed.shift * Math.exp(-hoursAhead / OBSERVATION_FADE_HOURS);
+}
+
+function temperatureCalculation(row: MutableHour, observedShift: number): HourlyCalculation {
+  const calculation = robustCalculation(row.temps, ROBUST_FIELD.temperature);
+  if (!observedShift || calculation.result === null) return calculation;
+  return { ...calculation, result: calculation.result + observedShift, observedShift };
+}
+
+function hourCalculations(row: MutableHour, observedShift: number): HourlyCalculations {
   return {
-    temperature: robustCalculation(row.temps, ROBUST_FIELD.temperature),
+    temperature: temperatureCalculation(row, observedShift),
     precipMm: robustCalculation(row.precips, ROBUST_FIELD.precipitation),
     precipProb: robustCalculation(row.precipProbs, ROBUST_FIELD.precipitationProbability),
     windSpeed: robustCalculation(row.winds, ROBUST_FIELD.windSpeed),
@@ -337,29 +381,75 @@ function hourCalculations(row: MutableHour): HourlyCalculations {
   };
 }
 
-function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE): HourlyPoint[] {
+// Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all.
+const WET_HOUR_MM = 0.2;
+// The usual definition of a rainy day, counted while people are up.
+const WET_DAY_MM = 1;
+const DAYTIME = { from: 6, to: 22 };
+const OVERCAST = 3;
+
+/**
+ * Sources vote on what kind of weather it is, but not on whether it rains: ensemble means and ECMWF AIFS send
+ * a drizzle code for a few hundredths of a millimetre, most hours of the week. The rain amount decides that.
+ * In a dry hour such a source still says overcast; without its vote the few clear ones would win.
+ */
+function weatherCodeFor(codes: WeightedValue[], isWet: boolean): number | null {
+  if (!isWet) {
+    return weatherCodeConsensus(codes.map((code) => (isWetWeatherCode(code.value) ? { ...code, value: OVERCAST } : code)));
+  }
+  const wet = codes.filter((code) => isWetWeatherCode(code.value));
+  return weatherCodeConsensus(wet.length ? wet : codes);
+}
+
+/** The most common hour misses most rainy days, because even those are mostly dry. */
+function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
+  const daytime = hours.filter(({ time }) => {
+    const localHour = Number(hourKey(time, timeZone).slice(11));
+    return localHour >= DAYTIME.from && localHour < DAYTIME.to;
+  });
+  const shown = daytime.length ? daytime : hours;
+  const rain = shown.reduce((sum, hour) => sum + (hour.precipMm ?? 0), 0);
+  const codes = shown.flatMap((hour) => (hour.weatherCode === null ? [] : [{ value: hour.weatherCode, weight: 1 }]));
+  return weatherCodeFor(codes, rain >= WET_DAY_MM);
+}
+
+function finalizeHour(row: MutableHour, timeZone: string, observed?: ObservedShift): HourlyPoint {
+  const observedShift = observedShiftAt(row.time, observed);
+  const modelTemperature = robustAggregate(row.temps, ROBUST_FIELD.temperature);
+  const precipMm = robustAggregate(row.precips, ROBUST_FIELD.precipitation);
+  return {
+    key: row.time.toISOString(),
+    dayKey: dayKey(row.time, timeZone),
+    time: row.time,
+    temperature: modelTemperature === null ? null : modelTemperature + observedShift,
+    precipMm,
+    precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
+    windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
+    windDirection: robustAggregate(speedWeightedDirections(row), {
+      ...ROBUST_FIELD.windDirection,
+      circular: true,
+    }),
+    weatherCode: precipMm === null ? weatherCodeConsensus(row.codes) : weatherCodeFor(row.codes, precipMm >= WET_HOUR_MM),
+    sources: [...row.sources],
+    // Built on request: most visitors never open the calculation view.
+    calculations: () => hourCalculations(row, observedShift),
+  };
+}
+
+function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE, observed?: ObservedShift): HourlyPoint[] {
   return [...map.values()]
-    .map((row) => ({
-      key: row.time.toISOString(),
-      dayKey: dayKey(row.time, timeZone),
-      time: row.time,
-      temperature: robustAggregate(row.temps, ROBUST_FIELD.temperature),
-      precipMm: robustAggregate(row.precips, ROBUST_FIELD.precipitation),
-      precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
-      windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
-      windDirection: robustAggregate(speedWeightedDirections(row), {
-        ...ROBUST_FIELD.windDirection,
-        circular: true,
-      }),
-      weatherCode: weatherCodeConsensus(row.codes),
-      sources: [...row.sources],
-      // Built on request: most visitors never open the calculation view.
-      calculations: () => hourCalculations(row),
-    }))
+    .map((row) => finalizeHour(row, timeZone, observed))
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
-function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
+/**
+ * Share of the day's range to add at each end. The real extremes fall between full hours, and averaging models
+ * that peak at different times flattens the curve, so the hourly maximum alone came out about 0.9 °C too low
+ * and the minimum about 1 °C too high. Clear days miss more than overcast ones, hence a share and not degrees.
+ */
+export const DAILY_EXTREME_MARGIN = 0.08;
+
+function buildDaysFromHours(hours: HourlyPoint[], timeZone: string, daily?: any): ForecastDay[] {
   const byDay = new Map<string, HourlyPoint[]>();
   for (const hour of hours) {
     const list = byDay.get(hour.dayKey) || [];
@@ -393,18 +483,15 @@ function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
     // Open-Meteo daily often disagrees with the multi-source hourly consensus.
     const hourlyMin = temps.length ? Math.min(...temps) : null
     const hourlyMax = temps.length ? Math.max(...temps) : null
+    const margin = temps.length ? (hourlyMax - hourlyMin) * DAILY_EXTREME_MARGIN : 0
     const hourlyPrecip = precips.length ? precips.reduce((sum, value) => sum + value, 0) : null
-    const dayCode = weatherCodeConsensus(
-      dayHours
-        .filter((hour) => hour.weatherCode != null)
-        .map((hour) => ({ value: hour.weatherCode as number, weight: 1 })),
-    )
+    const dayCode = dayWeatherCode(dayHours, timeZone)
 
     return {
       key,
       date: noon.time,
-      tempMin: hourlyMin ?? fromDaily?.tempMin ?? null,
-      tempMax: hourlyMax ?? fromDaily?.tempMax ?? null,
+      tempMin: hourlyMin === null ? (fromDaily?.tempMin ?? null) : hourlyMin - margin,
+      tempMax: hourlyMax === null ? (fromDaily?.tempMax ?? null) : hourlyMax + margin,
       precipSum: hourlyPrecip ?? fromDaily?.precipSum ?? null,
       weatherCode: dayCode ?? noon?.weatherCode ?? fromDaily?.weatherCode ?? null,
       hours: dayHours,
@@ -422,6 +509,7 @@ export function buildMergedForecastDays({
   forecastSeries = [],
   utcOffsetSeconds,
   timeZone = DEFAULT_TIME_ZONE,
+  observed,
 }: {
   hourly?: any;
   daily?: any;
@@ -430,6 +518,7 @@ export function buildMergedForecastDays({
   utcOffsetSeconds?: number;
   /** Zone whose midnight splits the days. */
   timeZone?: string;
+  observed?: ObservedShift;
 }): { days: ForecastDay[]; sourcesUsed: string[]; sourceNames: Record<string, string> } {
   const map: HourMap = new Map();
   const sourceNames: Record<string, string> = { openmeteo: 'Open-Meteo' };
@@ -445,8 +534,8 @@ export function buildMergedForecastDays({
     ingestSeries(map, series);
   }
 
-  const hours = finalizeHours(map, timeZone);
-  const days = buildDaysFromHours(hours, daily);
+  const hours = finalizeHours(map, timeZone, observed);
+  const days = buildDaysFromHours(hours, timeZone, daily);
   const sourcesUsed = [...new Set(hours.flatMap((hour) => hour.sources))];
 
   return { days, sourcesUsed, sourceNames };

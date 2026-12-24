@@ -13,6 +13,16 @@ export type ForecastRow = HourValues & { valid: number }
 
 type ForecastSeriesInput = { id: string; name?: string; weight: number; kind: string; data: unknown }
 
+/**
+ * A merged hour starts at its time, while observations and every stored forecast file rain under the end of its hour.
+ * A source on its own keeps the hour its provider stamped, as since the first snapshot, so that its scores stay
+ * comparable: the merge has moved its rain by `rainLagHours`, and this takes it back.
+ */
+function hoursToRainStamp(series: ForecastSeriesInput[], hourly: unknown) {
+  const isSingleSource = series.length === 1 && !hourly
+  return isSingleSource ? ((series[0].data as { rainLagHours?: number })?.rainLagHours ?? 0) : 1
+}
+
 /** Runs the series through the page's own merge, so the benchmark scores exactly what a visitor would have seen. */
 export function hourlyValues({
   series,
@@ -24,17 +34,18 @@ export function hourlyValues({
   utcOffsetSeconds?: number
 }) {
   const { days } = buildMergedForecastDays({ hourly, utcOffsetSeconds, forecastSeries: series })
+  const hours = days
+    .flatMap((day) => day.hours)
+    .map((hour) => ({ ...hour, epoch: Math.floor(hour.time.getTime() / 1000 / SECONDS_PER_HOUR) * SECONDS_PER_HOUR }))
+  const stampShift = hoursToRainStamp(series, hourly) * SECONDS_PER_HOUR
+  const rainAt = new Map(hours.map((hour) => [hour.epoch + stampShift, hour.precipMm]))
+
   const values = new Map<number, HourValues>()
-  for (const day of days) {
-    for (const hour of day.hours) {
-      // A model past the end of its range still has hours, with nothing in them. They are not part of its reach.
-      if (hour.temperature === null && hour.windSpeed === null && hour.precipMm === null) continue
-      values.set(Math.floor(hour.time.getTime() / 1000 / SECONDS_PER_HOUR) * SECONDS_PER_HOUR, {
-        temperature: hour.temperature,
-        wind: hour.windSpeed,
-        rain: hour.precipMm,
-      })
-    }
+  for (const { epoch, temperature, windSpeed } of hours) {
+    const rain = rainAt.get(epoch) ?? null
+    // A model past the end of its range still has hours, with nothing in them. They are not part of its reach.
+    if (temperature === null && windSpeed === null && rain === null) continue
+    values.set(epoch, { temperature, wind: windSpeed, rain })
   }
   return values
 }

@@ -2,7 +2,9 @@
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
 import {
+  ROBUST_FIELD,
   partitionOutliers,
+  robustAggregate,
   robustMean,
   weatherCodeConsensus,
   weightedCircularMean,
@@ -57,6 +59,8 @@ const OBSERVATION_MAX_AGE_MINUTES = 90;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
 const OBSERVATION_MAX_BLEND = 0.8;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
+/** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
+const LAPSE_RATE = 0.0065;
 const PRECIPITATION_WEATHER_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]);
 const FIELD_LIMITS = {
   temperature: [-70, 60],
@@ -106,8 +110,8 @@ const FIELD_LABELS = {
   uvIndex: 'UV',
 };
 
-function sourceWeight(source) {
-  const weight = numberOrNull(source?.weight);
+function sourceWeight(source, field?: string) {
+  const weight = numberOrNull(source?.fieldWeights?.[field] ?? source?.weight);
   // Stations carry weight 0, but when they are the only data left they still have to count.
   return weight !== null && weight > 0 ? weight : 1;
 }
@@ -203,6 +207,7 @@ export function publicSource(provider, value, status) {
     url: resolveProviderUrl(provider),
     attribution: enriched.attribution || provider.attribution,
     weight: provider.weight,
+    fieldWeights: provider.fieldWeights,
     status,
     temperature: enriched.temperature,
     apparentTemperature: enriched.apparentTemperature,
@@ -217,6 +222,7 @@ export function publicSource(provider, value, status) {
     stationName: enriched.stationName ?? null,
     stationId: enriched.stationId ?? null,
     distanceKm: enriched.distanceKm ?? null,
+    elevation: enriched.elevation ?? null,
     windSpeed: enriched.windSpeed,
     windDirection: enriched.windDirection,
     windGust: enriched.windGust,
@@ -297,7 +303,7 @@ function numericEntriesForField(sources, field) {
       return [];
     }
 
-    return [{ source, value, weight: sourceWeight(source) }];
+    return [{ source, value, weight: sourceWeight(source, field) }];
   });
 }
 
@@ -316,6 +322,13 @@ function windDirectionMean(entries) {
   })));
 }
 
+function fieldValue(field, entries) {
+  if (field === 'windDirection') return windDirectionMean(entries);
+  // The same calculation as in the hourly chart, so the tile and the chart agree about this hour.
+  if (field === 'precipitationProbability') return robustAggregate(entries, ROBUST_FIELD.precipitationProbability);
+  return robustMean(entries);
+}
+
 function stationEvidence(sources, now) {
   return sources.flatMap((source) => {
     if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
@@ -329,21 +342,38 @@ function stationEvidence(sources, now) {
   });
 }
 
+/** Altitude of the place itself, which every Open-Meteo answer carries. */
+function placeElevation(settled) {
+  for (const result of settled) {
+    const elevation = numberOrNull(result?.value?.raw?.elevation);
+    if (elevation !== null) return elevation;
+  }
+  return null;
+}
+
+/** What the station would read at the place's altitude. Without it, blending made "now" worse than the models alone. */
+function readingAtPlace(source, field, elevation) {
+  const value = numberOrNull(source[field]);
+  const stationElevation = numberOrNull(source.elevation);
+  if (field !== 'temperature' || value === null || stationElevation === null || elevation === null) return value;
+  return value + (stationElevation - elevation) * LAPSE_RATE;
+}
+
 /**
  * Models say what the air should be doing, stations measure what it is doing. Nudge the "now" values
  * towards fresh nearby measurements: a close station can carry most of the value, a far one barely moves it.
- * Forecast series stay model-only.
+ * Forecast series stay model-only; the merged forecast lets `shift` fade out over its first hours.
  */
-function blendObservations(consensus, sources, now) {
+function blendObservations(consensus, sources, now, elevation) {
   const evidence = stationEvidence(sources, now);
   const modelTemperature = numberOrNull(consensus.temperature);
-  const blended: Record<string, { value: number; weight: number; entries: any[] }> = {};
+  const blended: Record<string, { value: number; weight: number; shift: number; entries: any[] }> = {};
 
   for (const field of OBSERVATION_BLEND_FIELDS) {
     const modelValue = numberOrNull(consensus[field]);
     if (modelValue === null) continue;
     const entries = evidence.flatMap(({ source, weight }) => {
-      const value = numberOrNull(source[field]);
+      const value = readingAtPlace(source, field, elevation);
       // Too far from every model to be the same air: a mountain-top station, a sensor in the sun, a bad feed.
       if (value === null || !fieldWithinLimits(field, value) || Math.abs(value - modelValue) > OUTLIER_TOLERANCE[field]) {
         return [];
@@ -357,8 +387,9 @@ function blendObservations(consensus, sources, now) {
       OBSERVATION_MAX_BLEND,
       1 - entries.reduce((remaining, entry) => remaining * (1 - 0.8 * entry.weight), 1),
     );
-    consensus[field] = modelValue + (observed - modelValue) * blendWeight;
-    blended[field] = { value: observed, weight: blendWeight, entries };
+    const shift = (observed - modelValue) * blendWeight;
+    consensus[field] = modelValue + shift;
+    blended[field] = { value: observed, weight: blendWeight, shift, entries };
   }
 
   if (blended.temperature && hasNumber(consensus.apparentTemperature)) {
@@ -468,7 +499,7 @@ export function buildResult(settled, now = Date.now()) {
     entriesByField.set(field, entries);
     entries.forEach((entry) => includedSourceIds.add(entry.source.id));
 
-    return [field, field === 'windDirection' ? windDirectionMean(entries) : robustMean(entries)];
+    return [field, fieldValue(field, entries)];
   }));
   const weatherCodeEntries = consensusSources
     .map((source) => ({ source, value: numberOrNull(source.weatherCode), weight: sourceWeight(source) }))
@@ -482,7 +513,7 @@ export function buildResult(settled, now = Date.now()) {
   consensus.precipitation = weightedMean(precipitationGroupEntries);
   const currentRain = buildCurrentRain(sources, now);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
-  const blended = forecastSources.length ? blendObservations(consensus, sources, now) : {};
+  const blended = forecastSources.length ? blendObservations(consensus, sources, now, placeElevation(settled)) : {};
   deriveHumidityValues(consensus);
   const sunSource = sunTimesSource(consensusSources);
   consensus.sunrise = sunSource?.sunrise ?? null;
@@ -522,7 +553,7 @@ export function buildResult(settled, now = Date.now()) {
     sources: includedSources,
     fieldSources,
     observationBlend: Object.fromEntries(
-      Object.entries(blended).map(([field, { value, weight, entries }]) => [field, { value, weight, stations: entries.length }]),
+      Object.entries(blended).map(([field, { value, weight, shift, entries }]) => [field, { value, weight, shift, stations: entries.length }]),
     ),
     divergence,
     confidence: confidenceFrom(divergence),
@@ -556,7 +587,7 @@ export function buildPrecipitationGroups(sources) {
   return Object.fromEntries(groups.map(([id, groupSources]) => {
     const { kept: entries } = partitionOutliers(groupSources.flatMap((source) => {
       const value = precipitationRate(source);
-      return value === null ? [] : [{ source, value, weight: sourceWeight(source) }];
+      return value === null ? [] : [{ source, value, weight: sourceWeight(source, 'precipitation') }];
     }), OUTLIER_TOLERANCE.precipitation);
     return [id, {
       value: weightedMean(entries),

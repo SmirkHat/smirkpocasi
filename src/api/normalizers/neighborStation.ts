@@ -15,6 +15,7 @@ export function normalizeNeighborStation(data) {
     stationName: data?.station?.name ?? null,
     stationId: data?.station?.id ?? null,
     distanceKm: data?.station?.distance ?? null,
+    elevation: data?.station?.altitude ?? null,
     dewPoint: calculateDewPoint(temperature, humidity),
     windSpeed: current.windSpeedKmh ?? metersPerSecondToKmh(current.windSpeed),
     windDirection: current.windDirection ?? null,

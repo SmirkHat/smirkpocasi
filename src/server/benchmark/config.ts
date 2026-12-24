@@ -70,7 +70,8 @@ export function leadBucket(leadHours: number) {
 export const TOLERANCE = { temperature: 2, wind: 5 }
 
 // Single hours punish a shower forecast one hour off as both a miss and a false alarm, and sources
-// disagree on whether a step's rain falls before or after its timestamp. Six hours absorbs both.
+// disagree on whether a step's rain falls before or after its timestamp. Six hours absorbs most of both.
+// A window ends at its time: 14:00 means the rain from 8:00 to 14:00, in forecasts and observations alike.
 export const RAIN_WINDOW_HOURS = 6
 export const RAIN_EVENT_MM = 0.5
 export const MIN_USEFUL_ETS = 0.2

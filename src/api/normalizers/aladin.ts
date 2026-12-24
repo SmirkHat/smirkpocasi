@@ -1,4 +1,12 @@
-import { aladinIconAt, aladinIconToWeatherCode, fractionToPercent, metersPerSecondToKmh, parsePragueTime } from '../../utils/weatherMath.ts';
+import { isWetWeatherCode } from '../../utils/robustAggregate.ts';
+import {
+  ALADIN_RAIN_LAG_HOURS,
+  aladinIconAt,
+  aladinIconToWeatherCode,
+  fractionToPercent,
+  metersPerSecondToKmh,
+  parsePragueTime,
+} from '../../utils/weatherMath.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -32,11 +40,19 @@ function firstAvailable(values, keys, position) {
   return null;
 }
 
+/** Rain arrives in the later of the two icons, the sky without it in the one for this very hour. */
+function iconOfHour(icons, hour, rainHour) {
+  const [sky, rain] = [aladinIconAt(icons, hour), aladinIconAt(icons, rainHour)];
+  const isWet = (icon) => isWetWeatherCode(aladinIconToWeatherCode(icon) ?? 0);
+  return isWet(rain) || isWet(sky) ? rain ?? sky : sky;
+}
+
 export function normalizeAladin(data, now = Date.now()) {
   const values = data?.parameterValues || {};
   const position = forecastPosition(data, now);
-  const iconName = aladinIconAt(data?.weatherIconNames, position);
-  const precipitation = nearestAt(values.PRECIPITATION_TOTAL, position);
+  const rainHour = Math.floor(position) + ALADIN_RAIN_LAG_HOURS;
+  const precipitation = nearestAt(values.PRECIPITATION_TOTAL, rainHour);
+  const iconName = iconOfHour(data?.weatherIconNames, position, rainHour);
   const pressure = valueAt(values.PRESSURE, position);
 
   return {

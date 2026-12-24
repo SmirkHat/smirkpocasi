@@ -58,6 +58,7 @@ import handlerWttr from '../../handlers/wttr'
 import handlerWunderground from '../../handlers/wunderground'
 import handlerXweather from '../../handlers/xweather'
 import handlerYr from '../../handlers/yr'
+import { REQUESTED_FORECAST_DAYS } from '../utils/forecastSeries'
 
 const OPEN_METEO_HOST = 'https://api.open-meteo.com'
 const ENSEMBLE_METEO_HOST = 'https://ensemble-api.open-meteo.com'
@@ -204,7 +205,7 @@ async function fetchOpenMeteoModelServer(location: { lat: number; lon: number },
     ...openMeteoFields(provider.endpoint),
     daily: 'sunrise,sunset',
     timezone: 'Europe/Prague',
-    forecast_days: '7',
+    forecast_days: String(REQUESTED_FORECAST_DAYS),
   })
   if (provider.model) params.set('models', provider.model)
   return fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`)
@@ -218,7 +219,7 @@ async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number
     hourly: ENSEMBLE_MEAN_FIELDS,
     daily: 'sunrise,sunset',
     timezone: 'Europe/Prague',
-    forecast_days: '7',
+    forecast_days: String(REQUESTED_FORECAST_DAYS),
   })
   return fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`)
 }

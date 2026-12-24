@@ -17,6 +17,7 @@ export function normalizeCHMI(data) {
     stationName: data?.station?.name ?? null,
     stationId: data?.station?.id ?? data?.station?.wsi ?? null,
     distanceKm: data?.station?.distance ?? null,
+    elevation: data?.station?.elevation ?? null,
     dewPoint: calculateDewPoint(temperature, humidity),
     windSpeed: metersPerSecondToKmh(current.windSpeed),
     windDirection: current.windDirection,

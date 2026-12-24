@@ -13,6 +13,7 @@ export function normalizeBrightsky(data) {
     observedAt: weather.timestamp ?? null,
     stationName: data?.sources?.[0]?.station_name ?? null,
     distanceKm: data?.sources?.[0]?.distance != null ? Number(data.sources[0].distance) / 1000 : null,
+    elevation: data?.sources?.[0]?.height ?? null,
     dewPoint: weather.dew_point ?? calculateDewPoint(temperature, humidity),
     windSpeed: weather.wind_speed_10 ?? null,
     windDirection: weather.wind_direction_10,

@@ -76,12 +76,14 @@ export function decodeForecast({ days, hours }: CompactForecast): ForecastDay[] 
 
 /** The same merge for the full bundle in the browser and for the compact one on the server. */
 export function mergeBundleForecast({ weather, consensus }) {
+  const shift = consensus?.observationBlend?.temperature?.shift
   return buildMergedForecastDays({
     hourly: weather?.hourly,
     daily: weather?.daily,
     utcOffsetSeconds: weather?.utc_offset_seconds,
     timeZone: weather?.timezone,
     forecastSeries: consensus?.forecastSeries,
+    observed: shift ? { shift, at: consensus.updatedAt } : undefined,
   })
 }
 

@@ -46,7 +46,8 @@ function fullBundle() {
       forecastSeries: [{ id: 'arome', name: 'AROME', weight: 6, kind: 'openmeteo', data: hourly }],
       fieldSources: { temperature: [{ id: 'arome', name: 'AROME', value: 3 }] },
       precipitationGroups: { models: 1 },
-      observationBlend: { weight: 1 },
+      observationBlend: { temperature: { value: 9, weight: 1, shift: 6, stations: 1 } },
+      updatedAt: new Date(NOW).toISOString(),
       aladin: {
         forecastTimeIso: '2026-12-25 10:00:00',
         parameterValues: { TEMPERATURE: every(3) },
@@ -83,26 +84,39 @@ it('notices a read of something the compact answer leaves out', () => {
   expect(readOnlyInFull((bundle) => bundle.consensus.aladin.parameterValues)).toEqual(['bundle.consensus.aladin.parameterValues'])
 })
 
-it('draws the home page from the compact answer alone', () => {
+function draw(bundle) {
   vi.useFakeTimers({ now: NOW })
+  home.current = {
+    weather: bundle.weather,
+    weatherUpdatedAt: bundle.updatedAt,
+    warnings: bundle.warnings,
+    warningsAttribution: bundle.warningsAttribution,
+    aqi: bundle.aqi,
+    consensus: bundle.consensus,
+    forecast: bundle.forecast,
+    updatedAt: bundle.updatedAt,
+    loading: false,
+    error: null,
+    offline: false,
+    clientMeta: null,
+  }
+  // The compact answer rounds to six decimals, which only moves a bar by a millionth of its length.
+  return renderToString(<HomePage />).replace(/\d+\.\d{3,}/g, (number) => Number(number).toFixed(2))
+}
+
+it('draws the home page from the compact answer alone', () => {
   let html = ''
   const missed = readOnlyInFull((bundle) => {
-    home.current = {
-      weather: bundle.weather,
-      weatherUpdatedAt: bundle.updatedAt,
-      warnings: bundle.warnings,
-      warningsAttribution: bundle.warningsAttribution,
-      aqi: bundle.aqi,
-      consensus: bundle.consensus,
-      forecast: bundle.forecast,
-      updatedAt: bundle.updatedAt,
-      loading: false,
-      error: null,
-      offline: false,
-      clientMeta: null,
-    }
-    html = renderToString(<HomePage />)
+    html = draw(bundle)
   })
   for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME']) expect(html).toContain(part)
   expect(missed).toEqual([])
+})
+
+it('draws the same page from the full answer, with what stations measure in the first hours', () => {
+  const full = fullBundle()
+  const { observationBlend, ...modelsOnly } = full.consensus
+  const page = draw(full)
+  expect(page).toBe(draw(compactHomeBundle(full)))
+  expect(page).not.toBe(draw({ ...full, consensus: modelsOnly }))
 })

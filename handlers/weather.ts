@@ -1,3 +1,5 @@
+import { REQUESTED_FORECAST_DAYS, hoursFromTheirStart } from '../src/utils/forecastSeries';
+
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
 export default async function handler(req, res) {
@@ -16,7 +18,7 @@ export default async function handler(req, res) {
     daily: 'weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset,uv_index_max',
     // The place's own zone: its midnight splits the days on the page and its clock dates the sunrise.
     timezone: req.query.timezone || 'auto',
-    forecast_days: '7'
+    forecast_days: String(REQUESTED_FORECAST_DAYS)
   });
 
   try {
@@ -29,7 +31,10 @@ export default async function handler(req, res) {
     }
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.status(200).json(data);
+    const daily = Object.fromEntries(
+      Object.entries<any>(data.daily ?? {}).map(([key, values]) => [key, values.slice(0, REQUESTED_FORECAST_DAYS - 1)]),
+    );
+    res.status(200).json({ ...data, hourly: hoursFromTheirStart(data.hourly), daily });
   } catch (error) {
     res.status(502).json({ error: 'Open-Meteo je nedostupné.', detail: error.message });
   }

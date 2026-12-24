@@ -56,6 +56,7 @@ export function normalizeAviation(data) {
     stationName: data?.airport?.name ?? null,
     stationId: data?.airport?.id ?? null,
     distanceKm: data?.airport?.dist ?? null,
+    elevation: metar.elev ?? null,
     dewPoint: metar.dewp ?? null,
     windSpeed: knotsToKmh(metar.wspd),
     windDirection: metar.wdir,

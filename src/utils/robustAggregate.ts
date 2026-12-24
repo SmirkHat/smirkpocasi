@@ -151,6 +151,10 @@ export function partitionOutliers<T extends WeightedValue>(
   return { kept, rejected }
 }
 
+function scaleOdds(percent: number, factor: number) {
+  return (100 * factor * percent) / (100 - percent + factor * percent)
+}
+
 export function withinLimits(value: number, limits?: [number, number]): boolean {
   if (!limits) return true
   return value >= limits[0] && value <= limits[1]
@@ -165,6 +169,12 @@ export function weightedMode(entries: WeightedValue[]): number | null {
   }
   if (!counts.size) return null
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]
+}
+
+const DRY_GROUPS = new Set(['clear', 'cloudy', 'fog'])
+
+export function isWetWeatherCode(code: number) {
+  return !DRY_GROUPS.has(weatherCodeGroup(code))
 }
 
 function weatherCodeGroup(code: number) {
@@ -194,13 +204,27 @@ export function weatherCodeConsensus(entries: WeightedValue[]): number | null {
   return weightedMode(strongest)
 }
 
+/**
+ * One code for the hour between two readings. The sky is described by the code at its start, rain by the code
+ * that covers the hour itself, and a sky seen through rain that has just ended by whatever follows.
+ */
+export function weatherCodeOfHour(atStart: number | null, duringHour: number | null): number | null {
+  if (duringHour !== null && isWetWeatherCode(duringHour)) return duringHour
+  if (atStart !== null && !isWetWeatherCode(atStart)) return atStart
+  return duringHour
+}
+
 /** Field tolerances / hard limits — shared by current + hourly consensus. */
 export const ROBUST_FIELD = {
   temperature: { tolerance: 4, limits: [-70, 60] as [number, number] },
   // Rain is zero-inflated: with most models dry the median is 0 every hour, so a day of scattered
   // showers would sum to 0 mm. Only an absurd value counts as an outlier here.
-  precipitation: { tolerance: 25, limits: [0, 250] as [number, number], mean: true },
-  precipitationProbability: { tolerance: 45, limits: [0, 100] as [number, number], mean: true },
+  // The price is a trace of rain in most hours, because some model is always wet. Below the 0.1 mm a gauge
+  // can register, the hour is dry.
+  precipitation: { tolerance: 25, limits: [0, 250] as [number, number], mean: true, floor: 0.1 },
+  // Sources promise rain too often: hours given 50 % turned out wet in about 30 % of cases at ČHMÚ gauges.
+  // One factor on the odds corrects the whole scale and leaves 0 and 100 % where they are.
+  precipitationProbability: { tolerance: 45, limits: [0, 100] as [number, number], mean: true, oddsFactor: 0.4 },
   windSpeed: { tolerance: 18, limits: [0, 250] as [number, number] },
   windDirection: { limits: [0, 360] as [number, number] },
 } as const
@@ -215,9 +239,16 @@ export function robustAggregate(
     limits?: [number, number]
     circular?: boolean
     mean?: boolean
+    floor?: number
+    oddsFactor?: number
   } = {},
 ): number | null {
   return robustAggregateDetails(entries, options).value
+}
+
+function correctAverage(value: number, { floor, oddsFactor }: { floor?: number; oddsFactor?: number }) {
+  if (floor !== undefined && value < floor) return 0
+  return oddsFactor ? scaleOdds(value, oddsFactor) : value
 }
 
 /** Same consensus calculation as `robustAggregate`, with its audit trail. */
@@ -228,6 +259,8 @@ export function robustAggregateDetails<T extends WeightedValue>(
     limits?: [number, number]
     circular?: boolean
     mean?: boolean
+    floor?: number
+    oddsFactor?: number
   } = {},
 ): RobustAggregateDetails<T> {
   const limited: T[] = []
@@ -251,8 +284,10 @@ export function robustAggregateDetails<T extends WeightedValue>(
   }
 
   const { kept, rejected } = partitionOutliers(limited, options.tolerance)
+  const value = options.mean ? weightedMean(kept) : robustMean(kept)
   return {
-    value: options.mean ? weightedMean(kept) : robustMean(kept),
+    // A lone source stays as it came: both corrections are about what averaging several of them does.
+    value: value !== null && kept.length > 1 ? correctAverage(value, options) : value,
     kept,
     rejected: [
       ...invalid,
