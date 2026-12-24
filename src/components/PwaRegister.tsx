@@ -1,7 +1,17 @@
 import { useEffect } from 'react'
+import { watchShell } from '@/lib/shellHealth'
+import { whenIdle } from '@/utils/whenIdle'
 
 /** Client-only extras. SW registration lives in __root.tsx head (PWABuilder-visible). */
 export function PwaRegister() {
+  useEffect(() => {
+    // After the load event: that is when the head script registers the worker.
+    const start = () => whenIdle(() => void watchShell())
+    if (document.readyState === 'complete') start()
+    else window.addEventListener('load', start, { once: true })
+    return () => window.removeEventListener('load', start)
+  }, [])
+
   useEffect(() => {
     // iOS Safari: block multi-finger page zoom gestures (viewport meta covers most cases).
     const blockGesture = (event: Event) => event.preventDefault()

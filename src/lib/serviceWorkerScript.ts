@@ -1,4 +1,6 @@
-const RECOVERY_KEY = 'smirkpocasi:chunk-reload'
+import { RECOVERY_KEY, RECOVERY_PAUSE_MS } from './recovery'
+
+const UPDATE_CHECK_MS = 60 * 60 * 1000
 
 /**
  * Registers /sw.js from the HTML, because PWABuilder looks for the worker before React hydrates.
@@ -7,23 +9,32 @@ const RECOVERY_KEY = 'smirkpocasi:chunk-reload'
  * which the server drops with the next deploy and the worker with the next activation. Hence:
  * - a new worker takes over only when every page is hidden (public/sw-update.js decides that), and
  *   the pages it takes over reload at once;
- * - if a cached page still asks for a file nobody has, everything cached is thrown away and the
- *   page is loaded from the server. Offline that would destroy a working app, so it checks first.
+ * - an installed app is resumed for weeks without a page load, so coming back looks for a new version;
+ * - a page that starts and asks for a file nobody has loads itself from the server instead of the
+ *   cache. src/lib/shellHealth.ts repairs the cache afterwards, and parts that load later handle
+ *   their own failures (LazyPart).
  */
 export function serviceWorkerScript() {
-  return `(()=>{const sw=navigator.serviceWorker;if(!sw)return;
-let registration,controlled=!!sw.controller;
-sw.addEventListener('controllerchange',()=>{if(controlled)location.reload();controlled=true});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)registration?.waiting?.postMessage({type:'UPDATE_WHEN_HIDDEN'})});
-addEventListener('error',async({target})=>{
-const file=target?.src||target?.href||'';
-if(!controlled||!file.includes('/assets/')||sessionStorage.getItem(${JSON.stringify(RECOVERY_KEY)}))return;
-sessionStorage.setItem(${JSON.stringify(RECOVERY_KEY)},'1');
-const reachable=await fetch('/sw.js',{cache:'no-store'}).then((r)=>r.ok,()=>false);
-if(!reachable){sessionStorage.removeItem(${JSON.stringify(RECOVERY_KEY)});return}
-for(const old of await sw.getRegistrations())await old.unregister();
-for(const name of await caches.keys())await caches.delete(name);
+  return `(()=>{const sw=navigator.serviceWorker;
+let registration,recovering=false,checkedAt=Date.now(),controlled=!!sw?.controller;
+addEventListener('error',({target})=>{
+if(recovering||document.readyState==='complete'||!(target?.src||target?.href||'').includes('/assets/'))return;
+recovering=true;
+fetch('/sw.js',{cache:'no-store'}).then((r)=>{
+if(!r.ok)return;
+const last=+sessionStorage.getItem('${RECOVERY_KEY}');
+if(last&&Math.abs(Date.now()-last)<${RECOVERY_PAUSE_MS})return;
+sessionStorage.setItem('${RECOVERY_KEY}',Date.now());
 location.replace(location.pathname+'?_recover=shell-'+Date.now())
+}).catch(()=>{})
 },true);
-addEventListener('load',()=>{sw.register('/sw.js').then((r)=>{registration=r},()=>{})})})()`
+if(!sw)return;
+sw.addEventListener('controllerchange',()=>{if(controlled)location.reload();controlled=true});
+document.addEventListener('visibilitychange',()=>{
+if(document.hidden)registration?.waiting?.postMessage({type:'UPDATE_WHEN_HIDDEN'});
+else if(registration&&Date.now()-checkedAt>${UPDATE_CHECK_MS}){checkedAt=Date.now();registration.update().catch(()=>{})}
+});
+addEventListener('load',()=>{
+sw.getRegistration().then((r)=>sw.register(r?.active?.scriptURL||'/sw.js')).then((r)=>{registration=r}).catch(()=>{})
+})})()`
 }
