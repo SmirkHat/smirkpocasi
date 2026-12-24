@@ -3,6 +3,8 @@
  * Same station shape as api/hydro.ts enrichMetrics().
  */
 
+import { createDataset } from '../src/server/dataset';
+
 const MAX_STATION_KM = 150;
 const MAP_RADIUS_KM = 180;
 const MAP_MAX_MARKERS = 400;
@@ -572,17 +574,15 @@ export async function fetchUsgsMapStations(lat, lon) {
 
 // IMGW (PL) — stage cm, discharge m³/s, water temperature °C
 
-let imgwCache = null;
-let imgwCacheAt = 0;
 const IMGW_TTL = 10 * 60 * 1000;
 
-async function getImgwStations() {
-  if (imgwCache && Date.now() - imgwCacheAt < IMGW_TTL) return imgwCache;
-  const json = await fetchJson('https://danepubliczne.imgw.pl/api/data/hydro');
-  imgwCache = Array.isArray(json) ? json : [];
-  imgwCacheAt = Date.now();
-  return imgwCache;
-}
+const imgwStations = createDataset({
+  ttlMs: IMGW_TTL,
+  load: async () => {
+    const json = await fetchJson('https://danepubliczne.imgw.pl/api/data/hydro');
+    return Array.isArray(json) ? json : [];
+  },
+});
 
 function mapImgwRow(row, lat, lon) {
   const slat = finite(row.lat);
@@ -618,7 +618,7 @@ export async function fetchImgwNearby(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   if (!nearRegion(lat, lon, PL_BOUNDS, 52.0, 19.5, 320)) return [];
   try {
-    const rows = await getImgwStations();
+    const rows = await imgwStations.current();
     return rows
       .map((row) => mapImgwRow(row, lat, lon))
       .filter((s) => s && s._dist <= MAX_STATION_KM)
@@ -634,7 +634,7 @@ export async function fetchImgwMapStations(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   if (!nearRegion(lat, lon, PL_BOUNDS, 52.0, 19.5, 320)) return [];
   try {
-    const rows = await getImgwStations();
+    const rows = await imgwStations.current();
     return rows
       .map((row) => mapImgwRow(row, lat, lon))
       .filter((s) => s && s._dist <= MAP_RADIUS_KM)

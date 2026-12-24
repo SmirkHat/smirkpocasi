@@ -4,6 +4,6 @@ import { apiHandlers } from '@/server/adaptVercelHandler'
 
 export const Route = createFileRoute('/api/benchmark')({
   server: {
-    handlers: apiHandlers(handler),
+    handlers: apiHandlers(handler, { remember: true }),
   },
 })

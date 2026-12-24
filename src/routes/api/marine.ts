@@ -4,6 +4,6 @@ import { apiHandlers } from '@/server/adaptVercelHandler'
 
 export const Route = createFileRoute('/api/marine')({
   server: {
-    handlers: apiHandlers(handler),
+    handlers: apiHandlers(handler, { remember: true }),
   },
 })

@@ -6,20 +6,32 @@ import { fetchAQI } from '../src/api/aqi'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
+import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
+import { compactHomeBundle } from '../src/utils/compactHome'
 import { numberOrNull } from '../src/utils/weatherMath'
 import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
 const STALE_TTL_MS = 5 * 60_000
 const MAX_CACHED_BUNDLES = 100
-const WEATHER_BUDGET_MS = 6000
-// Warnings and AQI answer quickly when healthy; a stuck upstream must not hold the whole page.
+// These answer quickly when healthy; a stuck upstream must not hold the whole page.
 const OPTIONAL_BUDGET_MS = 1500
+const UPSTREAM_TIMEOUT_MS = 6000
+// CAMS and OpenWeatherMap both publish air quality by the hour.
+const AIR_QUALITY_CACHE_MS = 15 * 60_000
 const cache = new Map()
 const inFlight = new Map()
+const compactViews = new WeakMap()
 
 function cacheKey(lat, lon) {
   return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
+}
+
+/** What is left of the bundle's own five minutes, so no cache in between can stretch them. */
+function sharedCacheControl(ageMs) {
+  const freshSeconds = Math.floor((MEMORY_TTL_MS - ageMs) / 1000)
+  if (freshSeconds < 1) return 'no-store'
+  return `public, s-maxage=${freshSeconds}, stale-while-revalidate=${(STALE_TTL_MS - MEMORY_TTL_MS) / 1000}`
 }
 
 function rememberBundle(key, payload) {
@@ -132,6 +144,27 @@ export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
   }
 }
 
+function openMeteoBaseline(location, query) {
+  const run = () => withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
+  return sharedRun('weather', location, run, untilNextOpenMeteoStep)
+}
+
+function camsAirQuality(location) {
+  const run = () => withTimeout(fetchAQI(location.lat, location.lon), UPSTREAM_TIMEOUT_MS, 'CAMS AQI')
+  return sharedRun('cams-aqi', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
+}
+
+function openWeatherMapPollution(location, query) {
+  const run = async () => {
+    const pending = runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' })
+    const result = await withTimeout(pending, UPSTREAM_TIMEOUT_MS, 'OWM pollution')
+    const body = result.ok ? result.body : null
+    if (!body || typeof body !== 'object' || !('pollution' in body)) return null
+    return normalizeOpenWeatherMapPollution(body.pollution)
+  }
+  return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
+}
+
 async function buildHomeBundle(lat, lon) {
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
@@ -142,38 +175,24 @@ async function buildHomeBundle(lat, lon) {
       return null
     })
 
-  const [weatherResult, warningsResult, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
-    withTimeout(runLegacyHandler(weatherHandler, query), WEATHER_BUDGET_MS, 'Weather'),
-    optional(runLegacyHandler(warningsHandler, query), 'Warnings'),
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
+    optional(openMeteoBaseline(location, query), 'Weather'),
+    optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings'),
     buildServerConsensus(location),
     inCzechia(lat, lon)
       ? optional(runLegacyJson(chmiAqiHandler, query), 'ČHMÚ AQI')
       : Promise.resolve(null),
-    optional(fetchAQI(lat, lon), 'CAMS AQI'),
-    optional(
-      runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' }).then((result) => {
-        if (!result.ok) return null
-        const body = result.body
-        if (!body || typeof body !== 'object' || !('pollution' in body)) return null
-        return normalizeOpenWeatherMapPollution(body.pollution)
-      }),
-      'OWM pollution',
-    ),
+    optional(camsAirQuality(location), 'CAMS AQI'),
+    optional(openWeatherMapPollution(location, query), 'OWM pollution'),
   ])
 
-  if (!weatherResult.ok) {
-    throw new Error(weatherResult.error || 'Weather unavailable')
-  }
-
-  const warningsBody =
-    warningsResult?.ok && warningsResult.body && typeof warningsResult.body === 'object'
-      ? warningsResult.body
-      : { warnings: [], attribution: null }
+  // One missing Open-Meteo answer must not blank the page while other models have a forecast.
+  if (!weather && !Number.isFinite(consensus.consensus?.temperature)) throw new Error('Weather unavailable')
 
   return {
-    weather: weatherResult.body,
-    warnings: warningsBody.warnings || [],
-    warningsAttribution: warningsBody.attribution || null,
+    weather,
+    warnings: warnings?.warnings || [],
+    warningsAttribution: warnings?.attribution || null,
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
     consensus,
     partial: optionalMissing || consensus.partial,
@@ -181,6 +200,16 @@ async function buildHomeBundle(lat, lon) {
     requestLon: lon,
     updatedAt: new Date().toISOString(),
   }
+}
+
+/** Merging every hour of every model takes about 10 ms, so each bundle is merged once. */
+function compactView(bundle) {
+  let compact = compactViews.get(bundle)
+  if (!compact) {
+    compact = compactHomeBundle(bundle)
+    compactViews.set(bundle, compact)
+  }
+  return compact
 }
 
 function refreshHomeBundle(key, lat, lon) {
@@ -206,13 +235,14 @@ export default async function handler(req, res) {
   if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
   const { lat, lon } = place
 
+  const view = req.query.view === 'compact' ? compactView : (bundle) => bundle
   const key = cacheKey(lat, lon)
   const cached = cache.get(key)
   const cacheAge = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
   if (cached && cacheAge < MEMORY_TTL_MS) {
-    res.setHeader('Cache-Control', 'public, s-maxage=90, stale-while-revalidate=300')
+    res.setHeader('Cache-Control', sharedCacheControl(cacheAge))
     res.setHeader('X-Home-Cache', 'HIT')
-    return res.status(200).json(cached.payload)
+    return res.status(200).json(view(cached.payload))
   }
 
   if (cached && cacheAge < STALE_TTL_MS) {
@@ -220,7 +250,7 @@ export default async function handler(req, res) {
     // The client asks again in a moment for the refreshed copy, so this one must not stay on a CDN.
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Home-Cache', 'STALE')
-    return res.status(200).json({ ...cached.payload, stale: true })
+    return res.status(200).json({ ...view(cached.payload), stale: true })
   }
 
   try {
@@ -229,17 +259,13 @@ export default async function handler(req, res) {
       // The client asks again in a moment and must not get this incomplete copy back from a CDN.
       res.setHeader('Cache-Control', 'no-store')
       res.setHeader('X-Home-Cache', 'PARTIAL')
-      return res.status(200).json(payload)
+      return res.status(200).json(view(payload))
     }
-    res.setHeader('Cache-Control', 'public, s-maxage=90, stale-while-revalidate=300')
+    res.setHeader('Cache-Control', sharedCacheControl(0))
     res.setHeader('X-Home-Cache', 'MISS')
-    return res.status(200).json(payload)
+    return res.status(200).json(view(payload))
   } catch (error) {
-    if (cached?.payload) {
-      res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120')
-      res.setHeader('X-Home-Cache', 'STALE')
-      return res.status(200).json({ ...cached.payload, stale: true })
-    }
+    // A bundle past its five minutes stays unused: the client keeps its own copy and labels it as offline data.
     return res.status(502).json({
       error: 'Home bundle failed.',
       detail: error instanceof Error ? error.message : String(error),

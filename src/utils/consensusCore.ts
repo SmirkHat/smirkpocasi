@@ -210,6 +210,8 @@ export function publicSource(provider, value, status) {
     wetBulbTemperature: enriched.wetBulbTemperature,
     precipitation: enriched.precipitation,
     precipitationIntervalMinutes: enriched.precipitationIntervalMinutes ?? null,
+    precipitationObservedAt: enriched.precipitationObservedAt ?? null,
+    precipitationDistanceKm: enriched.precipitationDistanceKm ?? null,
     observedAt: enriched.observedAt ?? null,
     fetchedAt: enriched.fetchedAt ?? null,
     stationName: enriched.stationName ?? null,
@@ -581,11 +583,12 @@ export function buildCurrentRain(sources, now = Date.now()) {
   const observations = sources.filter((source) => OBSERVATION_SOURCE_IDS.has(source.id) && source.status === 'ok');
   const evidence = observations.flatMap((source) => {
     const value = numberOrNull(source.precipitation);
-    const observedAt = source.observedAt ? Date.parse(source.observedAt) : NaN;
+    const measuredAt = source.precipitationObservedAt ?? source.observedAt;
+    const observedAt = measuredAt ? Date.parse(measuredAt) : NaN;
     const ageMinutes = Number.isFinite(observedAt) ? Math.max(0, (now - observedAt) / 60000) : null;
     // The ČHMÚ 10-minute feed itself lags by about half an hour.
     const maxAge = source.id === 'chmi' ? 45 : 90;
-    const distanceKm = numberOrNull(source.distanceKm);
+    const distanceKm = numberOrNull(source.precipitationDistanceKm ?? source.distanceKm);
     if (value === null || ageMinutes === null || ageMinutes > maxAge) return [];
     // Rain is too local for a gauge further away to say anything about this place.
     if (distanceKm !== null && distanceKm > RAIN_GAUGE_MAX_DISTANCE_KM) return [];
@@ -594,8 +597,8 @@ export function buildCurrentRain(sources, now = Date.now()) {
       sourceName: source.name,
       value,
       intervalMinutes: source.precipitationIntervalMinutes ?? null,
-      observedAt: source.observedAt,
-      distanceKm: source.distanceKm ?? null,
+      observedAt: measuredAt,
+      distanceKm,
       ageMinutes: Math.round(ageMinutes),
       weight: (source.id === 'chmi' ? 1 : 0.6) * Math.exp(-(distanceKm ?? 0) / RAIN_GAUGE_MAX_DISTANCE_KM),
     }];

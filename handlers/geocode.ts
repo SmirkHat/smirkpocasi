@@ -9,6 +9,7 @@ const REVERSE_TIMEOUT_MS = 1500;
 const REVERSE_CACHE_MAX_ENTRIES = 500;
 const PHOTON_GRACE_MS = 350;
 const MAX_QUERY_LENGTH = 100;
+const SEARCH_TIMEOUT_MS = 4000;
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)';
 
 /** Prefer inhabited places over peaks / admin-only hits. */
@@ -347,7 +348,10 @@ async function fetchOpenMeteoSuggestions(query) {
     format: 'json'
   });
 
-  const response = await fetch(`${OPEN_METEO_GEOCODE_URL}?${params}`, { cache: 'no-store' });
+  const response = await fetch(`${OPEN_METEO_GEOCODE_URL}?${params}`, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+  });
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
@@ -369,6 +373,7 @@ async function fetchPhotonSuggestions(query) {
   });
 
   const response = await fetch(`${PHOTON_URL}?${params}`, {
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     headers: {
       Accept: 'application/json',
       'User-Agent': USER_AGENT,
@@ -398,6 +403,7 @@ async function fetchNominatimSuggestions(query) {
   });
 
   const response = await fetch(`${NOMINATIM_URL}?${params}`, {
+    signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
     headers: {
       Accept: 'application/json',
       'User-Agent': USER_AGENT,
@@ -548,7 +554,7 @@ async function handleReverse(req, res) {
     res.status(404).json({ error: 'Místo se nepodařilo pojmenovat.' });
     return;
   }
-  res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+  res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800');
   res.status(200).json(place);
 }
 
@@ -596,12 +602,17 @@ export default async function handler(req, res) {
       throw openMeteoResult.reason || photonResult.reason || new Error('Geocoding unavailable.');
     }
 
+    // One source down and nothing from the other is not proof that the place does not exist.
+    const incomplete = openMeteoResult.status === 'rejected' || photonResult.status === 'rejected';
     const ranked = [...merged]
       .sort((a, b) => rankSuggestion(a, queryNorms) - rankSuggestion(b, queryNorms))
       .map(publicSuggestion)
       .slice(0, 8);
 
-    res.setHeader('Cache-Control', 's-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader(
+      'Cache-Control',
+      incomplete ? 'no-store' : 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
+    );
     res.status(200).json(ranked);
   } catch (error) {
     res.status(error.statusCode || 502).json({

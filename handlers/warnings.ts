@@ -1,10 +1,7 @@
+import { createDataset } from '../src/server/dataset';
 import { orpCodeAt } from './orpAreas';
 
 const CAP_URL = 'https://vystrahy-cr.chmi.cz/data/XOCZ50_OKPR.xml';
-const CACHE_TTL = 10 * 60 * 1000;
-
-let cache = null;
-let cacheAt = 0;
 
 const SEVERITY_RANK = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1, Unknown: 0 };
 
@@ -77,26 +74,29 @@ function parseCap(xml) {
   return warnings;
 }
 
-async function loadWarnings() {
-  if (cache && Date.now() - cacheAt < CACHE_TTL) return cache;
+/** The feed changes a few times a day but weighs 1.5 MB, so an unchanged one is confirmed by a 304. */
+async function loadFeed(previous, signal) {
+  const headers: Record<string, string> = { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' };
+  if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified;
 
-  const response = await fetch(CAP_URL, {
-    cache: 'no-store',
-    headers: { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' }
-  });
+  const response = await fetch(CAP_URL, { cache: 'no-store', headers, signal });
+  if (previous && response.status === 304) return previous;
   if (!response.ok) throw new Error(`CAP fetch ${response.status}`);
   const xml = await response.text();
-  cache = parseCap(xml);
-  cacheAt = Date.now();
-  return cache;
+  // Even a quiet day lists a "Žádná výstraha" block per warning type. Anything less is an error page or a cut-off file.
+  if (!/<info>/i.test(xml) || !/<\/alert>\s*$/i.test(xml)) throw new Error('CAP feed is incomplete');
+  return { lastModified: response.headers.get('Last-Modified'), warnings: parseCap(xml) };
 }
+
+// Each warning carries its own validity, so an older copy is still true. Dropping it would hide a storm.
+export const warningsFeed = createDataset({ ttlMs: 10 * 60 * 1000, keepOnErrorMs: 60 * 60 * 1000, load: loadFeed });
 
 export default async function handler(req, res) {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
 
   try {
-    const all = await loadWarnings();
+    const { warnings: all } = await warningsFeed.current();
     const orpCode = Number.isFinite(lat) && Number.isFinite(lon) ? orpCodeAt(lat, lon) : null;
     const now = Date.now();
     const warnings = all

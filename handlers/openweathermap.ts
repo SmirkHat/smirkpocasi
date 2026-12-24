@@ -70,6 +70,14 @@ export default async function handler(req, res) {
       tasks.push(fetchJson(`${POLLUTION_URL}?${common}`));
     }
 
+    // One Call 3.0 — UV, dew point, reliable sunrise; ignored if the key lacks the product.
+    const onecallParams = new URLSearchParams(common);
+    onecallParams.set('exclude', 'minutely,alerts');
+    const wantsOnecall = parts.has('forecast') || parts.has('onecall') || parts.has('current');
+    const onecallPending = wantsOnecall
+      ? fetchJson(`${ONECALL_URL}?${onecallParams}`).catch(() => null)
+      : Promise.resolve(null);
+
     const settled = await Promise.allSettled(tasks);
     const bundle = {
       source: 'openweathermap',
@@ -84,16 +92,7 @@ export default async function handler(req, res) {
       if (result.status === 'fulfilled') bundle[label] = result.value;
     });
 
-    // One Call 3.0 — UV, dew point, reliable sunrise; ignore if key lacks the product.
-    if (parts.has('forecast') || parts.has('onecall') || parts.has('current')) {
-      try {
-        const onecallParams = new URLSearchParams(common);
-        onecallParams.set('exclude', 'minutely,alerts');
-        bundle.onecall = await fetchJson(`${ONECALL_URL}?${onecallParams}`);
-      } catch {
-        bundle.onecall = null;
-      }
-    }
+    bundle.onecall = await onecallPending;
 
     const hasAny = bundle.current || bundle.forecast || bundle.pollution || bundle.onecall;
     if (!hasAny) {

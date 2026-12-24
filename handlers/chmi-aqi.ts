@@ -1,16 +1,14 @@
+import { createDataset } from '../src/server/dataset';
+
 const META_URL = 'https://opendata.chmi.cz/air_quality/now/metadata/metadata.json';
 const DATA_URL = 'https://opendata.chmi.cz/air_quality/now/data/airquality_1h_avg_CZ.csv';
 
 const META_TTL = 24 * 60 * 60 * 1000;
 const DATA_TTL = 10 * 60 * 1000;
+const STATION_LIST_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const NEAREST_LIMIT = 10;
 const CANDIDATE_SCAN = 50;
 const MAX_STATION_KM = 80;
-
-let metaCache = null;
-let metaCacheAt = 0;
-let dataCache = null;
-let dataCacheAt = 0;
 
 function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -38,10 +36,8 @@ export function airQualityClass(id) {
   return AIR_QUALITY_CLASSES[id] ?? { label: 'Neúplná data', level: null, aqi: null };
 }
 
-async function getStations() {
-  if (metaCache && Date.now() - metaCacheAt < META_TTL) return metaCache;
-
-  const response = await fetch(META_URL);
+async function loadStations(_previous, signal) {
+  const response = await fetch(META_URL, { signal });
   if (!response.ok) throw new Error('AQI metadata fetch failed');
   const json = await response.json();
   const localities = json.data?.Localities || [];
@@ -70,15 +66,12 @@ async function getStations() {
     });
   }
 
-  metaCache = stations;
-  metaCacheAt = Date.now();
+  if (!stations.length) throw new Error('AQI metadata are empty');
   return stations;
 }
 
-async function getMeasurements() {
-  if (dataCache && Date.now() - dataCacheAt < DATA_TTL) return dataCache;
-
-  const response = await fetch(DATA_URL, { cache: 'no-store' });
+async function loadMeasurements(_previous, signal) {
+  const response = await fetch(DATA_URL, { cache: 'no-store', signal });
   if (!response.ok) throw new Error('AQI data fetch failed');
   const text = await response.text();
   const rows = new Map();
@@ -98,10 +91,12 @@ async function getMeasurements() {
     else entry.value = numeric;
   }
 
-  dataCache = rows;
-  dataCacheAt = Date.now();
+  if (!rows.size) throw new Error('AQI data are empty');
   return rows;
 }
+
+export const aqiStations = createDataset({ ttlMs: META_TTL, keepOnErrorMs: STATION_LIST_KEEP_MS, load: loadStations });
+export const aqiMeasurements = createDataset({ ttlMs: DATA_TTL, load: loadMeasurements });
 
 function stationReading(station, measurements) {
   const values: Record<string, number> = {};
@@ -167,7 +162,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const [stations, measurements] = await Promise.all([getStations(), getMeasurements()]);
+    const [stations, measurements] = await Promise.all([aqiStations.current(), aqiMeasurements.current()]);
     const ranked = stations
       .map((station) => ({ ...station, distanceKm: distanceKm(lat, lon, station.lat, station.lon) }))
       .sort((a, b) => a.distanceKm - b.distanceKm);

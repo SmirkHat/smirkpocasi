@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from './geocode'
 
 function call(query: Record<string, string>) {
-  const result: { status?: number; body?: any } = {}
+  const result: { status?: number; body?: any; cacheControl?: string } = {}
   const res = {
-    setHeader() {},
+    setHeader(name: string, value: string) {
+      if (name === 'Cache-Control') result.cacheControl = value
+    },
     status(code: number) {
       result.status = code
       return this
@@ -59,5 +61,31 @@ describe('/api/geocode reverse lookup', () => {
     mockUpstreams(null, null)
     expect((await call({ lat: '10.1004', lon: '10.1004' })).status).toBe(404)
     expect((await call({ lat: 'abc', lon: '10' })).status).toBe(400)
+  })
+})
+
+describe('/api/geocode search', () => {
+  const place = { name: 'Hodonín', latitude: 48.85, longitude: 17.13, country_code: 'CZ', feature_code: 'PPL', population: 24000 }
+
+  function mockSearch({ openMeteoUp }: { openMeteoUp: boolean }) {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (String(url).includes('open-meteo') && !openMeteoUp) return { ok: false, status: 503, json: async () => ({}) }
+      const payload = String(url).includes('open-meteo') ? { results: [place] } : String(url).includes('photon') ? { features: [] } : []
+      return { ok: true, status: 200, json: async () => payload }
+    })
+  }
+
+  it('lets caches keep a complete answer', async () => {
+    mockSearch({ openMeteoUp: true })
+    const { body, cacheControl } = await call({ q: 'Hodonín' })
+    expect(body[0].name).toBe('Hodonín')
+    expect(cacheControl).toContain('max-age=86400')
+  })
+
+  it('does not let "no such place" stick for a day when a source was down', async () => {
+    mockSearch({ openMeteoUp: false })
+    const { status, body, cacheControl } = await call({ q: 'Hodonín' })
+    expect({ status, body }).toEqual({ status: 200, body: [] })
+    expect(cacheControl).toBe('no-store')
   })
 })

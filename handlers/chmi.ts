@@ -1,12 +1,17 @@
+import { createDataset } from '../src/server/dataset';
+
 const METADATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/metadata/';
 const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
 
-let metaCache = null;
-let metaCacheAt = 0;
-const META_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const META_CACHE_TTL = 24 * 60 * 60 * 1000;
+const META_RETRY_TTL = 10 * 60 * 1000;
+const META_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+const MISSING_FILE_TTL = 10 * 60 * 1000;
+const MAX_MISSING_FILES = 2000;
 const MAX_STATION_ATTEMPTS = 20;
 const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
+const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
 
 function timestampMs(value) {
   const ms = Date.parse(value);
@@ -17,6 +22,10 @@ function latestMeasurement(values) {
   const measurements = measurementsFromValues(values);
   const latestTime = Object.keys(measurements).sort().reverse()[0];
   return latestTime ? measurements[latestTime] : null;
+}
+
+function hasValue(value) {
+  return value !== undefined && value !== null && value !== '';
 }
 
 function measurementIsFresh(measurement) {
@@ -45,55 +54,63 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function getMetadata() {
-  const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
-  if (metaCache && Date.now() - metaCacheAt < META_CACHE_TTL) return metaCache;
-
-  try {
-    // We try today's metadata, if fail try yesterday
-    const url = `${METADATA_BASE}meta1-${today}.json`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('Metadata fetch failed');
-    const json = await response.json();
-    const values = json.data?.data?.values || [];
-    
-    const stations = values.map(v => ({
-      wsi: v[0],
-      id: v[1],
-      name: v[2],
-      lon: v[3],
-      lat: v[4],
-      elevation: v[5]
-    }));
-
-    metaCache = stations;
-    metaCacheAt = Date.now();
-    return stations;
-  } catch (e) {
-    console.error('CHMI metadata error:', e.message);
-    // Try yesterday if today failed
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0].replace(/-/g, '');
-    try {
-      const url = `${METADATA_BASE}meta1-${yesterday}.json`;
-      const response = await fetch(url);
-      const json = await response.json();
-      const stations = json.data?.data?.values.map(v => ({ wsi: v[0], id: v[1], name: v[2], lon: v[3], lat: v[4], elevation: v[5] }));
-      metaCache = stations;
-      metaCacheAt = Date.now();
-      return stations;
-    } catch {
-      return [];
-    }
-  }
+async function loadMetadata(kind, day, signal) {
+  const response = await fetch(`${METADATA_BASE}${kind}-${day}.json`, { signal });
+  if (!response.ok) throw new Error(`Metadata fetch failed (${response.status})`);
+  const values = (await response.json()).data?.data?.values || [];
+  if (!values.length) throw new Error('Metadata are empty');
+  return values;
 }
+
+/** WSI of every station that reports the element every ten minutes, or null when the list does not say. */
+function stationsReporting(element, sensors) {
+  const reporting = sensors.filter(([type, , code]) => type === '10M' && code === element).map(([, wsi]) => wsi);
+  return reporting.length ? new Set(reporting) : null;
+}
+
+async function loadStationList(day, signal) {
+  const [stations, sensors] = await Promise.all([
+    loadMetadata('meta1', day, signal),
+    loadMetadata('meta2', day, signal).catch(() => []),
+  ]);
+  const thermometers = stationsReporting('T', sensors);
+  const gauges = stationsReporting('SRA10M', sensors);
+  return {
+    knowsSensors: Boolean(thermometers && gauges),
+    stations: stations.map(([wsi, id, name, lon, lat, elevation]) => ({
+      wsi, id, name, lon, lat, elevation,
+      hasThermometer: thermometers?.has(wsi) ?? true,
+      hasGauge: gauges?.has(wsi) ?? true,
+    })),
+  };
+}
+
+/** Today's list appears only after midnight UTC; until then yesterday's is the current one. */
+export const chmiStations = createDataset({
+  // Without the sensor list every station has to be tried, so that state is not kept for a day.
+  ttlMs: ({ knowsSensors }) => (knowsSensors ? META_CACHE_TTL : META_RETRY_TTL),
+  keepOnErrorMs: META_KEEP_MS,
+  load: (_previous, signal) =>
+    loadStationList(dayStamp(), signal).catch(() => loadStationList(dayStamp(1), signal)),
+});
 
 function dayStamp(offsetDays = 0) {
   return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
 }
 
+// Some listed stations publish no 10-minute file. Asking them one by one delayed the first one that does.
+const missingFiles = new Map<string, number>();
+
+function rememberMissing(file) {
+  if (missingFiles.size >= MAX_MISSING_FILES) missingFiles.clear();
+  missingFiles.set(file, Date.now() + MISSING_FILE_TTL);
+}
+
 async function fetchStationData(station, day) {
-  const dataUrl = `${DATA_BASE}10m-${station.wsi}-${day}.json`;
-  const response = await fetch(dataUrl);
+  const file = `10m-${station.wsi}-${day}.json`;
+  if (Date.now() < (missingFiles.get(file) ?? 0)) return null;
+  const response = await fetch(`${DATA_BASE}${file}`);
+  if (response.status === 404) rememberMissing(file);
   if (!response.ok) return null;
 
   const json = await response.json();
@@ -101,6 +118,33 @@ async function fetchStationData(station, day) {
   if (!values.length) return null;
 
   return values;
+}
+
+/** The first station in the given order with a fresh value of the element. */
+async function firstMeasuring(stations, element, readStation) {
+  for (const day of [dayStamp(), dayStamp(1)]) {
+    for (const station of stations) {
+      const values = await readStation(station, day);
+      const latest = values && latestMeasurement(values);
+      if (measurementIsFresh(latest) && hasValue(latest[element])) return { station, day, values, latest };
+    }
+  }
+  return null;
+}
+
+/**
+ * Rain from the closest gauge that is no further than the thermometer and has not fallen behind it.
+ * A gauge that went silent hours ago would otherwise report its last shower as rain falling now.
+ */
+async function rainNear(gauges, thermometer, readStation) {
+  const oldestAllowed = timestampMs(thermometer.latest.dt) - MAX_GAUGE_LAG_MS;
+  for (const station of gauges) {
+    if (station.dist > thermometer.station.dist) break;
+    const values = await readStation(station, thermometer.day);
+    const latest = values && latestMeasurement(values);
+    if (latest && hasValue(latest.SRA10M) && timestampMs(latest.dt) >= oldestAllowed) return { station, latest };
+  }
+  return thermometer;
 }
 
 export default async function handler(req, res) {
@@ -112,8 +156,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const stations = await getMetadata();
-    if (!stations.length) throw new Error('Nepodařilo se načíst seznam stanic.');
+    const { stations } = await chmiStations.current();
 
     const userLat = Number(lat);
     const userLon = Number(lon);
@@ -124,26 +167,22 @@ export default async function handler(req, res) {
       .sort((a, b) => a.dist - b.dist)
       .slice(0, MAX_STATION_ATTEMPTS);
 
-    let nearest = null;
-    let values = [];
-    let latest = null;
+    // Both searches usually end at the same station, whose file has over 100 KB.
+    const files = new Map();
+    const readStation = (station, day) => {
+      const key = `${station.wsi}-${day}`;
+      if (!files.has(key)) files.set(key, fetchStationData(station, day));
+      return files.get(key);
+    };
+    const gauges = nearestStations.filter((station) => station.hasGauge);
+    // Usually the one that is needed, so its download need not wait for the thermometer.
+    if (gauges.length) readStation(gauges[0], dayStamp()).catch(() => undefined);
 
-    for (const day of [dayStamp(), dayStamp(1)]) {
-      for (const station of nearestStations) {
-        const stationValues = await fetchStationData(station, day);
-        if (!stationValues) continue;
-        const candidate = latestMeasurement(stationValues);
-        if (!measurementIsFresh(candidate)) continue;
-
-        nearest = station;
-        values = stationValues;
-        latest = candidate;
-        break;
-      }
-      if (nearest) break;
-    }
-
-    if (!nearest || !latest) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
+    // More than a third of the stations are bare rain gauges, and the closest one often is.
+    const thermometer = await firstMeasuring(nearestStations.filter((station) => station.hasThermometer), 'T', readStation);
+    if (!thermometer) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
+    const { station: nearest, values, latest } = thermometer;
+    const rain = await rainNear(gauges, thermometer, readStation);
 
     const measurements = measurementsFromValues(values);
     const sortedTimes = Object.keys(measurements).sort().reverse();
@@ -163,7 +202,9 @@ export default async function handler(req, res) {
         pressure: latest.P,
         windSpeed: latest.F,
         windDirection: latest.D,
-        precipitation: latest.SRA10M,
+        precipitation: rain.latest.SRA10M,
+        precipitationTime: rain.latest.dt,
+        precipitationDistance: rain.station.dist,
         windGust: latest.Fmax
       },
       history: sortedTimes.slice(0, 12).map(t => ({

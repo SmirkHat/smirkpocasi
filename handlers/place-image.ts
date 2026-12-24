@@ -14,6 +14,10 @@ const THUMB_WIDTH = 1920;
 const MAX_NAME_LENGTH = 200;
 /** In-process cache — survives warm instances; CDN also gets s-maxage below. */
 const MEMORY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+// Nothing found, or only a web search hit, often means that Wikimedia was down for a moment.
+const WEAK_RESULT_TTL_MS = 60 * 60 * 1000;
+const WEB_SEARCH_SOURCES = new Set(['DuckDuckGo (web)', 'Bing (web)']);
+const UPSTREAM_TIMEOUT_MS = 5000;
 const MEMORY_MAX_ENTRIES = 400;
 const memoryCache = new Map();
 const inFlight = new Map();
@@ -26,10 +30,19 @@ function memoryCacheKey(lat, lon, name) {
   return `${Number(lat).toFixed(3)},${Number(lon).toFixed(3)}:${title}`;
 }
 
+function isWeakResult(payload) {
+  return !payload.imageUrl || WEB_SEARCH_SOURCES.has(payload.source);
+}
+
+function cacheControl(payload) {
+  if (isWeakResult(payload)) return 'public, max-age=3600, s-maxage=3600';
+  return 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800';
+}
+
 function readMemoryCache(key) {
   const cached = memoryCache.get(key);
   if (!cached) return null;
-  if (Date.now() - cached.at >= MEMORY_TTL_MS) {
+  if (Date.now() - cached.at >= (isWeakResult(cached.payload) ? WEAK_RESULT_TTL_MS : MEMORY_TTL_MS)) {
     memoryCache.delete(key);
     return null;
   }
@@ -273,6 +286,7 @@ function isGpsPlace(name) {
 
 async function fetchJson(url) {
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     headers: {
       'Accept': 'application/json',
       'User-Agent': USER_AGENT
@@ -1008,7 +1022,7 @@ export default async function handler(req, res) {
   const key = memoryCacheKey(lat, lon, name);
   const cached = readMemoryCache(key);
   if (cached) {
-    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', cacheControl(cached));
     res.setHeader('X-Place-Image-Cache', 'HIT');
     res.status(200).json(cached);
     return;
@@ -1023,7 +1037,7 @@ export default async function handler(req, res) {
     const image = await pending;
     const payload = image || { imageUrl: null };
     writeMemoryCache(key, payload);
-    res.setHeader('Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    res.setHeader('Cache-Control', cacheControl(payload));
     res.setHeader('X-Place-Image-Cache', 'MISS');
     res.status(200).json(payload);
   } catch (error) {

@@ -30,6 +30,7 @@ import { numberOrNull } from '../utils/weatherMath'
 import type { LegacyHandler } from './adaptVercelHandler'
 import { runLegacyJson } from './runLegacyHandler'
 import { settleWithQuorum } from './settleWithQuorum'
+import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from './sharedRuns'
 
 import handlerAccuweather from '../../handlers/accuweather'
 import handlerAladin from '../../handlers/aladin'
@@ -62,14 +63,17 @@ const OPEN_METEO_HOST = 'https://api.open-meteo.com'
 const ENSEMBLE_METEO_HOST = 'https://ensemble-api.open-meteo.com'
 const PROVIDER_TIMEOUT_MS = 4500
 const SECONDARY_TIMEOUT_MS = 3000
-// One slow upstream must not hold the page: past this point we answer as soon as enough models are in.
+// A late source must not hold the page, but an answer that visibly changes with the follow-up is worse than a slow
+// one. Replayed on 13 recorded places, the temperature on screen never changed when 5 % of the model weight was late.
 const SOFT_DEADLINE_MS = 1100
+const LATE_WEIGHT_SHARE = 0.05
+// Any eight models are only good enough in an outage: with random eights it changed in 35 % of the replays.
+const OUTAGE_DEADLINE_MS = 2500
 const FORECAST_QUORUM = 8
+const NATIONAL_STATION_IDS = new Set(['chmi', 'shmu', 'geosphere', 'imgw', 'brightsky'])
 // Late answers land here too, so the follow-up request is complete and instant.
 const MODEL_CACHE_MS = 5 * 60 * 1000
 const STATION_CACHE_MS = 3 * 60 * 1000
-const FAILURE_CACHE_MS = 45 * 1000
-const MAX_CACHED_RUNS = 600
 
 const CURRENT_FIELDS = [
   'temperature_2m',
@@ -86,6 +90,16 @@ const CURRENT_FIELDS = [
   'cloud_cover',
   'visibility',
   'uv_index',
+].join(',')
+
+// What the merged forecast reads. The rest of an hour matters only for models without a `current` block.
+const FORECAST_FIELDS = [
+  'temperature_2m',
+  'precipitation',
+  'precipitation_probability',
+  'weather_code',
+  'wind_speed_10m',
+  'wind_direction_10m',
 ].join(',')
 
 const ENSEMBLE_MEAN_FIELDS = [
@@ -107,14 +121,12 @@ const ENSEMBLE_MEAN_FIELDS = [
 ].join(',')
 
 type Normalizer = (data: unknown) => unknown
-type ProviderRun = { startedAt: number; ttlMs: number; promise: Promise<any> }
 
-const providerRuns = new Map<string, ProviderRun>()
 // Open-Meteo answers 429 to bursts: 3-4 refusals per load with every model at once, about one at six parallel,
 // none at four. Refused models fell out of the consensus and the failure stayed cached for 45 s.
 const openMeteoSlot = createParallelLimit(4)
 
-const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer }> = {
+const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer; query?: Record<string, string> }> = {
   chmi: { handler: handlerChmi, normalize: normalizeCHMI },
   aviation: { handler: handlerAviation, normalize: normalizeAviation },
   shmu: { handler: handlerShmu, normalize: normalizeNeighborStation },
@@ -133,7 +145,8 @@ const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Norma
   inpocasi: { handler: handlerInpocasi, normalize: normalizeInpocasiStation },
   weatherapi: { handler: handlerWeatherapi, normalize: normalizeWeatherApi },
   pirateweather: { handler: handlerPirateweather, normalize: normalizePirateWeather },
-  openweathermap: { handler: handlerOpenweathermap, normalize: normalizeOpenWeatherMap },
+  // Air pollution is a separate paid call that the home bundle already makes for the air quality tile.
+  openweathermap: { handler: handlerOpenweathermap, normalize: normalizeOpenWeatherMap, query: { parts: 'current,forecast' } },
   tomorrowio: { handler: handlerTomorrowio, normalize: normalizeTomorrowio },
   meteosource: { handler: handlerMeteosource, normalize: normalizeMeteosource },
   xweather: { handler: handlerXweather, normalize: normalizeXweather },
@@ -176,18 +189,23 @@ function fetchOpenMeteoJson(url: string) {
   return openMeteoSlot(() => requestOpenMeteoJson(url))
 }
 
+/** Open-Meteo counts every variable against the daily quota, so nothing is asked for that nobody reads. */
+export function openMeteoFields(endpoint: string) {
+  // The ECMWF endpoint never sends `current`; its "now" is interpolated from the hours, which need every field.
+  return endpoint === '/v1/ecmwf' ? { hourly: CURRENT_FIELDS } : { current: CURRENT_FIELDS, hourly: FORECAST_FIELDS }
+}
+
 async function fetchOpenMeteoModelServer(location: { lat: number; lon: number }, provider: { endpoint?: string; model?: string }) {
   const params = new URLSearchParams({
     latitude: String(location.lat),
     longitude: String(location.lon),
-    current: CURRENT_FIELDS,
-    hourly: CURRENT_FIELDS,
+    ...openMeteoFields(provider.endpoint),
     daily: 'sunrise,sunset',
     timezone: 'Europe/Prague',
     forecast_days: '7',
   })
   if (provider.model) params.set('models', provider.model)
-  return normalizeOpenMeteo(await fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`))
+  return fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`)
 }
 
 async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number }, provider: { model?: string }) {
@@ -200,40 +218,7 @@ async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number
     timezone: 'Europe/Prague',
     forecast_days: '7',
   })
-  return normalizeOpenMeteo(await fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`))
-}
-
-function pruneProviderRuns(now: number) {
-  for (const [key, run] of providerRuns) {
-    if (now - run.startedAt >= run.ttlMs) providerRuns.delete(key)
-  }
-  while (providerRuns.size >= MAX_CACHED_RUNS) {
-    providerRuns.delete(providerRuns.keys().next().value as string)
-  }
-}
-
-/** Shares one upstream call between concurrent requests and recent repeats for the same ~1 km cell. */
-function cachedProviderRun(
-  provider: (typeof PROVIDERS)[number],
-  location: { lat: number; lon: number },
-  run: () => Promise<unknown>,
-) {
-  const key = `${provider.id}:${location.lat.toFixed(2)},${location.lon.toFixed(2)}`
-  const now = Date.now()
-  const existing = providerRuns.get(key)
-  if (existing && now - existing.startedAt < existing.ttlMs) return existing.promise
-
-  const entry: ProviderRun = {
-    startedAt: now,
-    ttlMs: OBSERVATION_SOURCE_IDS.has(provider.id) ? STATION_CACHE_MS : MODEL_CACHE_MS,
-    promise: run(),
-  }
-  entry.promise.catch(() => {
-    entry.ttlMs = FAILURE_CACHE_MS
-  })
-  pruneProviderRuns(now)
-  providerRuns.set(key, entry)
-  return entry.promise
+  return fetchOpenMeteoJson(`${ENSEMBLE_METEO_HOST}/v1/ensemble?${params}`)
 }
 
 const NO_COVERAGE = { providerStatus: 'not-applicable', error: 'Zdroj nemá pro tuto polohu pokrytí.' }
@@ -244,39 +229,51 @@ function noCoverageIfOutsideGrid(error: Error) {
   throw error
 }
 
+function isOpenMeteoModel(provider: (typeof PROVIDERS)[number]) {
+  return Boolean(provider.endpoint) || String(provider.model ?? '').includes('ensemble')
+}
+
+/** Cached raw and read again on every use: ensembles have no `current`, their "now" is a point between two hours. */
+async function fetchOpenMeteoProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
+  const request = provider.endpoint ? fetchOpenMeteoModelServer : fetchOpenMeteoEnsembleServer
+  const data = await sharedRun(
+    provider.id,
+    location,
+    () => withTimeout(request(location, provider).catch(noCoverageIfOutsideGrid), timeoutMs(provider), provider.name),
+    untilNextOpenMeteoStep,
+  )
+  return data === NO_COVERAGE ? data : normalizeOpenMeteo(data)
+}
+
 async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
   if (!locationInCoverage(provider, location)) return NO_COVERAGE
+  if (isOpenMeteoModel(provider)) return fetchOpenMeteoProvider(provider, location)
 
-  const budget = timeoutMs(provider)
   const controller = provider.id === 'opensensemap' ? new AbortController() : null
   const run = async () => {
     if (provider.id === 'brightsky') return fetchBrightsky(location)
     if (provider.id === 'opensensemap') return fetchOpenSenseMap(location, { signal: controller?.signal })
-
-    if (typeof provider.model === 'string' && String(provider.model).includes('ensemble')) {
-      return fetchOpenMeteoEnsembleServer(location, provider)
-    }
-    if (provider.endpoint) {
-      return fetchOpenMeteoModelServer(location, provider).catch(noCoverageIfOutsideGrid)
-    }
 
     const wired = PROXY_PROVIDERS[provider.id]
     if (!wired) throw new Error(`No server fetch for ${provider.id}`)
     const raw = await runLegacyJson(wired.handler, {
       lat: String(location.lat),
       lon: String(location.lon),
+      ...wired.query,
     })
     return wired.normalize(raw)
   }
 
   // The budget belongs to the shared run, not each request: a hung upstream fails once for everybody.
-  return cachedProviderRun(provider, location, async () => {
+  const runWithBudget = async () => {
     try {
-      return await withTimeout(run(), budget, provider.name)
+      return await withTimeout(run(), timeoutMs(provider), provider.name)
     } finally {
       controller?.abort()
     }
-  })
+  }
+  const isStation = OBSERVATION_SOURCE_IDS.has(provider.id)
+  return sharedRun(provider.id, location, runWithBudget, expiresAfter(isStation ? STATION_CACHE_MS : MODEL_CACHE_MS))
 }
 
 function isForecastAnswer(provider: (typeof PROVIDERS)[number], result: any) {
@@ -297,6 +294,23 @@ export async function fetchProviderValues(
   return providers.map((provider, index) => ({ provider, result: settled[index] }))
 }
 
+/** True when only a small part of the model weight is late and every national station network has answered. */
+export function hasEssentialSources(
+  providers: { id: string; weight?: number }[],
+  isSettled: (index: number) => boolean,
+) {
+  let total = 0
+  let late = 0
+  for (const [index, provider] of providers.entries()) {
+    const weight = numberOrNull(provider.weight) ?? 0
+    total += weight
+    if (isSettled(index)) continue
+    if (NATIONAL_STATION_IDS.has(provider.id)) return false
+    late += weight
+  }
+  return late <= total * LATE_WEIGHT_SHARE
+}
+
 /**
  * Fan-in all enabled providers in-process and build consensus.
  * `partial` tells the client that stragglers were left out and a follow-up request will include them.
@@ -312,10 +326,12 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     }
   })
 
-  await settleWithQuorum(
-    tasks,
-    () => enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM,
-    SOFT_DEADLINE_MS,
-  )
+  const inRange = enabled.map((provider) => (locationInCoverage(provider, location) ? provider : { id: provider.id, weight: 0 }))
+  const hasQuorum = () =>
+    enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
+  await settleWithQuorum(tasks, [
+    { afterMs: SOFT_DEADLINE_MS, ready: () => hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null) },
+    { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
+  ])
   return { ...buildResult(settled), partial: settled.includes(null) }
 }

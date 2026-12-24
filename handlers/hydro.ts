@@ -23,6 +23,8 @@ import {
   CA_BOUNDS,
   CH_BOUNDS,
 } from './hydroIntl';
+import { createDataset } from '../src/server/dataset';
+import { expiresAfter, sharedRun } from '../src/server/sharedRuns';
 const OPENDATA_META_URL = 'https://opendata.chmi.cz/hydrology/now/metadata/meta1.json';
 const OPENDATA_DATA_BASE = 'https://opendata.chmi.cz/hydrology/now/data/';
 const INPOCASI_HYDRO_URL = 'https://www.in-pocasi.cz/stavy-rek/ajax/stations.json.php';
@@ -35,26 +37,15 @@ const SHMU_TOOLTIP_URL = 'https://www.shmu.sk/popups/hydro/vodne_toky/tooltip.ph
 const SHMU_DETAIL_URL = 'https://www.shmu.sk/sk/?page=1&id=hydro_vod_all&station_id=';
 const SHMU_UA = { 'User-Agent': 'SmirkPocasi/1.0', Accept: 'text/html,application/json' };
 
-let metaCache = null;
-let metaCacheAt = 0;
 const META_CACHE_TTL = 60 * 60 * 1000;
-
-let inpocasiCache = null;
-let inpocasiCacheAt = 0;
+const META_KEEP_MS = 24 * 60 * 60 * 1000;
 const INPOCASI_TTL = 5 * 60 * 1000;
-
-let pegelCache = null;
-let pegelCacheAt = 0;
 const PEGEL_TTL = 15 * 60 * 1000;
-
-let shmuGeoCache = null;
-let shmuGeoCacheAt = 0;
 // The same file carries the current flood level, so it must not be cached like coordinates.
 const SHMU_GEO_TTL = 5 * 60 * 1000;
-
-let shmuLevelsCache = null;
-let shmuLevelsCacheAt = 0;
 const SHMU_LEVELS_TTL = 5 * 60 * 1000;
+const STATION_TTL = 5 * 60 * 1000;
+const STATION_TIMEOUT_MS = 5000;
 
 const MAX_STATION_KM = 150;
 const HISTORY_POINTS = 24;
@@ -186,33 +177,37 @@ function enrichMetrics(station) {
   };
 }
 
+async function loadMetadata(_previous, signal) {
+  const response = await fetch(OPENDATA_META_URL, { signal });
+  if (!response.ok) throw new Error('Metadata fetch failed');
+  const json = await response.json();
+  const values = json.data?.data?.values || [];
+  const stations = values.map((v) => ({
+    objID: v[0],
+    dbc: v[1],
+    name: v[2],
+    river: v[3],
+    lat: Number(v[4]),
+    lon: Number(v[5]),
+    spaLimits: {
+      spa1: spaLevel(v[10]),
+      spa2: spaLevel(v[11]),
+      spa3: spaLevel(v[12]),
+      spa4: spaLevel(v[13]),
+      dry: spaLevel(v[9]) ?? finite(v[9]),
+    },
+    flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
+    limitsApplyToFlow: v[6] === 'Q',
+  }));
+  if (!stations.length) throw new Error('Metadata are empty');
+  return { stations };
+}
+
+const hydroMetadata = createDataset({ ttlMs: META_CACHE_TTL, keepOnErrorMs: META_KEEP_MS, load: loadMetadata });
+
 async function getMetadata() {
-  if (metaCache && Date.now() - metaCacheAt < META_CACHE_TTL) return metaCache;
   try {
-    const response = await fetch(OPENDATA_META_URL);
-    if (!response.ok) throw new Error('Metadata fetch failed');
-    const json = await response.json();
-    const values = json.data?.data?.values || [];
-    const stations = values.map((v) => ({
-      objID: v[0],
-      dbc: v[1],
-      name: v[2],
-      river: v[3],
-      lat: Number(v[4]),
-      lon: Number(v[5]),
-      spaLimits: {
-        spa1: spaLevel(v[10]),
-        spa2: spaLevel(v[11]),
-        spa3: spaLevel(v[12]),
-        spa4: spaLevel(v[13]),
-        dry: spaLevel(v[9]) ?? finite(v[9]),
-      },
-      flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
-      limitsApplyToFlow: v[6] === 'Q',
-    }));
-    metaCache = { stations };
-    metaCacheAt = Date.now();
-    return metaCache;
+    return await hydroMetadata.current();
   } catch (e) {
     console.error('Hydro metadata error:', e.message);
     return { stations: [] };
@@ -256,11 +251,16 @@ function gaugeAt(meta, lat, lon) {
   return nearest;
 }
 
+async function loadStationFile(objID) {
+  const response = await fetch(`${OPENDATA_DATA_BASE}${objID}.json`, { signal: AbortSignal.timeout(STATION_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`Hydro station HTTP ${response.status}`);
+  return response.json();
+}
+
 async function fetchOpenDataStation(station) {
   try {
-    const response = await fetch(`${OPENDATA_DATA_BASE}${station.objID}.json`);
-    if (!response.ok) return null;
-    const json = await response.json();
+    const { objID } = station;
+    const json = await sharedRun(`hydro-${objID}`, station, () => loadStationFile(objID), expiresAfter(STATION_TTL));
     const series = json.objList?.[0]?.tsList || [];
     const heightSeries = series.find((s) => s.tsConID === 'H')?.tsData || [];
     const flowSeries = series.find((s) => s.tsConID === 'Q')?.tsData || [];
@@ -304,17 +304,18 @@ function nearestGauges(meta, lat, lon) {
     .slice(0, 8);
 }
 
-async function ensureInpocasiCache() {
-  if (inpocasiCache && Date.now() - inpocasiCacheAt < INPOCASI_TTL) return inpocasiCache;
-  const response = await fetch(INPOCASI_HYDRO_URL, {
-    headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
-  });
-  if (!response.ok) return [];
-  const json = await response.json();
-  inpocasiCache = Array.isArray(json.points) ? json.points : [];
-  inpocasiCacheAt = Date.now();
-  return inpocasiCache;
-}
+const inpocasiGauges = createDataset({
+  ttlMs: INPOCASI_TTL,
+  load: async (_previous, signal) => {
+    const response = await fetch(INPOCASI_HYDRO_URL, {
+      signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
+    });
+    if (!response.ok) throw new Error(`In-počasí HTTP ${response.status}`);
+    const json = await response.json();
+    return Array.isArray(json.points) ? json.points : [];
+  },
+});
 
 /** The feed's `z` looks like a flood level but is not: every non-zero one compared with ČHMÚ's limits was false. */
 function parseInpocasiPoint(p, lat, lon, meta) {
@@ -353,7 +354,7 @@ function parseInpocasiPoint(p, lat, lon, meta) {
 async function fetchInpocasiHydro(lat, lon, meta) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   try {
-    const points = await ensureInpocasiCache();
+    const points = await inpocasiGauges.current();
     return points
       .map((p) => parseInpocasiPoint(p, lat, lon, meta))
       .filter(Boolean)
@@ -368,7 +369,7 @@ async function fetchInpocasiHydro(lat, lon, meta) {
 /** CZ In-počasí gauges for the map. */
 async function fetchInpocasiMapStations(lat, lon, meta) {
   try {
-    const points = await ensureInpocasiCache();
+    const points = await inpocasiGauges.current();
     return points
       .map((p) => parseInpocasiPoint(p, lat, lon, meta))
       .filter((s) => s && (s._dist == null || s._dist <= MAP_RADIUS_KM));
@@ -377,17 +378,18 @@ async function fetchInpocasiMapStations(lat, lon, meta) {
   }
 }
 
-async function getPegelStations() {
-  if (pegelCache && Date.now() - pegelCacheAt < PEGEL_TTL) return pegelCache;
-  const response = await fetch(PEGEL_STATIONS_URL, {
-    headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
-  });
-  if (!response.ok) throw new Error(`PEGELONLINE HTTP ${response.status}`);
-  const json = await response.json();
-  pegelCache = Array.isArray(json) ? json : [];
-  pegelCacheAt = Date.now();
-  return pegelCache;
-}
+const pegelStations = createDataset({
+  ttlMs: PEGEL_TTL,
+  load: async (_previous, signal) => {
+    const response = await fetch(PEGEL_STATIONS_URL, {
+      signal,
+      headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
+    });
+    if (!response.ok) throw new Error(`PEGELONLINE HTTP ${response.status}`);
+    const json = await response.json();
+    return Array.isArray(json) ? json : [];
+  },
+});
 
 function pegelChar(timeseries, shortname) {
   const chars = timeseries?.characteristicValues || [];
@@ -452,7 +454,7 @@ async function fetchPegelonlineNearby(lat, lon) {
   if (!inBounds(lat, lon, DE_BOUNDS) && distanceKm(lat, lon, 51.0, 10.5) > 220) return [];
 
   try {
-    const all = await getPegelStations();
+    const all = await pegelStations.current();
     const nearby = all
       .map((s) => mapPegelStation(s, lat, lon))
       .filter(Boolean)
@@ -478,7 +480,7 @@ async function fetchPegelMapStations(lat, lon) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   if (!inBounds(lat, lon, DE_BOUNDS) && distanceKm(lat, lon, 51.0, 10.5) > 220) return [];
   try {
-    const all = await getPegelStations();
+    const all = await pegelStations.current();
     return all
       .map((s) => {
         const raw = mapPegelStation(s, lat, lon);
@@ -493,10 +495,10 @@ async function fetchPegelMapStations(lat, lon) {
   }
 }
 
-async function getShmuGeojson() {
-  if (shmuGeoCache && Date.now() - shmuGeoCacheAt < SHMU_GEO_TTL) return shmuGeoCache;
+async function loadShmuGeojson(_previous, signal) {
   const response = await fetch(`${SHMU_GEOJSON_URL}?ac=${Math.floor(Date.now() / 60000)}`, {
     headers: SHMU_UA,
+    signal,
   });
   if (!response.ok) throw new Error(`SHMÚ GeoJSON HTTP ${response.status}`);
   const json = await response.json();
@@ -522,14 +524,11 @@ async function getShmuGeojson() {
       floodLevel: Number(feature.properties?.status) === 0 ? null : finite(feature.properties?.pa),
     });
   }
-  shmuGeoCache = byId;
-  shmuGeoCacheAt = Date.now();
   return byId;
 }
 
-async function getShmuOverviewLevels() {
-  if (shmuLevelsCache && Date.now() - shmuLevelsCacheAt < SHMU_LEVELS_TTL) return shmuLevelsCache;
-  const response = await fetch(SHMU_OVERVIEW_URL, { headers: SHMU_UA });
+async function loadShmuLevels(_previous, signal) {
+  const response = await fetch(SHMU_OVERVIEW_URL, { headers: SHMU_UA, signal });
   if (!response.ok) throw new Error(`SHMÚ overview HTTP ${response.status}`);
   const html = await response.text();
   const byId = new Map();
@@ -547,10 +546,11 @@ async function getShmuOverviewLevels() {
       height,
     });
   }
-  shmuLevelsCache = byId;
-  shmuLevelsCacheAt = Date.now();
   return byId;
 }
+
+const shmuGeojson = createDataset({ ttlMs: SHMU_GEO_TTL, load: loadShmuGeojson });
+const shmuLevels = createDataset({ ttlMs: SHMU_LEVELS_TTL, load: loadShmuLevels });
 
 function parseShmuSpaFromHtml(html) {
   const spa = { spa1: null, spa2: null, spa3: null };
@@ -587,28 +587,29 @@ function parseShmuTempFromDetail(html) {
   return m ? numberFrom(m[1]) : null;
 }
 
+/** Kept separately, so that one failed page does not cost the other one's data. */
+async function readShmuPage(id, station, url, parsePage) {
+  const run = async () => {
+    const response = await fetch(url, { headers: SHMU_UA, signal: AbortSignal.timeout(STATION_TIMEOUT_MS) });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return parsePage(await response.text());
+  };
+  return sharedRun(id, station, run, expiresAfter(STATION_TTL)).catch((e) => {
+    console.error(`SHMÚ ${id}:`, e.message);
+    return null;
+  });
+}
+
 async function enrichShmuStation(base) {
   const id = base.shmuId || String(base.id).replace(/^shmu-/, '');
-  let spa = { spa1: null, spa2: null, spa3: null };
-  let history = [];
-  let waterTemperature = null;
-
-  try {
-    const [tipRes, detailRes] = await Promise.all([
-      fetch(`${SHMU_TOOLTIP_URL}?id=${id}&ac=${Math.floor(Date.now() / 60000)}`, { headers: SHMU_UA }),
-      fetch(`${SHMU_DETAIL_URL}${id}`, { headers: SHMU_UA }),
-    ]);
-    if (tipRes.ok) {
-      history = parseShmuHistoryFromTooltip(await tipRes.text());
-    }
-    if (detailRes.ok) {
-      const detailHtml = await detailRes.text();
-      spa = parseShmuSpaFromHtml(detailHtml);
-      waterTemperature = parseShmuTempFromDetail(detailHtml);
-    }
-  } catch (e) {
-    console.error('SHMÚ enrich error:', e.message);
-  }
+  const [history, detail] = await Promise.all([
+    readShmuPage(`shmu-history-${id}`, base, `${SHMU_TOOLTIP_URL}?id=${id}&ac=${Math.floor(Date.now() / 60000)}`, parseShmuHistoryFromTooltip),
+    readShmuPage(`shmu-detail-${id}`, base, `${SHMU_DETAIL_URL}${id}`, (html) => ({
+      spa: parseShmuSpaFromHtml(html),
+      waterTemperature: parseShmuTempFromDetail(html),
+    })),
+  ]);
+  const spa = detail?.spa ?? { spa1: null, spa2: null, spa3: null };
 
   const height = finite(base.height);
   return enrichMetrics({
@@ -618,8 +619,8 @@ async function enrichShmuStation(base) {
     spa2: spa.spa2,
     spa3: spa.spa3,
     dry: null,
-    history,
-    waterTemperature,
+    history: history ?? [],
+    waterTemperature: detail?.waterTemperature ?? null,
     floodLevel: base.floodLevel ?? computeFloodLevel(height, spa),
     spaPct: percentOf(height, spa.spa1),
     fillReference: 'SPA1',
@@ -634,7 +635,7 @@ async function fetchShmuNearby(lat, lon) {
   if (!inBounds(lat, lon, SK_BOUNDS) && distanceKm(lat, lon, 48.7, 19.5) > 220) return [];
 
   try {
-    const [geo, levels] = await Promise.all([getShmuGeojson(), getShmuOverviewLevels()]);
+    const [geo, levels] = await Promise.all([shmuGeojson.current(), shmuLevels.current()]);
     const nearby = [];
     for (const [id, station] of geo) {
       const dist = distanceKm(lat, lon, station.lat, station.lon);
@@ -671,7 +672,7 @@ async function fetchShmuMapStations(lat, lon) {
   }
 
   try {
-    const [geo, levels] = await Promise.all([getShmuGeojson(), getShmuOverviewLevels()]);
+    const [geo, levels] = await Promise.all([shmuGeojson.current(), shmuLevels.current()]);
     const out = [];
     for (const [id, station] of geo) {
       const dist = distanceKm(lat, lon, station.lat, station.lon);
@@ -800,6 +801,8 @@ export default async function handler(req, res) {
     if (wantCz) {
       tasks.push((async () => {
         const meta = await getMetadata();
+        // Started here so it does not wait for the station files. Failures end as an empty list inside.
+        const extrasPending = fetchInpocasiHydro(lat, lon, meta);
         const stations = await Promise.all(
           nearestGauges(meta, lat, lon).map(async (station) => {
             const reading = await fetchOpenDataStation(station);
@@ -808,7 +811,7 @@ export default async function handler(req, res) {
         );
 
         let profiles = stations.filter(Boolean);
-        const extras = await fetchInpocasiHydro(lat, lon, meta);
+        const extras = await extrasPending;
         if (extras.length) {
           profiles = mergeStations(profiles, extras).slice(0, 12);
         }

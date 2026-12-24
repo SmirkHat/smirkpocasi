@@ -1,8 +1,11 @@
 const TOKEN_URL = 'https://api.netatmo.com/oauth2/token';
 const PUBLIC_URL = 'https://api.netatmo.com/api/getpublicdata';
 
+const TOKEN_MARGIN_MS = 5 * 60 * 1000;
+const DEFAULT_TOKEN_LIFETIME_S = 55 * 60;
+
 let tokenCache = null;
-let tokenCacheAt = 0;
+let tokenExpiresAt = 0;
 
 function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -29,7 +32,7 @@ async function getAccessToken() {
     throw new Error('NETATMO_CLIENT_ID / NETATMO_CLIENT_SECRET / NETATMO_REFRESH_TOKEN are not configured.');
   }
 
-  if (tokenCache && Date.now() - tokenCacheAt < 50 * 60 * 1000) return tokenCache;
+  if (tokenCache && Date.now() < tokenExpiresAt) return tokenCache;
 
   const body = new URLSearchParams({
     grant_type: 'refresh_token',
@@ -47,7 +50,8 @@ async function getAccessToken() {
     throw new Error(data.error || 'Netatmo token refresh failed');
   }
   tokenCache = data.access_token;
-  tokenCacheAt = Date.now();
+  // The answer says how long the token lasts. A new one costs a round trip before the stations can be asked.
+  tokenExpiresAt = Date.now() + (data.expires_in || DEFAULT_TOKEN_LIFETIME_S) * 1000 - TOKEN_MARGIN_MS;
   return tokenCache;
 }
 
@@ -144,6 +148,7 @@ export default async function handler(req, res) {
     });
     const data = await response.json();
     if (!response.ok) {
+      if (response.status === 401 || response.status === 403) tokenCache = null;
       return res.status(response.status).json({ error: 'Netatmo request failed.', detail: data });
     }
 

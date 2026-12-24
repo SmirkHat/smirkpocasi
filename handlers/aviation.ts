@@ -1,3 +1,5 @@
+import { createDataset } from '../src/server/dataset';
+
 const AIRPORTS = [
   { id: 'LKPR', name: 'Praha Ruzyně', lat: 50.1008, lon: 14.2600 },
   { id: 'LKTB', name: 'Brno Tuřany', lat: 49.1514, lon: 16.6939 },
@@ -18,6 +20,30 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/** All airports at once: the API needs seconds even for one, and the answer then serves every place. */
+async function loadReports(kind: 'metar' | 'taf', signal: AbortSignal) {
+  const ids = AIRPORTS.map((airport) => airport.id).join(',');
+  const response = await fetch(`https://aviationweather.gov/api/data/${kind}?ids=${ids}&format=json`, { signal });
+  if (!response.ok) throw new Error(`Aviation Weather ${kind} ${response.status}`);
+  const reports: any[] = await response.json();
+  if (!Array.isArray(reports) || !reports.length) throw new Error(`Aviation Weather ${kind} is empty`);
+  const issuedAt = (report) => Date.parse(report.reportTime ?? report.issueTime) || 0;
+  // A corrected report comes next to the one it replaces.
+  return new Map(reports.sort((a, b) => issuedAt(a) - issuedAt(b)).map((report) => [report.icaoId, report]));
+}
+
+// Every report carries its own time and loses weight with age, so an older copy is honest while the API is slow.
+export const metarReports = createDataset({
+  ttlMs: 5 * 60 * 1000,
+  keepOnErrorMs: 60 * 60 * 1000,
+  load: (_previous, signal) => loadReports('metar', signal),
+});
+export const tafReports = createDataset({
+  ttlMs: 60 * 60 * 1000,
+  keepOnErrorMs: 6 * 60 * 60 * 1000,
+  load: (_previous, signal) => loadReports('taf', signal),
+});
+
 export default async function handler(req, res) {
   const { lat, lon } = req.query;
 
@@ -34,20 +60,16 @@ export default async function handler(req, res) {
       .map(a => ({ ...a, dist: distanceKm(userLat, userLon, a.lat, a.lon) }))
       .sort((a, b) => a.dist - b.dist)[0];
 
-    // Fetch METAR and TAF
-    const [metarRes, tafRes] = await Promise.all([
-      fetch(`https://aviationweather.gov/api/data/metar?ids=${nearest.id}&format=json`),
-      fetch(`https://aviationweather.gov/api/data/taf?ids=${nearest.id}&format=json`)
-    ]);
-
-    const metar = await metarRes.json();
-    const taf = await tafRes.json();
+    // The TAF is only a note next to the measurement, so it comes along if it is ready by then.
+    let tafs: Map<string, any> | null = null;
+    void tafReports.current().then((reports) => { tafs = reports; }, () => undefined);
+    const metars = await metarReports.current();
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
     res.status(200).json({
       airport: nearest,
-      metar: metar[0] || null,
-      taf: taf[0] || null,
+      metar: metars.get(nearest.id) || null,
+      taf: tafs?.get(nearest.id) || null,
       attribution: 'Data: NOAA Aviation Weather'
     });
   } catch (error) {

@@ -1,4 +1,4 @@
-import { fractionToPercent, iconNameToWeatherCode, metersPerSecondToKmh, parsePragueTime } from '../../utils/weatherMath.ts';
+import { aladinIconAt, aladinIconToWeatherCode, fractionToPercent, metersPerSecondToKmh, parsePragueTime } from '../../utils/weatherMath.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -35,14 +35,16 @@ function firstAvailable(values, keys, position) {
 export function normalizeAladin(data, now = Date.now()) {
   const values = data?.parameterValues || {};
   const position = forecastPosition(data, now);
-  const iconName = nearestAt(data?.weatherIconNames, position);
+  const iconName = aladinIconAt(data?.weatherIconNames, position);
+  const precipitation = nearestAt(values.PRECIPITATION_TOTAL, position);
   const pressure = valueAt(values.PRESSURE, position);
 
   return {
     id: 'aladin',
     temperature: valueAt(values.TEMPERATURE, position),
     apparentTemperature: valueAt(values.APPARENT_TEMPERATURE, position),
-    precipitation: nearestAt(values.PRECIPITATION_TOTAL, position),
+    // Dry hours often come as -0.0002 mm, which the consensus would throw out as impossible.
+    precipitation: precipitation === null ? null : Math.max(0, precipitation),
     dewPoint: firstAvailable(values, ['DEW_POINT', 'DEWPOINT', 'DEW_POINT_TEMPERATURE'], position),
     windSpeed: metersPerSecondToKmh(valueAt(values.WIND_SPEED, position)),
     windDirection: nearestAt(values.WIND_DIRECTION, position),
@@ -54,7 +56,7 @@ export function normalizeAladin(data, now = Date.now()) {
     cloudCover: fractionToPercent(firstAvailable(values, ['CLOUD_COVER', 'CLOUDS_TOTAL', 'CLOUDINESS'], position)),
     visibility: firstAvailable(values, ['VISIBILITY'], position),
     uvIndex: firstAvailable(values, ['UV_INDEX', 'UV'], position),
-    weatherCode: iconNameToWeatherCode(iconName),
+    weatherCode: aladinIconToWeatherCode(iconName),
     iconName: iconName || null,
     raw: data
   };

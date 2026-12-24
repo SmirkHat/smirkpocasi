@@ -92,4 +92,50 @@ describe('/api/geo', () => {
     expect(status).toBe(404)
     expect(fetch).not.toHaveBeenCalled()
   })
+
+  it('names the capital when the looked-up address is in another country than the visitor', async () => {
+    mockGeoJs({ latitude: '50.1169', longitude: '8.6837', city: 'Frankfurt am Main', country: 'Germany', country_code: 'DE' })
+    const { body } = await call({ 'cf-ipcountry': 'CZ', 'x-forwarded-for': '85.70.1.1' })
+    expect(body).toMatchObject({ name: 'Praha', country: 'CZ', accuracy: 'country', source: 'cloudflare-country' })
+  })
+
+  it.each(['XX', 'T1'])('does not hold %s, an unknown country, against the lookup', async (country) => {
+    mockGeoJs({ latitude: '49.39', longitude: '13.29', city: 'Klatovy', country: 'Czechia', country_code: 'CZ' })
+    const { body } = await call({ 'cf-ipcountry': country, 'x-forwarded-for': '85.70.1.1' })
+    expect(body).toMatchObject({ name: 'Klatovy', accuracy: 'ip' })
+  })
+
+  it('looks up the visitor, not the edge, when the proxy behind Cloudflare rewrites the chain', async () => {
+    mockGeoJs({ latitude: '49.39', longitude: '13.29', city: 'Klatovy', country: 'Czechia', country_code: 'CZ' })
+    const { body } = await call({
+      'x-forwarded-for': '162.158.86.1',
+      'x-real-ip': '162.158.86.1',
+      'cf-connecting-ip': '85.70.1.1',
+      'cf-ipcountry': 'CZ',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/85.70.1.1.json'), expect.any(Object))
+    expect(body.name).toBe('Klatovy')
+  })
+
+  it('never looks up an edge address, even when nothing else is known', async () => {
+    mockGeoJs({ latitude: '37.751', longitude: '-97.822', country: 'United States', country_code: 'US' })
+    const { status } = await call({ 'x-forwarded-for': '172.71.250.1' })
+    expect(status).toBe(404)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('ignores Vercel coordinates that describe a Cloudflare edge in front of it', async () => {
+    mockGeoJs({ latitude: '49.39', longitude: '13.29', city: 'Klatovy', country: 'Czechia', country_code: 'CZ' })
+    const { body } = await call({
+      'x-vercel-ip-latitude': '50.11',
+      'x-vercel-ip-longitude': '8.68',
+      'x-vercel-ip-city': 'Frankfurt',
+      'x-vercel-ip-country': 'DE',
+      'x-forwarded-for': '162.158.86.1',
+      'cf-connecting-ip': '85.70.1.1',
+      'cf-ipcountry': 'CZ',
+    })
+    expect(body.name).toBe('Klatovy')
+  })
 })

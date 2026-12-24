@@ -19,6 +19,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
+# The health check below then also refreshes the nationwide ČHMÚ and airport files ahead of visitors.
+ENV KEEP_NATIONAL_DATA_FRESH=1
 COPY --from=build /app/.output ./.output
 COPY --from=build /app/package.json ./package.json
 EXPOSE 3000
