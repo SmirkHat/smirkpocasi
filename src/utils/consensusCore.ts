@@ -108,8 +108,8 @@ const FIELD_LABELS = {
   uvIndex: 'UV',
 };
 
-function sourceWeight(source) {
-  const weight = numberOrNull(source?.weight);
+function sourceWeight(source, field?: string) {
+  const weight = numberOrNull(source?.fieldWeights?.[field] ?? source?.weight);
   // Stations carry weight 0, but when they are the only data left they still have to count.
   return weight !== null && weight > 0 ? weight : 1;
 }
@@ -205,6 +205,7 @@ export function publicSource(provider, value, status) {
     url: resolveProviderUrl(provider),
     attribution: enriched.attribution || provider.attribution,
     weight: provider.weight,
+    fieldWeights: provider.fieldWeights,
     status,
     temperature: enriched.temperature,
     apparentTemperature: enriched.apparentTemperature,
@@ -313,7 +314,7 @@ function numericEntriesForField(sources, field) {
       return [];
     }
 
-    return [{ source, value, weight: sourceWeight(source) }];
+    return [{ source, value, weight: sourceWeight(source, field) }];
   });
 }
 
@@ -589,7 +590,7 @@ export function buildPrecipitationGroups(sources) {
   return Object.fromEntries(groups.map(([id, groupSources]) => {
     const { kept: entries } = partitionOutliers(groupSources.flatMap((source) => {
       const value = precipitationRate(source);
-      return value === null ? [] : [{ source, value, weight: sourceWeight(source) }];
+      return value === null ? [] : [{ source, value, weight: sourceWeight(source, 'precipitation') }];
     }), OUTLIER_TOLERANCE.precipitation);
     return [id, {
       value: weightedMean(entries),

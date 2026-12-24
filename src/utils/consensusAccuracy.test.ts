@@ -210,6 +210,12 @@ describe('consensus with stations', () => {
     expect(result.consensus.weatherCode).toBe(61)
   })
 
+  it('gives ICON-D2 its higher weight for temperature but not for wind', () => {
+    const { fieldSources } = buildResult(settledFor({ icon_d2: { temperature: 8, windSpeed: 10 } }), NOW)
+    expect(fieldSources.temperature[0].weight).toBe(15)
+    expect(fieldSources.windSpeed[0].weight).toBe(5)
+  })
+
   it('weights wind direction by wind speed', () => {
     const result = buildResult(
       settledFor({

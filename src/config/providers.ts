@@ -139,6 +139,9 @@ export const PROVIDERS = [
     weight: 5,
     endpoint: '/v1/dwd-icon',
     model: 'icon_d2',
+    // Among sixteen sources weight 5 is so diluted that the consensus trailed ICON itself in the first hours. More
+    // than 15 starts to lose on the second day, and wind gets worse with any increase.
+    fieldWeights: { temperature: 15, apparentTemperature: 15, precipitation: 15, precipitationProbability: 15 },
     coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 },
     fetchFn: fetchOpenMeteoModel
   },

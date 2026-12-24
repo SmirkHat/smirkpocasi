@@ -63,6 +63,8 @@ type ForecastSeries = {
   id: string;
   name?: string;
   weight: number;
+  /** Fields where a measurement gave this source another weight than `weight`. */
+  fieldWeights?: Partial<Record<'temperature' | 'precipitation' | 'precipitationProbability', number>>;
   kind: string;
   data: any;
 };
@@ -180,6 +182,7 @@ export function ingestOpenMeteoHourly(
   sourceId = 'openmeteo',
   weight = 1,
   utcOffsetSeconds?: number,
+  fieldWeights: ForecastSeries['fieldWeights'] = {},
 ) {
   if (!hourly?.time?.length) return;
   for (let i = 0; i < hourly.time.length; i += 1) {
@@ -187,9 +190,14 @@ export function ingestOpenMeteoHourly(
     if (Number.isNaN(time.getTime())) continue;
     const row = ensureHour(map, time);
     row.sources.add(sourceId);
-    pushMetric(row.temps, finite(hourly.temperature_2m?.[i]), weight, sourceId);
-    pushMetric(row.precips, finite(hourly.precipitation?.[i]), weight, sourceId);
-    pushMetric(row.precipProbs, finite(hourly.precipitation_probability?.[i]), weight, sourceId);
+    pushMetric(row.temps, finite(hourly.temperature_2m?.[i]), fieldWeights.temperature ?? weight, sourceId);
+    pushMetric(row.precips, finite(hourly.precipitation?.[i]), fieldWeights.precipitation ?? weight, sourceId);
+    pushMetric(
+      row.precipProbs,
+      finite(hourly.precipitation_probability?.[i]),
+      fieldWeights.precipitationProbability ?? weight,
+      sourceId,
+    );
     pushMetric(row.winds, finite(hourly.wind_speed_10m?.[i] ?? hourly.windspeed_10m?.[i]), weight, sourceId);
     pushMetric(row.dirs, finite(hourly.wind_direction_10m?.[i] ?? hourly.winddirection_10m?.[i]), weight, sourceId);
     const code = finite(hourly.weather_code?.[i] ?? hourly.weathercode?.[i]);
@@ -317,7 +325,7 @@ function ingestSeries(map: HourMap, series: ForecastSeries) {
     return;
   }
   if (series.kind === 'openmeteo') {
-    ingestOpenMeteoHourly(map, series.data, series.id, weight, series.data?.utc_offset_seconds);
+    ingestOpenMeteoHourly(map, series.data, series.id, weight, series.data?.utc_offset_seconds, series.fieldWeights);
   }
 }
 

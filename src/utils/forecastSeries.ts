@@ -370,6 +370,7 @@ export function extractForecastSeries(provider, value, observationIds) {
     id: provider.id,
     name: provider.name,
     weight: Number.isFinite(weight) && weight > 0 ? weight : 1,
+    ...(provider.fieldWeights ? { fieldWeights: provider.fieldWeights } : {}),
   };
 
   if (provider.id === 'aladin') {

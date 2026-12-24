@@ -60,6 +60,15 @@ describe('a model past the end of its range', () => {
   })
 })
 
+describe('a source with its own weight for some fields', () => {
+  it('uses it for those fields and keeps the general weight elsewhere', () => {
+    const base = series('icon_d2', { temperature_2m: 10, precipitation: 1, wind_speed_10m: 10 }, 5)
+    const weighted = { ...base, fieldWeights: { temperature: 15, precipitation: 15 } }
+    const { temperature, precipMm, windSpeed } = firstHour([weighted]).calculations()
+    expect([temperature, precipMm, windSpeed].map((calculation) => calculation.inputs[0].weight)).toEqual([15, 15, 5])
+  })
+})
+
 describe('hourly calculation audit', () => {
   const forecastSeries = [
     series('a', { temperature_2m: 10, precipitation: 0, wind_speed_10m: 10, wind_direction_10m: 90 }),
