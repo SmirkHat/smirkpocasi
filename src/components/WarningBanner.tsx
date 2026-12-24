@@ -1,24 +1,23 @@
 import { useId, useState } from 'react';
 import { HiChevronDown, HiExclamationTriangle } from 'react-icons/hi2';
-import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
 
-const severityVariant = {
-  Extreme: 'error',
-  Severe: 'error',
-  Moderate: 'warning',
-  Minor: 'secondary',
+/**
+ * Names and colours of the levels as ČHMÚ publishes them. Its CAP feed sends yellow as Moderate.
+ * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
+ */
+const LEVELS = {
+  Extreme: { name: 'extrémní stupeň nebezpečí', text: 'text-red-500', border: 'border-red-500/60' },
+  Severe: { name: 'vysoký stupeň nebezpečí', text: 'text-orange-500', border: 'border-orange-500/60' },
+  Moderate: { name: 'nízký stupeň nebezpečí', text: 'text-yellow-400', border: 'border-yellow-400/50' },
 };
+/** Notices below the lowest level have none. */
+const NO_LEVEL = { name: null, text: 'text-muted-foreground', border: 'border-border' };
 
-/** CAP severity is always English enum — show Czech labels in UI. */
-const severityLabel = {
-  Extreme: 'Extrémní',
-  Severe: 'Vysoké',
-  Moderate: 'Střední',
-  Minor: 'Nízké',
-  Unknown: 'Neznámé',
-};
+function warningLevel(warning) {
+  return LEVELS[warning.severity] ?? NO_LEVEL;
+}
 
 const SEVERITY_ORDER = ['Extreme', 'Severe', 'Moderate', 'Minor', 'Unknown'];
 
@@ -54,12 +53,13 @@ function WarningDetail({ warning }) {
   const areas = (warning.areas || []).slice(0, 4).map(formatWarningArea);
   return (
     <li className="flex flex-col gap-1 border-t border-border/70 pt-3 text-sm">
-      <p className="flex flex-wrap items-center gap-2 font-semibold">
-        {warningName(warning)}
-        <Badge variant={severityVariant[warning.severity] || 'warning'}>
-          {severityLabel[warning.severity] || warning.severity}
-        </Badge>
-      </p>
+      <p className="font-semibold">{warningName(warning)}</p>
+      {warningLevel(warning).name ? (
+        <p className="flex items-center gap-2">
+          <span className={cn('size-2.5 rounded-full bg-current', warningLevel(warning).text)} aria-hidden="true" />
+          {warningLevel(warning).name}
+        </p>
+      ) : null}
       <p>{validity(warning)}</p>
       {warning.description ? <p className="text-muted-foreground">{warning.description}</p> : null}
       {areas.length ? (
@@ -85,12 +85,12 @@ export default function WarningBanner({ warnings, attribution }) {
 
   const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b));
   const [worst] = sorted;
-  const severe = worst.severity === 'Extreme' || worst.severity === 'Severe';
+  const level = warningLevel(worst);
   const title = sorted.length === 1 ? `Výstraha: ${warningName(worst)}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${sorted.map(warningName).join(', ')}`;
 
   return (
     <section aria-label="Výstrahy ČHMÚ" className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
-      <div className={cn('rounded-xl border bg-card', severe ? 'border-destructive/60' : 'border-warning/50')}>
+      <div className={cn('rounded-xl border bg-card', level.border)}>
         <button
           type="button"
           aria-expanded={open}
@@ -98,10 +98,12 @@ export default function WarningBanner({ warnings, attribution }) {
           onClick={() => setOpen((value) => !value)}
           className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <HiExclamationTriangle className={cn('size-5 shrink-0', severe ? 'text-destructive' : 'text-warning')} aria-hidden="true" />
+          <HiExclamationTriangle className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-sm font-semibold">{title}</span>
-            {sorted.length === 1 ? <span className="block text-xs text-muted-foreground">{validity(worst)}</span> : null}
+            <span className="block text-xs text-muted-foreground">
+            {[level.name, sorted.length === 1 ? validity(worst) : null].filter(Boolean).join(', ')}
+          </span>
           </span>
           <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
         </button>
