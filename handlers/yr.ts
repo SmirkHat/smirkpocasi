@@ -15,7 +15,7 @@ function normalizedAltitude(value) {
 const TIMEOUT_MS = 4500;
 const HOUR_MS = 60 * 60 * 1000;
 
-async function requestForecast(params) {
+async function requestForecast(params: URLSearchParams) {
   const response = await fetch(`${YR_URL}?${params}`, {
     headers: { 'User-Agent': 'SmirkPocasi/2.0 smirkhat.org' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -27,7 +27,7 @@ async function requestForecast(params) {
  * MET Norway's terms ask clients not to repeat a request before its Expires time, about half an hour.
  * The first step of the forecast is the current hour, so the copy must not outlive that hour either.
  */
-function untilExpires({ ok, headers }, startedAt) {
+function untilExpires({ ok, headers }: Awaited<ReturnType<typeof requestForecast>>, startedAt: number) {
   const expires = Date.parse(headers.get('Expires') ?? '');
   if (!ok || !Number.isFinite(expires)) return startedAt;
   return Math.min(expires, (Math.floor(startedAt / HOUR_MS) + 1) * HOUR_MS);
