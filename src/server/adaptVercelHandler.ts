@@ -126,7 +126,8 @@ export function adaptVercelHandler(handler: LegacyHandler) {
       )
     }
 
-    const { 'Cache-Control': cacheControl, ...otherHeaders } = headers
+    // Who may read an answer is decided here. Some handlers still open theirs to every site.
+    const { 'Cache-Control': cacheControl, 'Access-Control-Allow-Origin': _open, ...otherHeaders } = headers
     const responseHeaders = {
       ...otherHeaders,
       ...cacheHeaders(statusCode, cacheControl),
