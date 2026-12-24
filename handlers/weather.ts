@@ -15,7 +15,7 @@ export default async function handler(req, res) {
     hourly: 'temperature_2m,precipitation,precipitation_probability,weathercode,windspeed_10m,winddirection_10m',
     daily: 'weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset,uv_index_max',
     // The place's own zone: its midnight splits the days on the page and its clock dates the sunrise.
-    timezone: 'auto',
+    timezone: req.query.timezone || 'auto',
     forecast_days: '7'
   });
 

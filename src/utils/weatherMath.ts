@@ -318,7 +318,9 @@ export function parsePragueTime(value) {
  */
 export function parseOpenMeteoTime(value, utcOffsetSeconds) {
   if (!Number.isFinite(utcOffsetSeconds)) return parsePragueTime(value);
-  return new Date(Date.parse(`${value}Z`) - utcOffsetSeconds * 1000);
+  // Open-Meteo shifts the hours by the whole hours of the offset only: in India (+5:30) its 00:00 is 19:00 UTC.
+  const shiftedHours = Math.trunc(utcOffsetSeconds / 3600);
+  return new Date(Date.parse(`${value}Z`) - shiftedHours * 3600 * 1000);
 }
 
 /** Clock minutes since local midnight (0–1439) in `timeZone`. */

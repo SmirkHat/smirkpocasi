@@ -27,7 +27,11 @@ export default defineConfig({
     viteTsConfigPaths({ projects: ['./tsconfig.json'] }),
     tailwindcss(),
     tanstackStart(),
-    nitro({ routeRules: { '/**': { headers: SECURITY_HEADERS } } }),
+    nitro({
+      routeRules: { '/**': { headers: SECURITY_HEADERS } },
+      // Without a region Vercel renders pages for Czech visitors in Washington. Other hosts ignore this.
+      vercel: { functions: { regions: ['fra1'] } },
+    }),
     viteReact(),
     ...VitePWA({
       registerType: 'autoUpdate',

@@ -8,7 +8,7 @@ import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersS
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
 import { compactHomeBundle } from '../src/utils/compactHome'
-import { numberOrNull } from '../src/utils/weatherMath'
+import { numberOrNull, parsePragueTime } from '../src/utils/weatherMath'
 import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
@@ -19,8 +19,14 @@ const OPTIONAL_BUDGET_MS = 1500
 const UPSTREAM_TIMEOUT_MS = 6000
 // CAMS and OpenWeatherMap both publish air quality by the hour.
 const AIR_QUALITY_CACHE_MS = 15 * 60_000
+const NOT_CONFIGURED = 501
+// The client asks again 2.5 s after an incomplete or older answer. By then waiting a little longer pays off.
+const FOLLOW_UP_AFTER_MS = 2000
+// Longer than any build may take, so a build past this belongs to a host that slept in the meantime.
+const SHARE_UNFINISHED_MS = 10_000
 const cache = new Map()
 const inFlight = new Map()
+const completions = new Map()
 const compactViews = new WeakMap()
 
 function cacheKey(lat, lon) {
@@ -34,17 +40,32 @@ function sharedCacheControl(ageMs) {
   return `public, s-maxage=${freshSeconds}, stale-while-revalidate=${(STALE_TTL_MS - MEMORY_TTL_MS) / 1000}`
 }
 
-function rememberBundle(key, payload) {
-  const now = Date.now()
+/** Infinite for a time in the future: a clock set back must not make old weather look fresh. */
+function ageOf(at) {
+  const age = Date.now() - at
+  return age >= 0 ? age : Number.POSITIVE_INFINITY
+}
+
+/** `at` is when the build started. A build that finishes late must not replace a newer one. */
+function rememberBundle(key, payload, at) {
   for (const [entryKey, entry] of cache) {
-    if (now - entry.at >= STALE_TTL_MS) cache.delete(entryKey)
+    if (ageOf(entry.at) >= STALE_TTL_MS) cache.delete(entryKey)
   }
+  if (ageOf(at) >= STALE_TTL_MS || cache.get(key)?.at > at) return
   while (cache.size >= MAX_CACHED_BUNDLES) cache.delete(cache.keys().next().value)
-  cache.set(key, { at: now, payload })
+  cache.set(key, { at, payload })
 }
 
 function inCzechia(lat, lon) {
   return lat >= 48.3 && lat <= 51.2 && lon >= 11.8 && lon <= 19.1
+}
+
+/**
+ * Where Prague time is the local time for certain: Germany, Austria, Czechia, Slovakia and Poland.
+ * The borders are drawn inside it, because a wrong guess dates the whole forecast wrong.
+ */
+function usesPragueTime(lat, lon) {
+  return lat >= 47.7 && lat <= 54 && lon >= 6.5 && lon <= 22.1
 }
 
 function idwMean(stations, key, power = 2) {
@@ -144,9 +165,9 @@ export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
   }
 }
 
-function openMeteoBaseline(location, query) {
+function openMeteoBaseline(location, query): Promise<any> {
   const run = () => withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
-  return sharedRun('weather', location, run, untilNextOpenMeteoStep)
+  return sharedRun(`weather-${query.timezone ?? 'local'}`, location, run, untilNextOpenMeteoStep)
 }
 
 function camsAirQuality(location) {
@@ -158,19 +179,22 @@ function openWeatherMapPollution(location, query) {
   const run = async () => {
     const pending = runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' })
     const result = await withTimeout(pending, UPSTREAM_TIMEOUT_MS, 'OWM pollution')
-    const body = result.ok ? result.body : null
+    if (result.status === NOT_CONFIGURED) return null
+    if (result.ok === false) throw new Error(result.error)
+    const { body } = result
     if (!body || typeof body !== 'object' || !('pollution' in body)) return null
     return normalizeOpenWeatherMapPollution(body.pollution)
   }
   return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }
 
-async function buildHomeBundle(lat, lon) {
+async function buildHomeBundle(lat, lon, { patient = false } = {}) {
+  const startedAt = Date.now()
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
   let optionalMissing = false
   const optional = <T,>(promise: Promise<T>, label: string): Promise<T | null> =>
-    withTimeout(promise, OPTIONAL_BUDGET_MS, label).catch(() => {
+    withTimeout(promise, patient ? UPSTREAM_TIMEOUT_MS : OPTIONAL_BUDGET_MS, label).catch(() => {
       optionalMissing = true
       return null
     })
@@ -178,7 +202,7 @@ async function buildHomeBundle(lat, lon) {
   const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
     optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings'),
-    buildServerConsensus(location),
+    buildServerConsensus(location, { patient }),
     inCzechia(lat, lon)
       ? optional(runLegacyJson(chmiAqiHandler, query), 'ČHMÚ AQI')
       : Promise.resolve(null),
@@ -188,6 +212,8 @@ async function buildHomeBundle(lat, lon) {
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
   if (!weather && !Number.isFinite(consensus.consensus?.temperature)) throw new Error('Weather unavailable')
+  // Only that answer knows the time zone, and without it the hours abroad would be labelled with Prague time.
+  if (!weather && !usesPragueTime(lat, lon)) throw new Error('Time zone unavailable')
 
   return {
     weather,
@@ -198,7 +224,7 @@ async function buildHomeBundle(lat, lon) {
     partial: optionalMissing || consensus.partial,
     requestLat: lat,
     requestLon: lon,
-    updatedAt: new Date().toISOString(),
+    updatedAt: new Date(startedAt).toISOString(),
   }
 }
 
@@ -212,18 +238,72 @@ function compactView(bundle) {
   return compact
 }
 
-function refreshHomeBundle(key, lat, lon) {
-  let pending = inFlight.get(key)
-  if (pending) return pending
+function hasPragueClock({ hourly, utc_offset_seconds: offset }) {
+  const first = hourly?.time?.[0]
+  return !first || parsePragueTime(first).getTime() === Date.parse(`${first}Z`) - offset * 1000
+}
 
-  pending = buildHomeBundle(lat, lon)
+/** Pages opened before the bundle carried the zone of the place ask without `view` and read every hour as Prague time. */
+async function pragueTimeView(bundle, location) {
+  if (!bundle.weather || hasPragueClock(bundle.weather)) return bundle
+  const query = { lat: String(location.lat), lon: String(location.lon), timezone: 'Europe/Prague' }
+  return { ...bundle, weather: await openMeteoBaseline(location, query) }
+}
+
+function showAs(view, bundle, location) {
+  if (view === 'compact') return compactView(bundle)
+  return view === 'full' ? bundle : pragueTimeView(bundle, location)
+}
+
+/** One build per place at a time, unless the running one started before the host went to sleep. */
+function startOnce(running, key, build) {
+  const known = running.get(key)
+  if (known && ageOf(known.startedAt) < SHARE_UNFINISHED_MS) return known.promise
+
+  const startedAt = Date.now()
+  const promise = build()
     .then((payload) => {
-      if (!payload.partial) rememberBundle(key, payload)
+      if (!payload.partial) rememberBundle(key, payload, startedAt)
       return payload
     })
-    .finally(() => inFlight.delete(key))
-  inFlight.set(key, pending)
-  return pending
+    .finally(() => {
+      if (running.get(key)?.promise === promise) running.delete(key)
+    })
+  running.set(key, { startedAt, promise })
+  return promise
+}
+
+/** Nobody waits for this one, so it stays until every source has answered. The follow-up request finds the result. */
+function completeInBackground(key, lat, lon) {
+  startOnce(completions, key, () => buildHomeBundle(lat, lon, { patient: true })).catch(() => undefined)
+}
+
+/** The result of a background completion, for a request that comes late enough to be the follow-up. */
+async function awaitedCompletion(key) {
+  const completion = completions.get(key)
+  const age = completion ? ageOf(completion.startedAt) : 0
+  if (age < FOLLOW_UP_AFTER_MS || age >= SHARE_UNFINISHED_MS) return null
+  const payload = await completion.promise.catch(() => null)
+  return payload?.partial ? null : payload
+}
+
+async function findBundle(key, lat, lon) {
+  const cached = cache.get(key)
+  const cacheAge = cached ? ageOf(cached.at) : Number.POSITIVE_INFINITY
+  if (cacheAge < MEMORY_TTL_MS) return { state: 'HIT', cacheControl: sharedCacheControl(cacheAge), payload: cached.payload }
+
+  const completed = await awaitedCompletion(key)
+  if (completed) return { state: 'MISS', cacheControl: sharedCacheControl(0), payload: completed }
+
+  // The client asks again in a moment, so neither an older nor an incomplete copy may stay on a CDN.
+  if (cacheAge < STALE_TTL_MS) {
+    completeInBackground(key, lat, lon)
+    return { state: 'STALE', cacheControl: 'no-store', payload: cached.payload }
+  }
+  const payload = await startOnce(inFlight, key, () => buildHomeBundle(lat, lon))
+  if (!payload.partial) return { state: 'MISS', cacheControl: sharedCacheControl(0), payload }
+  completeInBackground(key, lat, lon)
+  return { state: 'PARTIAL', cacheControl: 'no-store', payload }
 }
 
 export default async function handler(req, res) {
@@ -235,35 +315,12 @@ export default async function handler(req, res) {
   if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
   const { lat, lon } = place
 
-  const view = req.query.view === 'compact' ? compactView : (bundle) => bundle
-  const key = cacheKey(lat, lon)
-  const cached = cache.get(key)
-  const cacheAge = cached ? Date.now() - cached.at : Number.POSITIVE_INFINITY
-  if (cached && cacheAge < MEMORY_TTL_MS) {
-    res.setHeader('Cache-Control', sharedCacheControl(cacheAge))
-    res.setHeader('X-Home-Cache', 'HIT')
-    return res.status(200).json(view(cached.payload))
-  }
-
-  if (cached && cacheAge < STALE_TTL_MS) {
-    void refreshHomeBundle(key, lat, lon).catch(() => undefined)
-    // The client asks again in a moment for the refreshed copy, so this one must not stay on a CDN.
-    res.setHeader('Cache-Control', 'no-store')
-    res.setHeader('X-Home-Cache', 'STALE')
-    return res.status(200).json({ ...view(cached.payload), stale: true })
-  }
-
   try {
-    const payload = await refreshHomeBundle(key, lat, lon)
-    if (payload.partial) {
-      // The client asks again in a moment and must not get this incomplete copy back from a CDN.
-      res.setHeader('Cache-Control', 'no-store')
-      res.setHeader('X-Home-Cache', 'PARTIAL')
-      return res.status(200).json(view(payload))
-    }
-    res.setHeader('Cache-Control', sharedCacheControl(0))
-    res.setHeader('X-Home-Cache', 'MISS')
-    return res.status(200).json(view(payload))
+    const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon)
+    const body = await showAs(req.query.view, payload, { lat, lon })
+    res.setHeader('Cache-Control', cacheControl)
+    res.setHeader('X-Home-Cache', state)
+    return res.status(200).json(state === 'STALE' ? { ...body, stale: true } : body)
   } catch (error) {
     // A bundle past its five minutes stays unused: the client keeps its own copy and labels it as offline data.
     return res.status(502).json({

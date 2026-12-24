@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
@@ -21,7 +21,7 @@ const START = 1_800_000_000_000
 
 type Answer = { status?: number; body?: any; headers: Record<string, string> }
 
-function call(handler: any, lat: number, view?: string): Promise<Answer> {
+function call(handler: any, lat: number, view = 'full', lon = 16.6): Promise<Answer> {
   const result: Answer = { headers: {} }
   const res = {
     setHeader(name: string, value: string) {
@@ -39,11 +39,13 @@ function call(handler: any, lat: number, view?: string): Promise<Answer> {
       return this
     },
   }
-  return Promise.resolve(handler({ method: 'GET', query: { lat: String(lat), lon: '16.6', ...(view && { view }) } }, res)).then(() => result)
+  return Promise.resolve(handler({ method: 'GET', query: { lat: String(lat), lon: String(lon), ...(view && { view }) } }, res)).then(() => result)
 }
 
 // A later microtask is enough: the mocked upstreams answer at once.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const later = <T,>(value: T, ms: number) => new Promise<T>((resolve) => setTimeout(resolve, ms, value))
+const goTo = (ms: number) => vi.mocked(Date.now).mockReturnValue(START + ms)
 
 function consensus(temperature: number, partial = false) {
   return { consensus: { temperature }, sources: [], forecastSeries: [], partial }
@@ -53,6 +55,11 @@ async function freshHandler() {
   vi.resetModules()
   return (await import('./home')).default
 }
+
+// The first import transforms the whole module graph, which takes seconds on a busy machine.
+beforeAll(async () => {
+  await freshHandler()
+}, 60_000)
 
 beforeEach(() => {
   build.mockReset()
@@ -139,14 +146,14 @@ describe('/api/home memory cache', () => {
   })
 
   it('does not keep an incomplete bundle', async () => {
-    build.mockResolvedValueOnce(consensus(10, true)).mockResolvedValueOnce(consensus(12))
+    build.mockResolvedValue(consensus(10, true))
     const handler = await freshHandler()
-    const partial = await call(handler, 49.5)
-    expect(partial.headers['X-Home-Cache']).toBe('PARTIAL')
-    expect(partial.headers['Cache-Control']).toBe('no-store')
-    const next = await call(handler, 49.5)
-    expect(next.headers['X-Home-Cache']).toBe('MISS')
-    expect(next.body.consensus.consensus.temperature).toBe(12)
+    for (let request = 0; request < 2; request += 1) {
+      const partial = await call(handler, 49.5)
+      expect(partial.headers['X-Home-Cache']).toBe('PARTIAL')
+      expect(partial.headers['Cache-Control']).toBe('no-store')
+      await settle()
+    }
   })
 
   it('a failed refresh leaves the older bundle usable', async () => {
@@ -197,5 +204,109 @@ describe('/api/home memory cache', () => {
     weather.mockRejectedValue(new Error('Open-Meteo 429'))
     const handler = await freshHandler()
     expect((await call(handler, 49.95)).status).toBe(502)
+  })
+})
+
+describe('/api/home follow-up requests', () => {
+  /** Answers early without a slow source, but knows the complete result once somebody waits for it. */
+  function slowSource(completeAfterMs: number) {
+    build.mockImplementation(async (_location, { patient = false } = {}) =>
+      patient ? later(consensus(12), completeAfterMs) : consensus(10, true),
+    )
+  }
+
+  it('finishes the refresh behind a stale answer, so the follow-up gets it', async () => {
+    build.mockResolvedValueOnce(consensus(8))
+    const handler = await freshHandler()
+    await call(handler, 49.1)
+
+    slowSource(20)
+    goTo(240 * SECOND)
+    expect((await call(handler, 49.1)).headers['X-Home-Cache']).toBe('STALE')
+    await later(null, 40)
+    goTo(242.5 * SECOND)
+    const followUp = await call(handler, 49.1)
+    expect(followUp.headers['X-Home-Cache']).toBe('HIT')
+    expect(followUp.body.consensus.consensus.temperature).toBe(12)
+  })
+
+  it('lets the follow-up of a provisional answer wait for sources that are still on their way', async () => {
+    slowSource(60)
+    const handler = await freshHandler()
+    expect((await call(handler, 49.2)).headers['X-Home-Cache']).toBe('PARTIAL')
+    goTo(2.5 * SECOND)
+    const followUp = await call(handler, 49.2)
+    expect(followUp.headers['X-Home-Cache']).toBe('MISS')
+    expect(followUp.body).toMatchObject({ partial: false, consensus: { consensus: { temperature: 12 } } })
+  })
+
+  it('does not make another visitor wait for the slow source', async () => {
+    slowSource(5000)
+    const handler = await freshHandler()
+    await call(handler, 49.3)
+    goTo(0.5 * SECOND)
+    const startedAt = performance.now()
+    expect((await call(handler, 49.3)).headers['X-Home-Cache']).toBe('PARTIAL')
+    expect(performance.now() - startedAt).toBeLessThan(500)
+  })
+})
+
+describe('/api/home on a host that slept or changed its clock', () => {
+  it('does not finish a build from before the sleep', async () => {
+    let finishOld: (value: unknown) => void = () => undefined
+    build.mockImplementationOnce(() => new Promise((resolve) => (finishOld = resolve))).mockResolvedValue(consensus(6))
+    const handler = await freshHandler()
+    const before = call(handler, 49.4)
+    await settle()
+    goTo(2 * 3600 * SECOND)
+    const after = await call(handler, 49.4)
+    expect(after.body.consensus.consensus.temperature).toBe(6)
+    finishOld(consensus(4))
+    await before
+    expect((await call(handler, 49.4)).body.consensus.consensus.temperature).toBe(6)
+  })
+
+  it('treats a bundle from the future as expired', async () => {
+    build.mockResolvedValueOnce(consensus(10)).mockResolvedValueOnce(consensus(12))
+    const handler = await freshHandler()
+    await call(handler, 49.5)
+    goTo(-3600 * SECOND)
+    const answer = await call(handler, 49.5)
+    expect(answer.body.consensus.consensus.temperature).toBe(12)
+    expect(answer.headers['Cache-Control']).toBe('public, s-maxage=90, stale-while-revalidate=210')
+  })
+})
+
+describe('/api/home abroad', () => {
+  const NEW_YORK = [40.713, 'compact', -74.006] as const
+
+  it('fails when the time zone of the place is unknown, instead of labelling Prague time as local', async () => {
+    build.mockResolvedValue(consensus(10))
+    weather.mockRejectedValue(new Error('Open-Meteo 429'))
+    const handler = await freshHandler()
+    expect((await call(handler, ...NEW_YORK)).status).toBe(502)
+    expect((await call(handler, 48.72, 'compact', 21.26)).status).toBe(200)
+  })
+
+  it('answers a page from before the time zone change in Prague time', async () => {
+    build.mockResolvedValue(consensus(10))
+    weather.mockImplementation(async (_handler, query) =>
+      query.timezone === 'Europe/Prague'
+        ? { timezone: 'Europe/Prague', utc_offset_seconds: 3600, hourly: { time: ['2027-01-15T00:00'] } }
+        : { timezone: 'America/New_York', utc_offset_seconds: -18000, hourly: { time: ['2027-01-15T00:00'] } },
+    )
+    const handler = await freshHandler()
+    const zoneFor = async (view: string) => (await call(handler, 40.713, view, -74.006)).body.weather.timezone
+    expect(await zoneFor('compact')).toBe('America/New_York')
+    expect(await zoneFor('full')).toBe('America/New_York')
+    expect(await zoneFor('')).toBe('Europe/Prague')
+  })
+
+  it('spends no second request on places that share the clock with Prague', async () => {
+    build.mockResolvedValue(consensus(10))
+    weather.mockResolvedValue({ timezone: 'Europe/Vienna', utc_offset_seconds: 3600, hourly: { time: ['2027-01-15T00:00'] } })
+    const handler = await freshHandler()
+    await call(handler, 48.2, '', 16.37)
+    expect(weather.mock.calls.filter(([, query]) => query.timezone)).toHaveLength(0)
   })
 })

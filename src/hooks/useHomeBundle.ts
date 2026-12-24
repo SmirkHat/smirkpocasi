@@ -120,7 +120,7 @@ async function fetchHomeBundle(location, withSources, signal) {
   const params = new URLSearchParams({
     lat: Number(location.lat).toFixed(3),
     lon: Number(location.lon).toFixed(3),
-    ...(withSources ? {} : { view: 'compact' }),
+    view: withSources ? 'full' : 'compact',
   })
   const response = await requestHome(apiUrl(`/api/home?${params}`), signal)
   if (!response.ok) {

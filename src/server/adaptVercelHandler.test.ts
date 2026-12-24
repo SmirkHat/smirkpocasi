@@ -52,4 +52,14 @@ describe('CORS with an allow list', () => {
     const allowed = corsHeaders(new Request('https://api.test/api/x', { headers: { Origin: 'https://ui.test' } }))
     expect(allowed['Access-Control-Allow-Origin']).toBe('https://ui.test')
   })
+
+  it('does not let a handler open its answer to every site', async () => {
+    process.env.CORS_ORIGINS = 'https://ui.test'
+    const handler: LegacyHandler = (_req, res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*')
+      res.json({})
+    }
+    expect((await respond(handler, { Origin: 'https://other.test' })).headers.get('Access-Control-Allow-Origin')).toBeNull()
+    expect((await respond(handler, { Origin: 'https://ui.test' })).headers.get('Access-Control-Allow-Origin')).toBe('https://ui.test')
+  })
 })

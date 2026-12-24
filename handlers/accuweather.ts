@@ -10,6 +10,8 @@ const TIMEOUT_MS = 4500;
 // Both lifetimes are the max-age AccuWeather itself sends with these answers.
 const LOCATION_KEY_CACHE_MS = 24 * 60 * 60 * 1000;
 const HOURLY_CACHE_MS = 20 * 60 * 1000;
+const EMPTY_CACHE_MS = 60 * 1000;
+const REFUSAL_CACHE_MS = 24 * 60 * 60 * 1000;
 // Public key embedded by the AccuWeather website (radar / limited forecast). Override via env.
 const DEFAULT_SITE_KEY = 'de13920f574d420984d3080b1fa6132b';
 
@@ -36,12 +38,17 @@ async function fetchJson(url) {
   return data;
 }
 
-// Official keys often allow 120h; the website key only allows 24h. One refusal is enough to know which one we have.
-let allowedHours = [120, 24];
+// Official keys often allow 120h; the website key is always refused, so it is asked for them once a day only.
+let siteKeyRefusedAt = Number.NEGATIVE_INFINITY;
 
-async function fetchHourly(locationKey, auth) {
+function refusedRecently() {
+  const age = Date.now() - siteKeyRefusedAt;
+  return age >= 0 && age < REFUSAL_CACHE_MS;
+}
+
+async function fetchHourly(locationKey, auth, isSiteKey) {
   const common = `${auth}&details=true&metric=true`;
-  for (const hours of allowedHours) {
+  for (const hours of isSiteKey && refusedRecently() ? [24] : [120, 24]) {
     try {
       const hourly = await fetchJson(
         `${BASE}/forecasts/v1/hourly/${hours}hour/${locationKey}?${common}`
@@ -51,13 +58,22 @@ async function fetchHourly(locationKey, auth) {
       }
     } catch (error) {
       if (error.status === 403 || error.status === 401) {
-        if (hours === 120) allowedHours = [24];
+        if (hours === 120 && isSiteKey) siteKeyRefusedAt = Date.now();
         continue;
       }
       throw error;
     }
   }
   return { hourly: [], hours: null };
+}
+
+/** Throws without a usable key, so a bad answer is forgotten in a minute and not kept for a day. */
+async function findLocation(lat, lon, auth) {
+  const location = await fetchJson(
+    `${BASE}/locations/v1/cities/geoposition/search.json?${auth}&q=${encodeURIComponent(`${lat},${lon}`)}`
+  );
+  if (!location?.Key) throw new Error('AccuWeather location key not found.');
+  return location;
 }
 
 export default async function handler(req, res) {
@@ -78,21 +94,17 @@ export default async function handler(req, res) {
 
   try {
     const location = await sharedRun(
-      'accuweather-location',
-      cell,
-      () => fetchJson(`${BASE}/locations/v1/cities/geoposition/search.json?${auth}&q=${encodeURIComponent(`${lat},${lon}`)}`),
-      expiresAfter(LOCATION_KEY_CACHE_MS),
+      'accuweather-location', cell, () => findLocation(lat, lon, auth), expiresAfter(LOCATION_KEY_CACHE_MS),
     );
-    const locationKey = location?.Key;
-    if (!locationKey) {
-      res.status(404).json({ error: 'AccuWeather location key not found.', upstream: location });
-      return;
-    }
+    const locationKey = location.Key;
 
     const common = `${auth}&details=true&metric=true`;
     const [current, hourlyResult]: any[] = await Promise.all([
       fetchJson(`${BASE}/currentconditions/v1/${locationKey}?${common}`),
-      sharedRun('accuweather-hourly', cell, () => fetchHourly(locationKey, auth), expiresAfter(HOURLY_CACHE_MS)),
+      sharedRun(
+        'accuweather-hourly', cell, () => fetchHourly(locationKey, auth, unofficial),
+        ({ hourly }, startedAt) => startedAt + (hourly.length ? HOURLY_CACHE_MS : EMPTY_CACHE_MS),
+      ),
     ]);
 
     res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=1800');
