@@ -133,6 +133,9 @@ export default function HomePage() {
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const showPageSkeleton = home.loading && !home.weather
   const nothingLoaded = Boolean(home.error && !home.weather)
+  // Once shown, the map stays: a refresh after a longer pause must not reset its zoom and frame.
+  const [mapAllowed, setMapAllowed] = useState(false)
+  if (!showPageSkeleton && !mapAllowed) setMapAllowed(true)
   // The hero comes first, everything under it one paint later.
   const showDetailsSkeleton = !useAfterPaint(!showPageSkeleton)
 
@@ -232,7 +235,7 @@ export default function HomePage() {
         )}
 
         <section className="lg:col-span-5" aria-label="Radar">
-          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation}>
+          <RadarPreviewCard location={mapAllowed ? readyLocation : null}>
             <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && outlook.nowMmPerHour !== null} timeZone={timeZone} />
           </RadarPreviewCard>
         </section>
