@@ -29,6 +29,7 @@ import { createParallelLimit } from './parallelLimit'
 import { numberOrNull } from '../utils/weatherMath'
 import type { LegacyHandler } from './adaptVercelHandler'
 import { runLegacyJson } from './runLegacyHandler'
+import { radarRainNow } from './radarRain'
 import { settleWithQuorum } from './settleWithQuorum'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from './sharedRuns'
 
@@ -323,6 +324,7 @@ export function hasEssentialSources(
 export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false } = {}) {
   const enabled = PROVIDERS.filter((provider) => provider.enabled)
   const settled: any[] = enabled.map(() => null)
+  const radar = radarRainNow(location.lat, location.lon)
   const tasks = enabled.map(async (provider, index) => {
     try {
       settled[index] = { status: 'fulfilled', value: await fetchOneProvider(provider, location) }
@@ -342,5 +344,5 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
-  return { ...buildResult(settled), partial: settled.includes(null) }
+  return { ...buildResult(settled, Date.now(), await radar), partial: settled.includes(null) }
 }

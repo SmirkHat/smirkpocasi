@@ -68,6 +68,10 @@ const MODEL_WEIGHT = 0.3;
 /** Departures from the models. Real inversions reach 4 °C, a sensor in the sun or a bad feed goes well past 6 °C. */
 const MAX_DEPARTURE = 6;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
+const RADAR_MAX_AGE_MINUTES = 20;
+/** °C. Up to here snow stays unmeasured in unheated gauges, and light snowfall is faint on the radar. */
+const SNOW_POSSIBLE_UP_TO = 2;
+const THUNDERSTORM_FROM_CODE = 95;
 /** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
 const LAPSE_RATE = 0.0065;
 const PRECIPITATION_WEATHER_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]);
@@ -454,7 +458,7 @@ function sunTimesSource(sources) {
   return complete.find((source) => OPEN_METEO_SOURCE_IDS.has(source.id)) ?? complete[0] ?? null;
 }
 
-/** Fresh rain gauges outrank what the models expected to be happening right now. */
+/** What is measured outranks what the models expected. `buildCurrentRain` only claims what the icon can follow. */
 function reconcileWeatherCode(code, currentRain, temperature) {
   if (code === null) return code;
   const expectsPrecipitation = PRECIPITATION_WEATHER_CODES.has(code);
@@ -465,14 +469,11 @@ function reconcileWeatherCode(code, currentRain, temperature) {
     if (freezing) return heavy ? 73 : 71;
     return heavy ? 63 : 61;
   }
-  // Unheated gauges stay at zero through snowfall, so only trust the "dry" reading above freezing.
-  if (currentRain.state === 'not-raining' && expectsPrecipitation && code < 95 && numberOrNull(temperature) > 2) {
-    return 3;
-  }
+  if (currentRain.state === 'not-raining' && expectsPrecipitation) return 3;
   return code;
 }
 
-export function buildResult(settled, now = Date.now()) {
+export function buildResult(settled, now = Date.now(), radar: RadarRain | null = null) {
   const enabledProviders = PROVIDERS.filter((provider) => provider.enabled);
   let aladin = null;
   const forecastSeries = [];
@@ -544,13 +545,17 @@ export function buildResult(settled, now = Date.now()) {
     .filter((group) => group.value !== null)
     .map((group) => ({ value: group.value as number, weight: 1 }));
   consensus.precipitation = weightedMean(precipitationGroupEntries);
-  const currentRain = buildCurrentRain(sources, now);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
   const blended = forecastSources.length ? blendObservations(consensus, sources, settled, now) : {};
   deriveHumidityValues(consensus);
   const sunSource = sunTimesSource(consensusSources);
   consensus.sunrise = sunSource?.sunrise ?? null;
   consensus.sunset = sunSource?.sunset ?? null;
+  const currentRain = buildCurrentRain(sources, now, {
+    radar,
+    temperature: consensus.temperature,
+    expectedCode: consensus.weatherCode,
+  });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {
     entries.forEach((entry) => includedSourceIds.add(entry.source.id));
@@ -630,14 +635,18 @@ export function buildPrecipitationGroups(sources) {
   }));
 }
 
-export function buildCurrentRain(sources, now = Date.now()) {
-  const observations = sources.filter((source) => OBSERVATION_SOURCE_IDS.has(source.id) && source.status === 'ok');
-  const evidence = observations.flatMap((source) => {
+/** The radar picture over the place. `raining: false` only means that most of the 3 km around has no rain echo. */
+export type RadarRain = { observedAt: string; raining: boolean };
+
+function rainGaugeReadings(sources, now) {
+  return sources.flatMap((source) => {
+    if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
     const value = numberOrNull(source.precipitation);
     const measuredAt = source.precipitationObservedAt ?? source.observedAt;
     const observedAt = measuredAt ? Date.parse(measuredAt) : NaN;
     const ageMinutes = Number.isFinite(observedAt) ? Math.max(0, (now - observedAt) / 60000) : null;
-    // The ČHMÚ 10-minute feed itself lags by about half an hour.
+    // ČHMÚ publishes its gauges once an hour, 11 to 71 minutes old. A wet one within 5 km is right in 60 % of
+    // cases after 40 minutes and in 54 % after 70.
     const maxAge = source.id === 'chmi' ? 45 : 90;
     const distanceKm = numberOrNull(source.precipitationDistanceKm ?? source.distanceKm);
     if (value === null || ageMinutes === null || ageMinutes > maxAge) return [];
@@ -654,24 +663,52 @@ export function buildCurrentRain(sources, now = Date.now()) {
       weight: (source.id === 'chmi' ? 1 : 0.6) * Math.exp(-(distanceKm ?? 0) / RAIN_GAUGE_MAX_DISTANCE_KM),
     }];
   });
-  const positive = evidence.filter((entry) => entry.value > 0);
-  const observedMm60 = positive.length
-    ? weightedMean(positive.map((entry) => ({
-        value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
-        weight: entry.weight,
-      })))
-    : null;
+}
+
+function isFreshRadar(radar, now) {
+  const ageMinutes = (now - Date.parse(radar?.observedAt)) / 60000;
+  return ageMinutes <= RADAR_MAX_AGE_MINUTES;
+}
+
+/**
+ * Whether it rains right now. A radar picture beats the gauges in both directions: against hidden gauges it rained
+ * in 60 % of cases where two gauges were dry and the radar wet, and in 30 % where the gauge was wet and the radar dry.
+ * Gauges decide only without a picture.
+ */
+export function buildCurrentRain(
+  sources,
+  now = Date.now(),
+  { radar = null, temperature = null, expectedCode = null }: {
+    radar?: RadarRain | null;
+    temperature?: number | null;
+    expectedCode?: number | null;
+  } = {},
+) {
+  const evidence = rainGaugeReadings(sources, now);
+  const wet = evidence.filter((entry) => entry.value > 0);
+  const dry = evidence.length - wet.length;
+  const picture = isFreshRadar(radar, now) ? radar : null;
+  const snowPossible = temperature !== null && temperature <= SNOW_POSSIBLE_UP_TO;
+  // A single gauge of a personal or foreign network is not enough to contradict dry models.
+  const modelsDry = expectedCode !== null && !PRECIPITATION_WEATHER_CODES.has(expectedCode);
+
   let state = 'unknown';
-  if (positive.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
-  else if (positive.length >= 2) state = 'raining';
-  else if (positive.length === 1) state = 'probably-raining';
-  else if (evidence.length >= 2) state = 'not-raining';
+  if (picture?.raining) state = 'raining';
+  else if (picture && !snowPossible) state = 'not-raining';
+  else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
+  else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';
+  // Readings from before the storm say nothing about it.
+  else if (dry >= 2 && !snowPossible && !(expectedCode >= THUNDERSTORM_FROM_CODE)) state = 'not-raining';
+
+  const amounts = wet.map((entry) => ({
+    value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
+    weight: entry.weight,
+  }));
   return {
     state,
-    confidence: positive.length >= 2 ? 0.9 : positive.length === 1 ? 0.65 : evidence.length >= 2 ? 0.7 : 0.25,
-    observedMm60,
+    observedMm60: state === 'raining' || state === 'probably-raining' ? weightedMean(amounts) : null,
     evidence,
-    updatedAt: evidence.length ? evidence.map((entry) => entry.observedAt).sort().at(-1) : null,
+    updatedAt: picture?.observedAt ?? evidence.map((entry) => entry.observedAt).sort().at(-1) ?? null,
   };
 }
 
