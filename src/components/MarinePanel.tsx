@@ -2,12 +2,18 @@ import { Waves } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { cn } from '@/lib/utils';
+import { formatDecimal } from '../utils/formatters';
 import { getChartTheme } from './charts/chartTheme';
+
+/** "2026-12-24" → "24. 12." */
+function shortDate(date) {
+  const [, month, day] = String(date || '').split('-');
+  return day ? `${Number(day)}. ${Number(month)}.` : '';
+}
 
 function formatSeaTemp(value) {
   if (!Number.isFinite(Number(value))) return '—';
-  return `${Number(value).toFixed(1)} °C`;
+  return `${formatDecimal(value)} °C`;
 }
 
 function sstFill(temp) {
@@ -19,16 +25,12 @@ function sstFill(temp) {
   return '#f97316';
 }
 
-function formatWave(height) {
-  if (!Number.isFinite(height)) return null;
-  if (height < 0.1) return 'klidné';
-  return `${height.toFixed(1)} m`;
-}
+const CALM_WAVE_M = 0.1;
 
 function formatTrend(trend) {
   if (trend == null || !Number.isFinite(trend) || Math.abs(trend) < 0.3) return null;
   const arrow = trend > 0 ? '↑' : '↓';
-  return `${arrow} ${Math.abs(trend).toFixed(1)} °C / 7 d`;
+  return `${arrow} ${formatDecimal(Math.abs(trend))} °C za 7 dní`;
 }
 
 function TempSparkline({ history, temperature }) {
@@ -60,7 +62,7 @@ function TempSparkline({ history, temperature }) {
 function ForecastStrip({ forecast, temperature }) {
   const theme = getChartTheme();
   const data = (forecast || []).map((row) => ({
-    day: String(row.date || '').slice(5),
+    day: shortDate(row.date),
     t: row.temperature,
   }));
   if (data.length < 2) return null;
@@ -69,11 +71,12 @@ function ForecastStrip({ forecast, temperature }) {
   return (
     <div className="mt-3 h-28 w-full" role="img" aria-label="Předpověď teploty vody na 7 dní">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-          <XAxis dataKey="day" tick={{ fill: theme.muted, fontSize: 10 }} axisLine={false} tickLine={false} />
+        <AreaChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
+          <XAxis dataKey="day" interval={1} tick={{ fill: theme.muted, fontSize: 12 }} axisLine={false} tickLine={false} />
           <YAxis
             domain={['dataMin - 1', 'dataMax + 1']}
-            tick={{ fill: theme.muted, fontSize: 10 }}
+            tick={{ fill: theme.muted, fontSize: 12 }}
+            tickFormatter={(value) => `${Math.round(value)}°`}
             axisLine={false}
             tickLine={false}
             width={36}
@@ -85,7 +88,7 @@ function ForecastStrip({ forecast, temperature }) {
               borderRadius: 8,
               fontSize: 12,
             }}
-            formatter={(value) => [`${Number(value).toFixed(1)} °C`, 'Voda']}
+            formatter={(value) => [`${formatDecimal(value)} °C`, 'Voda']}
           />
           <Area
             type="monotone"
@@ -104,17 +107,13 @@ function ForecastStrip({ forecast, temperature }) {
 }
 
 function waveMeta(spot) {
-  const parts = [];
-  const wave = formatWave(spot.waveHeight);
-  if (wave) {
-    parts.push(
-      spot.waveDirectionLabel ? `Vlny ${wave} od ${spot.waveDirectionLabel}` : `Vlny ${wave}`,
-    );
-  }
-  if (spot.wavePeriod != null) parts.push(`${spot.wavePeriod} s`);
-  if (spot.windWaveHeight != null && spot.swellWaveHeight != null) {
-    parts.push(`vítr ${formatWave(spot.windWaveHeight)} · swell ${formatWave(spot.swellWaveHeight)}`);
-  }
+  if (!Number.isFinite(spot.waveHeight)) return [];
+  if (spot.waveHeight < CALM_WAVE_M) return ['moře klidné'];
+
+  const parts = [`vlny ${formatDecimal(spot.waveHeight)} m${spot.waveDirectionLabel ? ` od ${spot.waveDirectionLabel}` : ''}`];
+  if (spot.wavePeriod != null) parts.push(`perioda ${formatDecimal(spot.wavePeriod)} s`);
+  if (spot.windWaveHeight >= CALM_WAVE_M) parts.push(`od větru ${formatDecimal(spot.windWaveHeight)} m`);
+  if (spot.swellWaveHeight >= CALM_WAVE_M) parts.push(`mrtvé vlny ${formatDecimal(spot.swellWaveHeight)} m`);
   return parts;
 }
 
@@ -158,7 +157,7 @@ export default function MarinePanel({ data, loading, error }) {
   return (
     <Card>
       <CardHeader className="gap-1">
-        <CardTitle>Moře · teplota vody</CardTitle>
+        <CardTitle render={<h2 />}>Teplota moře</CardTitle>
         {data?.attribution ? (
           <p className="text-xs text-muted-foreground">{data.attribution}</p>
         ) : null}
@@ -167,7 +166,7 @@ export default function MarinePanel({ data, loading, error }) {
       <CardPanel>
         {nearest ? (
           <div className="mb-4 rounded-xl border border-border/60 bg-muted/30 px-3 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Nejbližší pláž
               {nearest.distanceKm != null ? ` · ${nearest.distanceKm} km` : ''}
             </p>
@@ -185,7 +184,7 @@ export default function MarinePanel({ data, loading, error }) {
                 <span key={part}>{part}</span>
               ))}
               {nearestTrend ? (
-                <span className={cn(nearest.trend > 0 ? 'text-warning' : 'text-success')}>{nearestTrend}</span>
+                <span>{nearestTrend}</span>
               ) : null}
             </div>
             <TempSparkline history={nearest.history} temperature={nearest.temperature} />
@@ -219,13 +218,13 @@ export default function MarinePanel({ data, loading, error }) {
                         <span key={part}>{part}</span>
                       ))}
                       {trend ? (
-                        <span className={cn(spot.trend > 0 ? 'text-warning' : 'text-success')}>{trend}</span>
+                        <span>{trend}</span>
                       ) : null}
                     </div>
                   ) : null}
                 </div>
                 <span
-                  className={cn('text-sm font-semibold tabular-nums')}
+                  className="text-sm font-semibold tabular-nums"
                   style={{ color: sstFill(spot.temperature) }}
                 >
                   {formatSeaTemp(spot.temperature)}

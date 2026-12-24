@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import HydroLevelsChart, { HydroSparkline } from './charts/HydroLevelsChart'
 import { floodFill, getChartTheme } from './charts/chartTheme'
-import { formatHydroName, formatFlow } from '../utils/formatters'
+import { formatDecimal, formatHydroName, formatFlow } from '../utils/formatters'
 
 const SPA_COLORS = {
   0: 'success',
@@ -55,7 +55,7 @@ function SpaGauge({ height, dry, spa1, spa2, spa3, floodLevel }) {
           <span className="absolute top-0 h-full w-px bg-destructive" style={{ left: pct(spa3) }} title="SPA3" />
         ) : null}
       </div>
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground">
+      <div className="mt-1 flex justify-between text-xs text-muted-foreground">
         <span>{dry != null ? `Sucho ${Math.round(dry)}` : ' '}</span>
         <span>SPA1 {Math.round(spa1)} cm</span>
         {spa3 != null ? <span>SPA3 {Math.round(spa3)}</span> : spa2 != null ? <span>SPA2 {Math.round(spa2)}</span> : <span />}
@@ -110,7 +110,7 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
   return (
     <Card>
       <CardHeader className="pb-0">
-        <CardTitle>Stav toků v okolí</CardTitle>
+        <CardTitle render={<h3 />}>Stav toků v okolí</CardTitle>
         {data.attribution ? (
           <p className="text-xs text-muted-foreground">{data.attribution}</p>
         ) : null}
@@ -153,7 +153,7 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
                     {p.flow != null ? <span>{formatFlow(p.flow)} m³/s</span> : null}
                     {p.waterTemperature != null ? (
-                      <span>Teplota {Number(p.waterTemperature).toFixed(1)} °C</span>
+                      <span>Teplota {formatDecimal(p.waterTemperature)} °C</span>
                     ) : null}
                     {p.spaPct != null ? <span>{Math.round(p.spaPct)} % SPA1</span> : null}
                     {trend ? (
@@ -177,7 +177,7 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
                       : p.flow != null
                         ? `${formatFlow(p.flow)} m³/s`
                         : p.waterTemperature != null
-                          ? `${Number(p.waterTemperature).toFixed(1)} °C`
+                          ? `${formatDecimal(p.waterTemperature)} °C`
                           : '—'}
                   </span>
                   {p.floodLevel > 0 ? (

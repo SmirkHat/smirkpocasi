@@ -194,6 +194,14 @@ export default function HydroMap({
           label={formatPlaceName(location?.name) || location?.name}
         />
       </MapContainer>
+      <a
+        className="absolute right-2 bottom-2 z-5 rounded-md bg-background/85 px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
+        href="https://www.openstreetmap.org/copyright"
+        rel="noreferrer"
+        target="_blank"
+      >
+        © OpenStreetMap
+      </a>
     </div>
   )
 }

@@ -76,7 +76,8 @@ export function adaptHydroLevels(profiles, limit = 5) {
     const label = formatHydroName(profile.name);
     return {
       label,
-      shortLabel: String(label || '').slice(0, 12),
+      // "Praha - Nusle" and its neighbours differ only in the part after the town.
+      shortLabel: String(label || '').split(' - ').at(-1).slice(0, 14),
       river: formatHydroName(profile.river || ''),
       height: finite(profile.height) ?? 0,
       floodLevel: Number(profile.floodLevel) || 0,
