@@ -88,6 +88,8 @@ const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-
 const PHOTO_CLASS =
   'relative flex min-h-56 flex-col justify-end bg-[linear-gradient(150deg,var(--card)_0%,var(--app-bg)_50%,var(--card)_100%)] sm:min-h-72 lg:min-h-80';
 const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:px-8';
+/** Room for two lines on a phone, so the page does not jump when the sentence replaces its placeholder. */
+const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:min-h-13';
 const PANEL_CLASS = 'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:px-8';
 
 function HeroFrame({ children, ...props }: { children: ReactNode } & React.ComponentProps<'section'>) {
@@ -145,14 +147,16 @@ export function WeatherHeroSkeleton({ location = null, image = null, credit = nu
             <Placeholder className="my-2 h-7 w-40 sm:w-52" />
           )}
           <div className="flex items-end justify-between gap-4">
-            <Placeholder className="h-16 w-32 sm:h-24 sm:w-44" />
+            <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
             <Placeholder className="size-16 shrink-0 rounded-full sm:size-24" />
           </div>
           <Placeholder className="mt-1.5 h-7 w-48" />
         </div>
       </div>
       <div className={PANEL_CLASS}>
-        <Placeholder className="my-3 h-6 w-64 max-w-full" />
+        <div className={RAIN_LINE_CLASS}>
+          <Placeholder className="h-6 w-64 max-w-full" />
+        </div>
         <NextHoursSkeleton />
       </div>
     </HeroFrame>
@@ -211,8 +215,8 @@ function SourceRow({ label, sources }: { label: string; sources?: FieldSourceEnt
 function RainLine({ outlook }: { outlook: RainOutlook }) {
   const Icon = outlook.wet ? Umbrella : UmbrellaOff;
   return (
-    <p className="flex items-start gap-2.5 py-3 text-lg font-medium leading-snug text-pretty">
-      <Icon className={cn('mt-0.5 size-5 shrink-0', outlook.wet ? 'text-info' : 'text-muted-foreground')} aria-hidden="true" />
+    <p className={cn(RAIN_LINE_CLASS, 'gap-2.5 text-lg font-medium leading-snug text-pretty')}>
+      <Icon className={cn('size-5 shrink-0', outlook.wet ? 'text-info' : 'text-muted-foreground')} aria-hidden="true" />
       {outlook.text}
     </p>
   );

@@ -85,7 +85,7 @@ function LabelRow({ hours, className, children }: { hours: HourlyPoint[]; classN
 
 export function NextHoursSkeleton() {
   return (
-    <div className="h-[13.25rem] w-full animate-pulse rounded-lg bg-white/5" aria-hidden="true" />
+    <div className="h-57 w-full animate-pulse rounded-lg bg-white/5" aria-hidden="true" />
   );
 }
 
