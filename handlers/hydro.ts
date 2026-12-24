@@ -38,6 +38,7 @@ const SHMU_DETAIL_URL = 'https://www.shmu.sk/sk/?page=1&id=hydro_vod_all&station
 const SHMU_UA = { 'User-Agent': 'SmirkPocasi/1.0', Accept: 'text/html,application/json' };
 
 const META_CACHE_TTL = 60 * 60 * 1000;
+const META_KEEP_MS = 24 * 60 * 60 * 1000;
 const INPOCASI_TTL = 5 * 60 * 1000;
 const PEGEL_TTL = 15 * 60 * 1000;
 const SHMU_GEO_TTL = 60 * 60 * 1000;
@@ -163,8 +164,8 @@ function enrichMetrics(station) {
   };
 }
 
-async function loadMetadata() {
-  const response = await fetch(OPENDATA_META_URL);
+async function loadMetadata(_previous, signal) {
+  const response = await fetch(OPENDATA_META_URL, { signal });
   if (!response.ok) throw new Error('Metadata fetch failed');
   const json = await response.json();
   const values = json.data?.data?.values || [];
@@ -189,10 +190,11 @@ async function loadMetadata() {
     byKey.set(key, station);
     return station;
   });
+  if (!stations.length) throw new Error('Metadata are empty');
   return { byKey, stations };
 }
 
-const hydroMetadata = createDataset({ ttlMs: META_CACHE_TTL, load: loadMetadata });
+const hydroMetadata = createDataset({ ttlMs: META_CACHE_TTL, keepOnErrorMs: META_KEEP_MS, load: loadMetadata });
 
 async function getMetadata() {
   try {
@@ -371,8 +373,9 @@ function selectStations(lat, lon, meta) {
 
 const inpocasiGauges = createDataset({
   ttlMs: INPOCASI_TTL,
-  load: async () => {
+  load: async (_previous, signal) => {
     const response = await fetch(INPOCASI_HYDRO_URL, {
+      signal,
       headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
     });
     if (!response.ok) throw new Error(`In-počasí HTTP ${response.status}`);
@@ -446,8 +449,9 @@ async function fetchInpocasiMapStations(lat, lon) {
 
 const pegelStations = createDataset({
   ttlMs: PEGEL_TTL,
-  load: async () => {
+  load: async (_previous, signal) => {
     const response = await fetch(PEGEL_STATIONS_URL, {
+      signal,
       headers: { Accept: 'application/json', 'User-Agent': 'SmirkPocasi/1.0' },
     });
     if (!response.ok) throw new Error(`PEGELONLINE HTTP ${response.status}`);
@@ -568,9 +572,10 @@ async function fetchPegelMapStations(lat, lon) {
   }
 }
 
-async function loadShmuGeojson() {
+async function loadShmuGeojson(_previous, signal) {
   const response = await fetch(`${SHMU_GEOJSON_URL}?ac=${Math.floor(Date.now() / 60000)}`, {
     headers: SHMU_UA,
+    signal,
   });
   if (!response.ok) throw new Error(`SHMÚ GeoJSON HTTP ${response.status}`);
   const json = await response.json();
@@ -599,8 +604,8 @@ async function loadShmuGeojson() {
   return byId;
 }
 
-async function loadShmuLevels() {
-  const response = await fetch(SHMU_OVERVIEW_URL, { headers: SHMU_UA });
+async function loadShmuLevels(_previous, signal) {
+  const response = await fetch(SHMU_OVERVIEW_URL, { headers: SHMU_UA, signal });
   if (!response.ok) throw new Error(`SHMÚ overview HTTP ${response.status}`);
   const html = await response.text();
   const byId = new Map();

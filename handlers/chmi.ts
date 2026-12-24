@@ -3,7 +3,9 @@ import { createDataset } from '../src/server/dataset';
 const METADATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/metadata/';
 const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
 
-const META_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const META_CACHE_TTL = 24 * 60 * 60 * 1000;
+const META_RETRY_TTL = 10 * 60 * 1000;
+const META_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const MISSING_FILE_TTL = 10 * 60 * 1000;
 const MAX_MISSING_FILES = 2000;
 const MAX_STATION_ATTEMPTS = 20;
@@ -51,8 +53,8 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function loadMetadata(kind, day) {
-  const response = await fetch(`${METADATA_BASE}${kind}-${day}.json`);
+async function loadMetadata(kind, day, signal) {
+  const response = await fetch(`${METADATA_BASE}${kind}-${day}.json`, { signal });
   if (!response.ok) throw new Error(`Metadata fetch failed (${response.status})`);
   const values = (await response.json()).data?.data?.values || [];
   if (!values.length) throw new Error('Metadata are empty');
@@ -65,24 +67,30 @@ function stationsReporting(element, sensors) {
   return reporting.length ? new Set(reporting) : null;
 }
 
-async function loadStationList(day) {
+async function loadStationList(day, signal) {
   const [stations, sensors] = await Promise.all([
-    loadMetadata('meta1', day),
-    loadMetadata('meta2', day).catch(() => []),
+    loadMetadata('meta1', day, signal),
+    loadMetadata('meta2', day, signal).catch(() => []),
   ]);
   const thermometers = stationsReporting('T', sensors);
   const gauges = stationsReporting('SRA10M', sensors);
-  return stations.map(([wsi, id, name, lon, lat, elevation]) => ({
-    wsi, id, name, lon, lat, elevation,
-    hasThermometer: thermometers?.has(wsi) ?? true,
-    hasGauge: gauges?.has(wsi) ?? true,
-  }));
+  return {
+    knowsSensors: Boolean(thermometers && gauges),
+    stations: stations.map(([wsi, id, name, lon, lat, elevation]) => ({
+      wsi, id, name, lon, lat, elevation,
+      hasThermometer: thermometers?.has(wsi) ?? true,
+      hasGauge: gauges?.has(wsi) ?? true,
+    })),
+  };
 }
 
 /** Today's list appears only after midnight UTC; until then yesterday's is the current one. */
 export const chmiStations = createDataset({
-  ttlMs: META_CACHE_TTL,
-  load: () => loadStationList(dayStamp()).catch(() => loadStationList(dayStamp(1))),
+  // Without the sensor list every station has to be tried, so that state is not kept for a day.
+  ttlMs: ({ knowsSensors }) => (knowsSensors ? META_CACHE_TTL : META_RETRY_TTL),
+  keepOnErrorMs: META_KEEP_MS,
+  load: (_previous, signal) =>
+    loadStationList(dayStamp(), signal).catch(() => loadStationList(dayStamp(1), signal)),
 });
 
 function dayStamp(offsetDays = 0) {
@@ -132,7 +140,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const stations = await chmiStations.current();
+    const { stations } = await chmiStations.current();
 
     const userLat = Number(lat);
     const userLon = Number(lon);

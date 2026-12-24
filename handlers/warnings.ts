@@ -75,14 +75,17 @@ function parseCap(xml) {
 }
 
 /** The feed changes a few times a day but weighs 1.5 MB, so an unchanged one is confirmed by a 304. */
-async function loadFeed(previous) {
+async function loadFeed(previous, signal) {
   const headers: Record<string, string> = { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' };
   if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified;
 
-  const response = await fetch(CAP_URL, { cache: 'no-store', headers });
+  const response = await fetch(CAP_URL, { cache: 'no-store', headers, signal });
   if (previous && response.status === 304) return previous;
   if (!response.ok) throw new Error(`CAP fetch ${response.status}`);
-  return { lastModified: response.headers.get('Last-Modified'), warnings: parseCap(await response.text()) };
+  const xml = await response.text();
+  // Even a quiet day lists a "Žádná výstraha" block per warning type. Anything less is an error page or a cut-off file.
+  if (!/<info>/i.test(xml) || !/<\/alert>\s*$/i.test(xml)) throw new Error('CAP feed is incomplete');
+  return { lastModified: response.headers.get('Last-Modified'), warnings: parseCap(xml) };
 }
 
 // Each warning carries its own validity, so an older copy is still true. Dropping it would hide a storm.

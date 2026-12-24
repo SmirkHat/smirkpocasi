@@ -12,9 +12,12 @@ async function startBenchmarkOnLongRunningHost() {
   ensureBenchmarkRunning()
 }
 
-/** A serverless instance is frozen right after its answer, so only a host that keeps running can use the copies. */
+/**
+ * Only where the Dockerfile says so: a serverless instance is frozen right after its answer and would leave
+ * the downloads hanging.
+ */
 async function warmLongRunningHost() {
-  if (process.env.VERCEL) return
+  if (!process.env.KEEP_NATIONAL_DATA_FRESH) return
   const { keepNationalDataFresh } = await import('@/server/nationalData')
   keepNationalDataFresh()
 }

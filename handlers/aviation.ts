@@ -21,16 +21,28 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 }
 
 /** All airports at once: the API needs seconds even for one, and the answer then serves every place. */
-async function loadReports(kind: 'metar' | 'taf') {
+async function loadReports(kind: 'metar' | 'taf', signal: AbortSignal) {
   const ids = AIRPORTS.map((airport) => airport.id).join(',');
-  const response = await fetch(`https://aviationweather.gov/api/data/${kind}?ids=${ids}&format=json`);
+  const response = await fetch(`https://aviationweather.gov/api/data/${kind}?ids=${ids}&format=json`, { signal });
   if (!response.ok) throw new Error(`Aviation Weather ${kind} ${response.status}`);
   const reports: any[] = await response.json();
-  return new Map(reports.map((report) => [report.icaoId, report]));
+  if (!Array.isArray(reports) || !reports.length) throw new Error(`Aviation Weather ${kind} is empty`);
+  const issuedAt = (report) => Date.parse(report.reportTime ?? report.issueTime) || 0;
+  // A corrected report comes next to the one it replaces.
+  return new Map(reports.sort((a, b) => issuedAt(a) - issuedAt(b)).map((report) => [report.icaoId, report]));
 }
 
-export const metarReports = createDataset({ ttlMs: 5 * 60 * 1000, load: () => loadReports('metar') });
-export const tafReports = createDataset({ ttlMs: 60 * 60 * 1000, load: () => loadReports('taf') });
+// Every report carries its own time and loses weight with age, so an older copy is honest while the API is slow.
+export const metarReports = createDataset({
+  ttlMs: 5 * 60 * 1000,
+  keepOnErrorMs: 60 * 60 * 1000,
+  load: (_previous, signal) => loadReports('metar', signal),
+});
+export const tafReports = createDataset({
+  ttlMs: 60 * 60 * 1000,
+  keepOnErrorMs: 6 * 60 * 60 * 1000,
+  load: (_previous, signal) => loadReports('taf', signal),
+});
 
 export default async function handler(req, res) {
   const { lat, lon } = req.query;

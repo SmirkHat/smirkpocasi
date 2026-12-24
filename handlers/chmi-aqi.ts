@@ -5,6 +5,7 @@ const DATA_URL = 'https://opendata.chmi.cz/air_quality/now/data/airquality_1h_av
 
 const META_TTL = 24 * 60 * 60 * 1000;
 const DATA_TTL = 10 * 60 * 1000;
+const STATION_LIST_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const NEAREST_LIMIT = 10;
 const CANDIDATE_SCAN = 50;
 const MAX_STATION_KM = 80;
@@ -35,8 +36,8 @@ export function airQualityClass(id) {
   return AIR_QUALITY_CLASSES[id] ?? { label: 'Neúplná data', level: null, aqi: null };
 }
 
-async function loadStations() {
-  const response = await fetch(META_URL);
+async function loadStations(_previous, signal) {
+  const response = await fetch(META_URL, { signal });
   if (!response.ok) throw new Error('AQI metadata fetch failed');
   const json = await response.json();
   const localities = json.data?.Localities || [];
@@ -65,11 +66,12 @@ async function loadStations() {
     });
   }
 
+  if (!stations.length) throw new Error('AQI metadata are empty');
   return stations;
 }
 
-async function loadMeasurements() {
-  const response = await fetch(DATA_URL, { cache: 'no-store' });
+async function loadMeasurements(_previous, signal) {
+  const response = await fetch(DATA_URL, { cache: 'no-store', signal });
   if (!response.ok) throw new Error('AQI data fetch failed');
   const text = await response.text();
   const rows = new Map();
@@ -89,10 +91,11 @@ async function loadMeasurements() {
     else entry.value = numeric;
   }
 
+  if (!rows.size) throw new Error('AQI data are empty');
   return rows;
 }
 
-export const aqiStations = createDataset({ ttlMs: META_TTL, load: loadStations });
+export const aqiStations = createDataset({ ttlMs: META_TTL, keepOnErrorMs: STATION_LIST_KEEP_MS, load: loadStations });
 export const aqiMeasurements = createDataset({ ttlMs: DATA_TTL, load: loadMeasurements });
 
 function stationReading(station, measurements) {
