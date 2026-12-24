@@ -1,8 +1,6 @@
-const CAP_URL = 'https://vystrahy-cr.chmi.cz/data/XOCZ50_OKPR.xml';
-const CACHE_TTL = 10 * 60 * 1000;
+import { createDataset } from '../src/server/dataset';
 
-let cache = null;
-let cacheAt = 0;
+const CAP_URL = 'https://vystrahy-cr.chmi.cz/data/XOCZ50_OKPR.xml';
 
 // Coarse kraj bounding boxes for CAP area matching (not cadastral precision).
 const KRAJ_BOXES = [
@@ -45,10 +43,10 @@ function parseCapTime(value) {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** Keep only infos whose validity window covers "now" (same idea as the CHMI map current slice). */
-function isCurrentlyValid(info, now = Date.now()) {
-  const onsetMs = parseCapTime(textOf(info, 'onset'));
-  const expiresMs = parseCapTime(textOf(info, 'expires'));
+/** Keep only warnings whose validity window covers "now" (same idea as the CHMI map current slice). */
+function isCurrentlyValid(warning, now = Date.now()) {
+  const onsetMs = parseCapTime(warning.onset);
+  const expiresMs = parseCapTime(warning.expires);
   if (onsetMs != null && onsetMs > now) return false;
   if (expiresMs != null && expiresMs <= now) return false;
   return true;
@@ -78,13 +76,11 @@ function coversLocation(areas, lat, lon) {
 function parseCap(xml) {
   const infos = [...xml.matchAll(/<info>([\s\S]*?)<\/info>/gi)].map((match) => match[1]);
   const warnings = [];
-  const now = Date.now();
 
   for (const info of infos) {
     const language = textOf(info, 'language').toLowerCase();
     if (language && language !== 'cs') continue;
     if (!isActiveWarning(info)) continue;
-    if (!isCurrentlyValid(info, now)) continue;
 
     const areas = areaNames(info);
     warnings.push({
@@ -107,27 +103,29 @@ function parseCap(xml) {
   return warnings;
 }
 
-async function loadWarnings() {
-  if (cache && Date.now() - cacheAt < CACHE_TTL) return cache;
+/** The feed changes a few times a day but weighs 1.5 MB, so an unchanged one is confirmed by a 304. */
+async function loadFeed(previous) {
+  const headers: Record<string, string> = { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' };
+  if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified;
 
-  const response = await fetch(CAP_URL, {
-    cache: 'no-store',
-    headers: { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' }
-  });
+  const response = await fetch(CAP_URL, { cache: 'no-store', headers });
+  if (previous && response.status === 304) return previous;
   if (!response.ok) throw new Error(`CAP fetch ${response.status}`);
-  const xml = await response.text();
-  cache = parseCap(xml);
-  cacheAt = Date.now();
-  return cache;
+  return { lastModified: response.headers.get('Last-Modified'), warnings: parseCap(await response.text()) };
 }
+
+// Each warning carries its own validity, so an older copy is still true. Dropping it would hide a storm.
+export const warningsFeed = createDataset({ ttlMs: 10 * 60 * 1000, keepOnErrorMs: 60 * 60 * 1000, load: loadFeed });
 
 export default async function handler(req, res) {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
 
   try {
-    const all = await loadWarnings();
-    const warnings = all.filter((warning) => coversLocation(warning.areas, lat, lon));
+    const feed = await warningsFeed.current();
+    const warnings = feed.warnings.filter(
+      (warning) => isCurrentlyValid(warning) && coversLocation(warning.areas, lat, lon),
+    );
 
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.status(200).json({

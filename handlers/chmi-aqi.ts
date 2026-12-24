@@ -1,3 +1,5 @@
+import { createDataset } from '../src/server/dataset';
+
 const META_URL = 'https://opendata.chmi.cz/air_quality/now/metadata/metadata.json';
 const DATA_URL = 'https://opendata.chmi.cz/air_quality/now/data/airquality_1h_avg_CZ.csv';
 
@@ -6,11 +8,6 @@ const DATA_TTL = 10 * 60 * 1000;
 const NEAREST_LIMIT = 10;
 const CANDIDATE_SCAN = 50;
 const MAX_STATION_KM = 80;
-
-let metaCache = null;
-let metaCacheAt = 0;
-let dataCache = null;
-let dataCacheAt = 0;
 
 function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -45,9 +42,7 @@ function indexLabel(value) {
   return discrete[6];
 }
 
-async function getStations() {
-  if (metaCache && Date.now() - metaCacheAt < META_TTL) return metaCache;
-
+async function loadStations() {
   const response = await fetch(META_URL);
   if (!response.ok) throw new Error('AQI metadata fetch failed');
   const json = await response.json();
@@ -77,14 +72,10 @@ async function getStations() {
     });
   }
 
-  metaCache = stations;
-  metaCacheAt = Date.now();
   return stations;
 }
 
-async function getMeasurements() {
-  if (dataCache && Date.now() - dataCacheAt < DATA_TTL) return dataCache;
-
+async function loadMeasurements() {
   const response = await fetch(DATA_URL, { cache: 'no-store' });
   if (!response.ok) throw new Error('AQI data fetch failed');
   const text = await response.text();
@@ -105,10 +96,11 @@ async function getMeasurements() {
     else entry.value = numeric;
   }
 
-  dataCache = rows;
-  dataCacheAt = Date.now();
   return rows;
 }
+
+export const aqiStations = createDataset({ ttlMs: META_TTL, load: loadStations });
+export const aqiMeasurements = createDataset({ ttlMs: DATA_TTL, load: loadMeasurements });
 
 function stationReading(station, measurements) {
   const values = {};
@@ -174,7 +166,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const [stations, measurements] = await Promise.all([getStations(), getMeasurements()]);
+    const [stations, measurements] = await Promise.all([aqiStations.current(), aqiMeasurements.current()]);
     const ranked = stations
       .map((station) => ({ ...station, distanceKm: distanceKm(lat, lon, station.lat, station.lon) }))
       .sort((a, b) => a.distanceKm - b.distanceKm);

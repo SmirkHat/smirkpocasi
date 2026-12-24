@@ -1,9 +1,11 @@
+import { createDataset } from '../src/server/dataset';
+
 const METADATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/metadata/';
 const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
 
-let metaCache = null;
-let metaCacheAt = 0;
 const META_CACHE_TTL = 24 * 60 * 60 * 1000; // 24 hours
+const MISSING_FILE_TTL = 10 * 60 * 1000;
+const MAX_MISSING_FILES = 2000;
 const MAX_STATION_ATTEMPTS = 20;
 const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
@@ -45,55 +47,37 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function getMetadata() {
-  const today = new Date().toISOString().split('T')[0].replace(/-/g, '');
-  if (metaCache && Date.now() - metaCacheAt < META_CACHE_TTL) return metaCache;
-
-  try {
-    // We try today's metadata, if fail try yesterday
-    const url = `${METADATA_BASE}meta1-${today}.json`;
-    const response = await fetch(url);
-    if (!response.ok) throw new Error('Metadata fetch failed');
-    const json = await response.json();
-    const values = json.data?.data?.values || [];
-    
-    const stations = values.map(v => ({
-      wsi: v[0],
-      id: v[1],
-      name: v[2],
-      lon: v[3],
-      lat: v[4],
-      elevation: v[5]
-    }));
-
-    metaCache = stations;
-    metaCacheAt = Date.now();
-    return stations;
-  } catch (e) {
-    console.error('CHMI metadata error:', e.message);
-    // Try yesterday if today failed
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0].replace(/-/g, '');
-    try {
-      const url = `${METADATA_BASE}meta1-${yesterday}.json`;
-      const response = await fetch(url);
-      const json = await response.json();
-      const stations = json.data?.data?.values.map(v => ({ wsi: v[0], id: v[1], name: v[2], lon: v[3], lat: v[4], elevation: v[5] }));
-      metaCache = stations;
-      metaCacheAt = Date.now();
-      return stations;
-    } catch {
-      return [];
-    }
-  }
+async function loadStationList(day) {
+  const response = await fetch(`${METADATA_BASE}meta1-${day}.json`);
+  if (!response.ok) throw new Error(`Metadata fetch failed (${response.status})`);
+  const values = (await response.json()).data?.data?.values || [];
+  if (!values.length) throw new Error('Metadata are empty');
+  return values.map(([wsi, id, name, lon, lat, elevation]) => ({ wsi, id, name, lon, lat, elevation }));
 }
+
+/** Today's list appears only after midnight UTC; until then yesterday's is the current one. */
+export const chmiStations = createDataset({
+  ttlMs: META_CACHE_TTL,
+  load: () => loadStationList(dayStamp()).catch(() => loadStationList(dayStamp(1))),
+});
 
 function dayStamp(offsetDays = 0) {
   return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
 }
 
+// Many stations on the list publish no 10-minute file. Asking them one by one delayed the first one that does.
+const missingFiles = new Map<string, number>();
+
+function rememberMissing(file) {
+  if (missingFiles.size >= MAX_MISSING_FILES) missingFiles.clear();
+  missingFiles.set(file, Date.now() + MISSING_FILE_TTL);
+}
+
 async function fetchStationData(station, day) {
-  const dataUrl = `${DATA_BASE}10m-${station.wsi}-${day}.json`;
-  const response = await fetch(dataUrl);
+  const file = `10m-${station.wsi}-${day}.json`;
+  if (Date.now() < (missingFiles.get(file) ?? 0)) return null;
+  const response = await fetch(`${DATA_BASE}${file}`);
+  if (response.status === 404) rememberMissing(file);
   if (!response.ok) return null;
 
   const json = await response.json();
@@ -112,8 +96,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const stations = await getMetadata();
-    if (!stations.length) throw new Error('Nepodařilo se načíst seznam stanic.');
+    const stations = await chmiStations.current();
 
     const userLat = Number(lat);
     const userLon = Number(lon);

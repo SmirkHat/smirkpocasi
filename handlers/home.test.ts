@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
+const warningsHandler = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -12,6 +13,8 @@ vi.mock('../src/server/runLegacyHandler', () => ({
   runLegacyJson: weather,
 }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
+
+vi.mock('./warnings', () => ({ default: warningsHandler }))
 
 const SECOND = 1000
 const START = 1_800_000_000_000
@@ -163,6 +166,16 @@ describe('/api/home memory cache', () => {
     expect(answer.headers['X-Home-Cache']).toBe('PARTIAL')
     expect(answer.headers['Cache-Control']).toBe('no-store')
     expect(answer.body).toMatchObject({ weather: null, consensus: { consensus: { temperature: 10 } } })
+  })
+
+  it('treats missing warnings as an incomplete answer, not as a quiet day', async () => {
+    build.mockResolvedValue(consensus(10))
+    weather.mockImplementation(async (handler) => {
+      if (handler === warningsHandler) throw new Error('CAP fetch 502')
+      return {}
+    })
+    const handler = await freshHandler()
+    expect((await call(handler, 49.97)).headers['X-Home-Cache']).toBe('PARTIAL')
   })
 
   it('fails when neither the baseline nor any model has a temperature', async () => {

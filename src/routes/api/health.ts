@@ -12,8 +12,16 @@ async function startBenchmarkOnLongRunningHost() {
   ensureBenchmarkRunning()
 }
 
+/** A serverless instance is frozen right after its answer, so only a host that keeps running can use the copies. */
+async function warmLongRunningHost() {
+  if (process.env.VERCEL) return
+  const { keepNationalDataFresh } = await import('@/server/nationalData')
+  keepNationalDataFresh()
+}
+
 async function health() {
   await startBenchmarkOnLongRunningHost()
+  await warmLongRunningHost()
   return Response.json(
     {
       ok: true,

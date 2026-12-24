@@ -179,9 +179,9 @@ async function buildHomeBundle(lat, lon) {
       return null
     })
 
-  const [weather, warningsResult, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
-    optional(runLegacyHandler(warningsHandler, query), 'Warnings'),
+    optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings'),
     buildServerConsensus(location),
     inCzechia(lat, lon)
       ? optional(runLegacyJson(chmiAqiHandler, query), 'ČHMÚ AQI')
@@ -193,15 +193,10 @@ async function buildHomeBundle(lat, lon) {
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
   if (!weather && !Number.isFinite(consensus.consensus?.temperature)) throw new Error('Weather unavailable')
 
-  const warningsBody =
-    warningsResult?.ok && warningsResult.body && typeof warningsResult.body === 'object'
-      ? warningsResult.body
-      : { warnings: [], attribution: null }
-
   return {
     weather,
-    warnings: warningsBody.warnings || [],
-    warningsAttribution: warningsBody.attribution || null,
+    warnings: warnings?.warnings || [],
+    warningsAttribution: warnings?.attribution || null,
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
     consensus,
     partial: optionalMissing || consensus.partial,
