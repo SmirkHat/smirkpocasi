@@ -32,6 +32,16 @@ npm run dev
 
 Open `http://localhost:5173`.
 
+## Checks
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+```
+
+`.github/workflows/ci.yml` runs them, and the build, on every push to `main` and every pull request.
+
 ## Build
 
 ```bash

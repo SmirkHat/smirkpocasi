@@ -12,7 +12,8 @@
     "screenshots:pwa": "node scripts/capture-pwa-screenshots.mjs",
     "test:weather-sources": "node scripts/weather-source-test.js",
     "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.4.1",
