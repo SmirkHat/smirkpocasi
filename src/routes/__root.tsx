@@ -14,6 +14,7 @@ import { NotFoundScreen, RouteErrorScreen } from '@/components/StatusScreen'
 import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { headPrefetchScript } from '@/lib/headPrefetch'
+import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -125,14 +126,8 @@ function RootDocument({ children }: { children: ReactNode }) {
       <head>
         <HeadContent />
         <script type="module" async dangerouslySetInnerHTML={{ __html: headPrefetchScript() }} />
-        {/* Immediate /sw.js registration so PWABuilder (headless) detects the SW before React hydrates. */}
         {import.meta.env.DEV ? null : (
-          <script
-            dangerouslySetInnerHTML={{
-              __html:
-                "if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js')})}",
-            }}
-          />
+          <script type="module" async dangerouslySetInnerHTML={{ __html: serviceWorkerScript() }} />
         )}
       </head>
       <body>

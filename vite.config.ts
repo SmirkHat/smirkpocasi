@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { defineConfig } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
@@ -22,8 +23,8 @@ export default defineConfig({
     nitro(),
     viteReact(),
     ...VitePWA({
-      registerType: 'autoUpdate',
-      // Registration is an inline <script> in __root.tsx (PWABuilder needs it in HTML, not React).
+      // A new worker waits until the app is hidden, see src/lib/serviceWorkerScript.ts.
+      registerType: 'prompt',
       injectRegister: false,
       filename: 'sw.js',
       // Icons are left out: the browser and the system fetch those on their own.
@@ -39,8 +40,16 @@ export default defineConfig({
         globPatterns: ['assets/*.{js,css,woff2}'],
         // Rarely used, so they are cached when first needed instead of being downloaded by every visitor.
         globIgnores: ['assets/*Italic*', 'assets/GeistMono*', 'assets/benchmark-*'],
+        manifestTransforms: [
+          (entries) => {
+            // The pages render the same skeleton for everyone, so the app opens without waiting for the
+            // server, and offline too. They change with every build because they link its files.
+            const revision = createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 16)
+            const pages = ['/', '/radar', '/hydro'].map((url) => ({ url, revision, size: 0 }))
+            return { manifest: [...entries, ...pages], warnings: [] }
+          },
+        ],
         navigateFallback: null,
-        skipWaiting: true,
         clientsClaim: true,
         runtimeCaching: [
           {
