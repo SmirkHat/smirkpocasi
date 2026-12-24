@@ -1,33 +1,3 @@
-import { fetchAccuweather } from '../api/accuweather';
-import { fetchAladin } from '../api/aladin';
-import { fetchAviation } from '../api/aviation';
-import { fetchBmkg } from '../api/bmkg';
-import { fetchBrightsky } from '../api/brightsky';
-import { fetchCHMI } from '../api/chmi';
-import { fetchFmi } from '../api/fmi';
-import { fetchGeosphere } from '../api/geosphere';
-import { fetchImgw } from '../api/imgw';
-import { fetchInpocasiStations } from '../api/inpocasi';
-import { fetchMeteoam } from '../api/meteoam';
-import { fetchMeteosource } from '../api/meteosource';
-import { fetchNws } from '../api/nws';
-import { fetchOpenMeteoEnsembleMean, fetchOpenMeteoModel } from '../api/openmeteo';
-import { fetchOpenSenseMap } from '../api/opensensemap';
-import { fetchNetatmo } from '../api/netatmo';
-import { fetchOpenWeatherMap } from '../api/openweathermap';
-import { fetchPirateWeather } from '../api/pirateweather';
-import { fetchPocasiCz } from '../api/pocasicz';
-import { fetchShmu } from '../api/shmu';
-import { fetchSmhi } from '../api/smhi';
-import { fetchTomorrowio } from '../api/tomorrowio';
-import { fetchWeatherApi } from '../api/weatherapi';
-import { fetchWeatherbit } from '../api/weatherbit';
-import { fetchWeatherCom } from '../api/weathercom';
-import { fetchWttr } from '../api/wttr';
-import { fetchWunderground } from '../api/wunderground';
-import { fetchXweather } from '../api/xweather';
-import { fetchYr } from '../api/yr';
-
 const viteEnv = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 const OPTIONAL_API_PROVIDERS_ENABLED =
   viteEnv.VITE_ENABLE_API_KEY_PROVIDERS === 'true' ||
@@ -45,8 +15,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://opendata.chmi.cz/',
-    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 },
-    fetchFn: fetchCHMI
+    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 }
   },
   {
     id: 'aviation',
@@ -54,8 +23,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://aviationweather.gov/',
-    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 },
-    fetchFn: fetchAviation
+    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 }
   },
   {
     id: 'brightsky',
@@ -63,8 +31,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://brightsky.dev/',
-    coverage: { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 },
-    fetchFn: fetchBrightsky
+    coverage: { latMin: 47, latMax: 55.5, lonMin: 5.5, lonMax: 15.5 }
   },
   {
     id: 'shmu',
@@ -73,8 +40,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://www.shmu.sk/',
-    coverage: { latMin: 47.5, latMax: 49.8, lonMin: 16.5, lonMax: 22.8 },
-    fetchFn: fetchShmu
+    coverage: { latMin: 47.5, latMax: 49.8, lonMin: 16.5, lonMax: 22.8 }
   },
   {
     id: 'geosphere',
@@ -83,8 +49,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://data.hub.geosphere.at/',
-    coverage: { latMin: 46.2, latMax: 49.2, lonMin: 9.4, lonMax: 17.3 },
-    fetchFn: fetchGeosphere
+    coverage: { latMin: 46.2, latMax: 49.2, lonMin: 9.4, lonMax: 17.3 }
   },
   {
     id: 'imgw',
@@ -93,8 +58,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://danepubliczne.imgw.pl/',
-    coverage: { latMin: 49.0, latMax: 55.0, lonMin: 14.0, lonMax: 24.5 },
-    fetchFn: fetchImgw
+    coverage: { latMin: 49.0, latMax: 55.0, lonMin: 14.0, lonMax: 24.5 }
   },
   {
     id: 'aladin',
@@ -102,16 +66,14 @@ export const PROVIDERS = [
     enabled: true,
     weight: 5,
     url: 'https://www.chmi.cz/',
-    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 },
-    fetchFn: fetchAladin
+    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 }
   },
   {
     id: 'ecmwf_ifs',
     name: 'ECMWF IFS',
     enabled: true,
     weight: 3,
-    endpoint: '/v1/ecmwf',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/ecmwf'
   },
   {
     id: 'ecmwf_aifs',
@@ -119,8 +81,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 3,
     endpoint: '/v1/ecmwf',
-    model: 'ecmwf_aifs025_single',
-    fetchFn: fetchOpenMeteoModel
+    model: 'ecmwf_aifs025_single'
   },
   {
     // No model means DWD's own blend: ICON-D2, then ICON-EU, then global. It repeats ICON-D2 for two days on purpose:
@@ -129,8 +90,7 @@ export const PROVIDERS = [
     name: 'DWD ICON',
     enabled: true,
     weight: 3,
-    endpoint: '/v1/dwd-icon',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/dwd-icon'
   },
   {
     id: 'icon_d2',
@@ -139,8 +99,7 @@ export const PROVIDERS = [
     weight: 5,
     endpoint: '/v1/dwd-icon',
     model: 'icon_d2',
-    coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 },
-    fetchFn: fetchOpenMeteoModel
+    coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 }
   },
   {
     id: 'icon_eu_eps_mean',
@@ -149,8 +108,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 3,
     model: 'dwd_icon_eu_eps_ensemble_mean',
-    coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 },
-    fetchFn: fetchOpenMeteoEnsembleMean
+    coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 }
   },
   {
     // Named explicitly, because the blend silently turns into ARPEGE past 48 h and everywhere east of about 14.7°E.
@@ -159,8 +117,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 6,
     endpoint: '/v1/meteofrance',
-    model: 'meteofrance_arome_france',
-    fetchFn: fetchOpenMeteoModel
+    model: 'meteofrance_arome_france'
   },
   {
     id: 'arpege',
@@ -169,16 +126,14 @@ export const PROVIDERS = [
     weight: 2,
     endpoint: '/v1/meteofrance',
     model: 'arpege_europe',
-    coverage: { latMin: 20, latMax: 75, lonMin: -20, lonMax: 50 },
-    fetchFn: fetchOpenMeteoModel
+    coverage: { latMin: 20, latMax: 75, lonMin: -20, lonMax: 50 }
   },
   {
     id: 'gfs',
     name: 'NOAA GFS',
     enabled: true,
     weight: 2,
-    endpoint: '/v1/gfs',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/gfs'
   },
   {
     id: 'graphcast',
@@ -187,8 +142,7 @@ export const PROVIDERS = [
     enabled: false,
     weight: 1,
     endpoint: '/v1/gfs',
-    model: 'gfs_graphcast025',
-    fetchFn: fetchOpenMeteoModel
+    model: 'gfs_graphcast025'
   },
   {
     id: 'gefs025_mean',
@@ -196,16 +150,14 @@ export const PROVIDERS = [
     type: 'Ensemble mean',
     enabled: true,
     weight: 2,
-    model: 'ncep_gefs025_ensemble_mean',
-    fetchFn: fetchOpenMeteoEnsembleMean
+    model: 'ncep_gefs025_ensemble_mean'
   },
   {
     id: 'gem',
     name: 'GEM Global',
     enabled: true,
     weight: 1,
-    endpoint: '/v1/gem',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/gem'
   },
   {
     id: 'gem_geps_mean',
@@ -213,8 +165,7 @@ export const PROVIDERS = [
     type: 'Ensemble mean',
     enabled: true,
     weight: 1,
-    model: 'cmc_gem_geps_ensemble_mean',
-    fetchFn: fetchOpenMeteoEnsembleMean
+    model: 'cmc_gem_geps_ensemble_mean'
   },
   {
     id: 'ecmwf_ifs_eps_mean',
@@ -222,8 +173,7 @@ export const PROVIDERS = [
     type: 'Ensemble mean',
     enabled: true,
     weight: 3,
-    model: 'ecmwf_ifs025_ensemble_mean',
-    fetchFn: fetchOpenMeteoEnsembleMean
+    model: 'ecmwf_ifs025_ensemble_mean'
   },
   {
     // Harmonie stops at about 60 h. The *_seamless variants carry on as a copy of ECMWF IFS, so they would count it twice.
@@ -233,8 +183,7 @@ export const PROVIDERS = [
     weight: 1,
     endpoint: '/v1/forecast',
     model: 'knmi_harmonie_arome_europe',
-    attribution: 'KNMI přes Open-Meteo (CC BY 4.0)',
-    fetchFn: fetchOpenMeteoModel
+    attribution: 'KNMI přes Open-Meteo (CC BY 4.0)'
   },
   {
     id: 'dmi_harmonie',
@@ -243,8 +192,7 @@ export const PROVIDERS = [
     weight: 2,
     endpoint: '/v1/forecast',
     model: 'dmi_harmonie_arome_europe',
-    attribution: 'DMI přes Open-Meteo (CC BY 4.0)',
-    fetchFn: fetchOpenMeteoModel
+    attribution: 'DMI přes Open-Meteo (CC BY 4.0)'
   },
   {
     id: 'jma',
@@ -252,8 +200,7 @@ export const PROVIDERS = [
     // Worst model against ČHMÚ stations (wind off by 6 km/h), and the consensus improved without it.
     enabled: false,
     weight: 1,
-    endpoint: '/v1/jma',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/jma'
   },
   {
     id: 'cma',
@@ -261,16 +208,14 @@ export const PROVIDERS = [
     // Worst temperature against ČHMÚ stations, and the consensus improved without it.
     enabled: false,
     weight: 1,
-    endpoint: '/v1/cma',
-    fetchFn: fetchOpenMeteoModel
+    endpoint: '/v1/cma'
   },
   {
     id: 'yr',
     name: 'Yr.no',
     enabled: true,
     weight: 3,
-    url: 'https://www.yr.no/',
-    fetchFn: fetchYr
+    url: 'https://www.yr.no/'
   },
   {
     id: 'smhi',
@@ -280,8 +225,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 3,
     url: 'https://opendata.smhi.se/',
-    coverage: { latMin: 54.5, latMax: 71.5, lonMin: 4, lonMax: 32 },
-    fetchFn: fetchSmhi
+    coverage: { latMin: 54.5, latMax: 71.5, lonMin: 4, lonMax: 32 }
   },
   {
     id: 'fmi',
@@ -291,8 +235,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 3,
     url: 'https://en.ilmatieteenlaitos.fi/',
-    coverage: { latMin: 55, latMax: 72, lonMin: 5, lonMax: 32 },
-    fetchFn: fetchFmi
+    coverage: { latMin: 55, latMax: 72, lonMin: 5, lonMax: 32 }
   },
   {
     id: 'nws',
@@ -302,8 +245,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 3,
     url: 'https://www.weather.gov/',
-    coverage: { latMin: 18, latMax: 72, lonMin: -180, lonMax: -65 },
-    fetchFn: fetchNws
+    coverage: { latMin: 18, latMax: 72, lonMin: -180, lonMax: -65 }
   },
   {
     id: 'meteoam',
@@ -313,8 +255,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 2,
     url: 'https://www.meteoam.it/',
-    coverage: { latMin: 35.5, latMax: 47.5, lonMin: 6.2, lonMax: 19.2 },
-    fetchFn: fetchMeteoam
+    coverage: { latMin: 35.5, latMax: 47.5, lonMin: 6.2, lonMax: 19.2 }
   },
   {
     id: 'bmkg',
@@ -324,8 +265,7 @@ export const PROVIDERS = [
     enabled: true,
     weight: 2,
     url: 'https://www.bmkg.go.id/',
-    coverage: { latMin: -11.5, latMax: 6.5, lonMin: 94.5, lonMax: 141.5 },
-    fetchFn: fetchBmkg
+    coverage: { latMin: -11.5, latMax: 6.5, lonMin: 94.5, lonMax: 141.5 }
   },
   {
     id: 'weathercom',
@@ -334,16 +274,14 @@ export const PROVIDERS = [
     attribution: 'Weather.com / The Weather Channel (neoficiální web API)',
     enabled: true,
     weight: 2,
-    url: 'https://weather.com/',
-    fetchFn: fetchWeatherCom
+    url: 'https://weather.com/'
   },
   {
     id: 'wttr',
     name: 'wttr.in',
     enabled: true,
     weight: 1,
-    url: 'https://wttr.in/',
-    fetchFn: fetchWttr
+    url: 'https://wttr.in/'
   },
   {
     id: 'pocasicz',
@@ -352,8 +290,7 @@ export const PROVIDERS = [
     attribution: 'Počasí.cz / Seznam.cz, podle Seznam blogu data z Windy.com',
     enabled: EXPERIMENTAL_SOURCES_ENABLED,
     weight: 1,
-    url: 'https://www.pocasi.cz/',
-    fetchFn: fetchPocasiCz
+    url: 'https://www.pocasi.cz/'
   },
   {
     id: 'opensensemap',
@@ -361,8 +298,7 @@ export const PROVIDERS = [
     type: 'Kontrolní data',
     enabled: true,
     weight: 0,
-    url: 'https://opensensemap.org/',
-    fetchFn: fetchOpenSenseMap
+    url: 'https://opensensemap.org/'
   },
   {
     id: 'inpocasi',
@@ -372,32 +308,28 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://www.in-pocasi.cz/',
-    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 },
-    fetchFn: fetchInpocasiStations
+    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 }
   },
   {
     id: 'weatherapi',
     name: 'WeatherAPI.com',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.weatherapi.com/',
-    fetchFn: fetchWeatherApi
+    url: 'https://www.weatherapi.com/'
   },
   {
     id: 'pirateweather',
     name: 'Pirate Weather',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://pirateweather.net/',
-    fetchFn: fetchPirateWeather
+    url: 'https://pirateweather.net/'
   },
   {
     id: 'openweathermap',
     name: 'OpenWeatherMap',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://openweathermap.org/',
-    fetchFn: fetchOpenWeatherMap
+    url: 'https://openweathermap.org/'
   },
   {
     id: 'tomorrowio',
@@ -406,8 +338,7 @@ export const PROVIDERS = [
     attribution: 'Tomorrow.io Weather API (free tier: ~3 rps / 25 req/h / 500/day)',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.tomorrow.io/',
-    fetchFn: fetchTomorrowio
+    url: 'https://www.tomorrow.io/'
   },
   {
     id: 'meteosource',
@@ -416,8 +347,7 @@ export const PROVIDERS = [
     attribution: 'Meteosource Weather API',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.meteosource.com/',
-    fetchFn: fetchMeteosource
+    url: 'https://www.meteosource.com/'
   },
   {
     id: 'xweather',
@@ -426,8 +356,7 @@ export const PROVIDERS = [
     attribution: 'Xweather Weather API (formerly AerisWeather)',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.xweather.com/',
-    fetchFn: fetchXweather
+    url: 'https://www.xweather.com/'
   },
   {
     id: 'weatherbit',
@@ -436,8 +365,7 @@ export const PROVIDERS = [
     attribution: 'Weatherbit (Free: current + 7d daily, 50 req/day — no hourly)',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.weatherbit.io/',
-    fetchFn: fetchWeatherbit
+    url: 'https://www.weatherbit.io/'
   },
   {
     id: 'accuweather',
@@ -446,8 +374,7 @@ export const PROVIDERS = [
     attribution: 'AccuWeather (neoficiální web klíč · current + 24 h; ACCUWEATHER_KEY → až 120 h)',
     enabled: true,
     weight: 2,
-    url: 'https://www.accuweather.com/',
-    fetchFn: fetchAccuweather
+    url: 'https://www.accuweather.com/'
   },
   {
     id: 'netatmo',
@@ -455,8 +382,7 @@ export const PROVIDERS = [
     type: 'Kontrolní data',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 0,
-    url: 'https://dev.netatmo.com/',
-    fetchFn: fetchNetatmo
+    url: 'https://dev.netatmo.com/'
   },
   {
     id: 'wunderground',
@@ -464,7 +390,6 @@ export const PROVIDERS = [
     type: 'Kontrolní data',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 0,
-    url: 'https://www.wunderground.com/',
-    fetchFn: fetchWunderground
+    url: 'https://www.wunderground.com/'
   }
 ];

@@ -12,18 +12,9 @@ export type WeatherLocation = {
   pendingName?: boolean
 }
 
-type WeatherCachePayload = {
-  data: unknown
-  updatedAt: string
-  lat?: number
-  lon?: number
-}
-
 type WeatherStore = {
   location: WeatherLocation
   favorites: WeatherLocation[]
-  weather: WeatherCachePayload | null
-  weatherUpdatedAt: string | null
   hydrated: boolean
   /** Waiting for GPS to answer; a better position may still replace the current one. */
   locating: boolean
@@ -32,12 +23,10 @@ type WeatherStore = {
   setLocation: (location: WeatherLocation) => void
   addFavorite: (location: WeatherLocation) => void
   removeFavorite: (location: WeatherLocation) => void
-  setWeather: (weather: unknown, coords?: { lat: number; lon: number }) => void
 }
 
 const FAVORITES_KEY = 'smirkpocasi:favorites'
 export const LOCATION_KEY = 'smirkpocasi:selected-location'
-const WEATHER_CACHE_KEY = 'smirkpocasi:last-weather'
 
 export const DEFAULT_LOCATION: WeatherLocation = {
   name: 'Praha',
@@ -82,8 +71,6 @@ export function hasSavedLocation() {
 export const useWeatherStore = create<WeatherStore>((set, get) => ({
   location: defaultLocation,
   favorites: [defaultLocation],
-  weather: null,
-  weatherUpdatedAt: null,
   hydrated: false,
   locating: false,
   setLocating(locating) {
@@ -91,14 +78,11 @@ export const useWeatherStore = create<WeatherStore>((set, get) => ({
   },
   hydrateFromStorage() {
     if (get().hydrated || !canUseStorage()) return
-    const weather = readJson<WeatherCachePayload | null>(WEATHER_CACHE_KEY, null)
     const current = get().location
     set({
       // First launch hydrates right after detection published, with state storage cannot hold.
       location: current === defaultLocation ? (readSavedLocation() ?? current) : current,
       favorites: readJson(FAVORITES_KEY, [defaultLocation]),
-      weather,
-      weatherUpdatedAt: weather?.updatedAt || null,
       hydrated: true,
     })
   },
@@ -122,16 +106,5 @@ export const useWeatherStore = create<WeatherStore>((set, get) => ({
     const favorites = get().favorites.filter((item) => item.name !== location.name)
     writeJson(FAVORITES_KEY, favorites)
     set({ favorites })
-  },
-  setWeather(weather, coords) {
-    const payload: WeatherCachePayload = {
-      data: weather,
-      updatedAt: new Date().toISOString(),
-      ...(coords?.lat != null && coords?.lon != null
-        ? { lat: coords.lat, lon: coords.lon }
-        : {}),
-    }
-    writeJson(WEATHER_CACHE_KEY, payload)
-    set({ weather: payload, weatherUpdatedAt: payload.updatedAt })
   },
 }))

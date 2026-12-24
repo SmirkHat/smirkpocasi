@@ -29,7 +29,7 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: their sum gives ICON 8 for two days and 3 after. |
 | DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5 | Active where data exists. Best short-range temperature of all tested models. |
 | DWD ICON-EU EPS Mean | DWD | 13 km | 6h | 5 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=dwd_icon_eu_eps_ensemble_mean` | 3 | Active. Ensemble mean source with `temperature_2m_spread` for uncertainty. |
-| Aladin / ČHMÚ | ČHMÚ | 2.3 km | 6h | 54 hours | `/api/aladin` | 5 | Active through proxy because browser CORS is unreliable. |
+| Aladin / ČHMÚ | ČHMÚ | 2.3 km | 6h | 54 hours | `handlers/aladin.ts` | 5 | Active through proxy because browser CORS is unreliable. |
 | Météo-France AROME | Météo-France | 1.3 km | 3h | 2 days | `/v1/meteofrance?models=meteofrance_arome_france` | 6 | Active west of about 14.7°E (Prague, western Bohemia). Out of coverage further east. |
 | Météo-France ARPEGE | Météo-France | 11 km | 6h | 4 days | `/v1/meteofrance?models=arpege_europe` | 2 | Active. |
 | KNMI HARMONIE | KNMI | 2 km | 1h | 2.5 days | `/v1/forecast?models=knmi_harmonie_arome_europe` | 1 | Active. CC BY 4.0. `/v1/knmi` returns 404, `models=` works. |
@@ -52,11 +52,11 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | Source | Data | Access | CORS | Notes |
 | --- | --- | --- | --- | --- |
 | Open-Meteo | Forecast models and selected historical data | Free, no key | Yes | Already used. Best base for model consensus. Community feedback is consistently positive. |
-| Yr.no / MET Norway | Forecast, weather symbol, cloud layers, fog fraction, UV clear-sky | Free, no key | Proxy recommended | Already used through `/api/yr` because of User-Agent policy. Uses official MET Norway Locationforecast `complete` JSON, not Yr.no HTML scraping. |
-| Aladin / ČHMÚ mirror | Nowcasting and model data | Free, no key | Proxy used | Already used through `/api/aladin`; browser CORS was unreliable. |
+| Yr.no / MET Norway | Forecast, weather symbol, cloud layers, fog fraction, UV clear-sky | Free, no key | Proxy recommended | Already used through `handlers/yr.ts` because of User-Agent policy. Uses official MET Norway Locationforecast `complete` JSON, not Yr.no HTML scraping. |
+| Aladin / ČHMÚ mirror | Nowcasting and model data | Free, no key | Proxy used | Already used through `handlers/aladin.ts`; browser CORS was unreliable. |
 | DWD / Brightsky | Observations and DWD data wrapper | Free, no key | Yes | Good future source for station observations near Czech border and ICON context. |
 | ČHMÚ open data | Stations, hydro, radar, lightning, AQI, warnings | Free, no key | Proxy likely | Highest priority for replacing scraping once stable endpoints are confirmed. |
-| AviationWeather / NOAA | METAR, TAF, aviation weather | Free, no key | Proxy | Used through `/api/aviation`. METAR feeds consensus; TAF is shown in source attribution. |
+| AviationWeather / NOAA | METAR, TAF, aviation weather | Free, no key | Proxy | Used through `handlers/aviation.ts`. METAR feeds consensus; TAF is shown in source attribution. |
 | US National Weather Service | US-only forecast and alerts | Free, no key | Yes | Not useful for Czech locations, but good API design reference. |
 | openSenseMap | Personal weather stations | Free, no key | Yes | Interesting future layer for community observations. |
 | 7Timer! | Astro/weather forecast | Free, no key | Unknown | Niche source; lower priority. |
@@ -188,28 +188,30 @@ The Živě.cz poradna thread about weather and hydrology APIs adds several pract
 
 ## Implemented provider tiers
 
+Provider handlers run inside `/api/home` and have no public route of their own, so nobody else can spend the quotas of our keys through them.
+
 ### Enabled by default
 
 These providers need no user API key and are included in the consensus or source table by default:
 
 | Provider | Type | Implementation | Notes |
 | --- | --- | --- | --- |
-| Aladin / ČHMÚ | Model + nowcasting | `/api/aladin`, `src/api/aladin.js` | Proxied because browser CORS was unreliable. |
-| ČHMÚ stations | Observation | `/api/chmi` | OpenData 10-minute station feed; weight 0. |
-| Aviation METAR/TAF | Observation | `/api/aviation` | METAR in consensus; TAF surfaced in attribution. |
-| Brightsky / DWD | Observation | `src/api/brightsky.js` | Border DE stations; weight 0. |
-| SHMÚ | Observation | `/api/shmu` | Slovak AWS near CZ–SK border; weight 0. |
-| GeoSphere Austria | Observation | `/api/geosphere` | TAWES current; weight 0 near AT border. |
-| IMGW-PIB | Observation | `/api/imgw` | Polish synop; weight 0 near PL border. |
-| Open-Meteo NWP models | Independent model endpoints | `src/api/openmeteo.js` | ECMWF IFS/AIFS, ICON, AROME/ARPEGE, GFS, GraphCast, GEM, JMA, CMA. |
-| Open-Meteo Ensemble Mean | Probabilistic model mean | `src/api/openmeteo.js` | ICON-EU EPS, GEFS 0.25, GEM GEPS, ECMWF IFS EPS. Uses mean values plus temperature spread. |
-| Yr.no / MET Norway | Forecast provider | `/api/yr`, `src/api/yr.js` | Proxied for required User-Agent. Uses Locationforecast `complete` and normalizes symbol code, precipitation range/probability, cloud layers, fog fraction, wind, pressure, dew point, and UV clear-sky. |
-| wttr.in | Simple forecast/current fallback | `/api/wttr`, `src/api/wttr.js` | Low weight. Good fallback, not a precision source. |
-| openSenseMap | Nearby station observations | direct client fetch | Observation source only; excluded from the forecast aggregate, but fresh nearby readings are blended into the current temperature, humidity and dew point (trust 0.4, as a citizen-science station). |
+| Aladin / ČHMÚ | Model + nowcasting | `handlers/aladin.ts` | Proxied because browser CORS was unreliable. |
+| ČHMÚ stations | Observation | `handlers/chmi.ts` | OpenData 10-minute station feed; weight 0. |
+| Aviation METAR/TAF | Observation | `handlers/aviation.ts` | METAR in consensus; TAF surfaced in attribution. |
+| Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |
+| SHMÚ | Observation | `handlers/shmu.ts` | Slovak AWS near CZ–SK border; weight 0. |
+| GeoSphere Austria | Observation | `handlers/geosphere.ts` | TAWES current; weight 0 near AT border. |
+| IMGW-PIB | Observation | `handlers/imgw.ts` | Polish synop; weight 0 near PL border. |
+| Open-Meteo NWP models | Independent model endpoints | `src/server/fetchProvidersServer.ts` | ECMWF IFS/AIFS, ICON, AROME/ARPEGE, GFS, GraphCast, GEM, JMA, CMA. |
+| Open-Meteo Ensemble Mean | Probabilistic model mean | `src/server/fetchProvidersServer.ts` | ICON-EU EPS, GEFS 0.25, GEM GEPS, ECMWF IFS EPS. Uses mean values plus temperature spread. |
+| Yr.no / MET Norway | Forecast provider | `handlers/yr.ts` | Proxied for required User-Agent. Uses Locationforecast `complete` and normalizes symbol code, precipitation range/probability, cloud layers, fog fraction, wind, pressure, dew point, and UV clear-sky. |
+| wttr.in | Simple forecast/current fallback | `handlers/wttr.ts` | Low weight. Good fallback, not a precision source. |
+| openSenseMap | Nearby station observations | `src/api/opensensemap.ts` | Observation source only; excluded from the forecast aggregate, but fresh nearby readings are blended into the current temperature, humidity and dew point (trust 0.4, as a citizen-science station). |
 | LibreWXR radar | Map layer | `/api/librewxr` | Default radar, tiles from the public instance `api.librewxr.net`. Data under CC-BY-4.0 (tiles with Italian DPC radar CC-BY-SA-4.0); the UI credits LibreWXR and links its source list. Best effort without uptime guarantee, so an outage falls back to ČHMÚ or RainViewer. |
 | ČHMÚ radar | Map layer | `/api/chmi-radar` | Czech radar toggle. RainViewer remains a toggle too. |
-| ČHMÚ warnings | CAP alerts | `/api/warnings` | Home banner + radar badge. |
-| ČHMÚ AQI | Air quality | `/api/chmi-aqi` | Primary; Open-Meteo CAMS fallback. |
+| ČHMÚ warnings | CAP alerts | `handlers/warnings.ts` | Home banner. |
+| ČHMÚ AQI | Air quality | `handlers/chmi-aqi.ts` | Primary; Open-Meteo CAMS fallback. |
 | Hydro HPPS | Hydrology | `/api/hydro` | OpenData-first (nearest stations), scrape fallback. |
 
 ### Optional API-key providers
@@ -218,11 +220,11 @@ These are implemented but disabled unless `VITE_ENABLE_API_KEY_PROVIDERS=true` a
 
 | Provider | Env key | Implementation | Why optional |
 | --- | --- | --- | --- |
-| WeatherAPI.com | `WEATHERAPI_KEY` | `/api/weatherapi`, `src/api/weatherapi.js` | Generous free tier, useful self-host option. |
-| Pirate Weather | `PIRATEWEATHER_KEY` | `/api/pirateweather`, `src/api/pirateweather.js` | Dark Sky-style API, key required. |
-| OpenWeatherMap | `OPENWEATHERMAP_KEY` | `/api/openweathermap`, `src/api/openweathermap.js` | Popular fallback, but not a precision upgrade. |
-| Netatmo PWS | `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN` | `/api/netatmo` | Public weathermap PWS; weight 0. |
-| Weather Underground PWS | `WUNDERGROUND_KEY` | `/api/wunderground` | Nearby PWS observation; weight 0. |
+| WeatherAPI.com | `WEATHERAPI_KEY` | `handlers/weatherapi.ts` | Generous free tier, useful self-host option. |
+| Pirate Weather | `PIRATEWEATHER_KEY` | `handlers/pirateweather.ts` | Dark Sky-style API, key required. |
+| OpenWeatherMap | `OPENWEATHERMAP_KEY` | `handlers/openweathermap.ts` | Popular fallback, but not a precision upgrade. |
+| Netatmo PWS | `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN` | `handlers/netatmo.ts` | Public weathermap PWS; weight 0. |
+| Weather Underground PWS | `WUNDERGROUND_KEY` | `handlers/wunderground.ts` | Nearby PWS observation; weight 0. |
 | Meteostat | `METEOSTAT_KEY` | `/api/meteostat` | Last 7 daily values on Settings (not consensus). |
 
 ### Experimental no-key providers
@@ -231,7 +233,7 @@ These are implemented but disabled unless `VITE_ENABLE_EXPERIMENTAL_SOURCES=true
 
 | Provider | Env flag | Implementation | Why experimental |
 | --- | --- | --- | --- |
-| Počasí.cz / Seznam | `VITE_ENABLE_EXPERIMENTAL_SOURCES` | `/api/pocasicz`, `src/api/pocasicz.js` | Uses Seznam's undocumented `wapi.pocasi.seznam.cz` forecast JSON. Seznam publicly described Počasí.cz as using data from Windy.com, but this is not the same as a public Windy API grant. Keep low-volume, server-side cached, attributed, and removable. |
+| Počasí.cz / Seznam | `VITE_ENABLE_EXPERIMENTAL_SOURCES` | `handlers/pocasicz.ts` | Uses Seznam's undocumented `wapi.pocasi.seznam.cz` forecast JSON. Seznam publicly described Počasí.cz as using data from Windy.com, but this is not the same as a public Windy API grant. Keep low-volume, server-side cached, attributed, and removable. |
 
 ### Derived fields
 
@@ -258,5 +260,5 @@ The app normalizes provider output and fills safe missing fields where the sourc
 | Počasí.cz / Seznam `wapi` | Undocumented/internal API. Technically easy to consume, but not safe as a default source until Seznam’s usage terms and attribution requirements are confirmed. |
 | Tomorrow.io | Strict free limits and mixed accuracy reports. |
 | Weatherbit | Better saved for AQI scope; not a top forecast source in benchmark. |
-| Visual Crossing | No current free tier; keep as documentation only. |
+| Visual Crossing | No current free tier. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
 | Meteomatics, Meteoblue, Oikolab, GribStream | Powerful but better suited for paid/server-side ingestion features. |

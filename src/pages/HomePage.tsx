@@ -190,7 +190,7 @@ export default function HomePage() {
         </aside>
 
         <aside className="anim-rise flex flex-col gap-3 lg:col-span-4" aria-label="Kvalita ovzduší a srážky" style={{ animationDelay: '70ms' }}>
-          <AirQuality data={home.aqi} loading={home.loading && !home.aqi} error={null} />
+          <AirQuality data={home.aqi} loading={home.loading && !home.aqi} />
           {showPageSkeleton ? (
             <HumidityPrecipTilesSkeleton />
           ) : (

@@ -8,17 +8,16 @@ Open-source Czech weather PWA for the SmirkHat.org community. The UI is Czech; c
 - Tailwind CSS v4
 - Local coss UI-style primitives in `src/components/ui`
 - Vite 7 + Nitro (Node server output)
-- Server routes under `src/routes/api/*` (legacy handlers in `/handlers` adapted)
+- Server routes under `src/routes/api/*`, wrapping handlers from `/handlers`; provider handlers have no route and only run inside `/api/home`
 - Leaflet + react-leaflet 5
 - vite-plugin-pwa
 - Zustand
 
 ## Features in the MVP
 
-- Current weather and forecast from Open-Meteo through `/api/weather`
+- Current weather and hourly forecast as a consensus of about 30 sources through `/api/home`
 - City autocomplete through Open-Meteo Geocoding via `/api/geocode`
 - Favorite locations stored in `localStorage`
-- RainViewer radar layer and Blitzortung lightning layer
 - LibreWXR radar as the default source, with ČHMÚ OpenData (MAX_Z) and RainViewer toggles
 - ČHMÚ hydrology overview through `/api/hydro`
 - PWA manifest and service worker cache strategies
@@ -122,7 +121,6 @@ Keep private values in `.env`; use `.env.example` as the public template.
 - Optional experimental forecast: Počasí.cz / Seznam.cz, described by Seznam as using data from Windy.com
 - Maps: OpenStreetMap contributors
 - Radar: LibreWXR (data CC-BY-4.0, see https://librewxr.net/terms), ČHMÚ OpenData (MAX_Z), optional RainViewer tiles
-- Lightning data: Blitzortung
 - Warnings: ČHMÚ CAP bulletins, matched to districts by ČÚZK RÚIAN boundaries (CC BY 4.0, simplified to about 500 m in `data/orp-areas.json`)
 - Air quality: ČHMÚ IMIS (OpenData), fallback Open-Meteo CAMS
 - Hydrology (rivers): ČHMÚ, In-počasí, SHMÚ, PEGELONLINE, Hub'Eau, EA, USGS, IMGW, OPW, WSC, BAFU

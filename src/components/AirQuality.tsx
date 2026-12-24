@@ -2,8 +2,6 @@ import { WiDust } from 'react-icons/wi';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useAirQuality } from '../hooks/useAirQuality';
-import { useWeatherStore } from '../store/weatherStore';
 
 function badgeVariant(label, indexLevel) {
   if (indexLevel?.startsWith('3')) return 'destructive';
@@ -25,13 +23,7 @@ function pollutant(value) {
   return value != null ? `${value} µg/m³` : '—';
 }
 
-export default function AirQuality({ data: dataProp = undefined, loading: loadingProp = undefined, error: errorProp = undefined } = {}) {
-  const location = useWeatherStore((state) => state.location);
-  const fetched = useAirQuality(dataProp === undefined ? location : null);
-  const data = dataProp === undefined ? fetched.data : dataProp;
-  const loading = loadingProp === undefined ? fetched.loading : loadingProp;
-  const error = errorProp === undefined ? fetched.error : errorProp;
-
+export default function AirQuality({ data, loading }: { data?: any; loading?: boolean }) {
   if (loading && !data) {
     return (
       <Card className="flex h-full flex-col" aria-busy="true" aria-label="Načítám kvalitu ovzduší">
@@ -67,7 +59,7 @@ export default function AirQuality({ data: dataProp = undefined, loading: loadin
       </Card>
     );
   }
-  if (error || !data) return null;
+  if (!data) return null;
 
   const info = data.label
     ? { label: data.label, variant: badgeVariant(data.label, data.indexLevel) }
