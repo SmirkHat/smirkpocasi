@@ -111,7 +111,7 @@ type Normalizer = (data: unknown) => unknown
 // none at four. Refused models fell out of the consensus and the failure stayed cached for 45 s.
 const openMeteoSlot = createParallelLimit(4)
 
-const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer }> = {
+const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer; query?: Record<string, string> }> = {
   chmi: { handler: handlerChmi, normalize: normalizeCHMI },
   aviation: { handler: handlerAviation, normalize: normalizeAviation },
   shmu: { handler: handlerShmu, normalize: normalizeNeighborStation },
@@ -130,7 +130,8 @@ const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Norma
   inpocasi: { handler: handlerInpocasi, normalize: normalizeInpocasiStation },
   weatherapi: { handler: handlerWeatherapi, normalize: normalizeWeatherApi },
   pirateweather: { handler: handlerPirateweather, normalize: normalizePirateWeather },
-  openweathermap: { handler: handlerOpenweathermap, normalize: normalizeOpenWeatherMap },
+  // Air pollution is a separate paid call that the home bundle already makes for the air quality tile.
+  openweathermap: { handler: handlerOpenweathermap, normalize: normalizeOpenWeatherMap, query: { parts: 'current,forecast' } },
   tomorrowio: { handler: handlerTomorrowio, normalize: normalizeTomorrowio },
   meteosource: { handler: handlerMeteosource, normalize: normalizeMeteosource },
   xweather: { handler: handlerXweather, normalize: normalizeXweather },
@@ -238,6 +239,7 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
     const raw = await runLegacyJson(wired.handler, {
       lat: String(location.lat),
       lon: String(location.lon),
+      ...wired.query,
     })
     return wired.normalize(raw)
   }

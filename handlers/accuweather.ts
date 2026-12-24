@@ -3,7 +3,13 @@
  * Prefer ACCUWEATHER_KEY (official). Falls back to the public web client key
  * scraped from www.accuweather.com (HAR) — that key allows current + 24h hourly only.
  */
+import { expiresAfter, sharedRun } from '../src/server/sharedRuns';
+
 const BASE = 'https://api.accuweather.com';
+const TIMEOUT_MS = 4500;
+// Both lifetimes are the max-age AccuWeather itself sends with these answers.
+const LOCATION_KEY_CACHE_MS = 24 * 60 * 60 * 1000;
+const HOURLY_CACHE_MS = 20 * 60 * 1000;
 // Public key embedded by the AccuWeather website (radar / limited forecast). Override via env.
 const DEFAULT_SITE_KEY = 'de13920f574d420984d3080b1fa6132b';
 
@@ -14,6 +20,7 @@ function coord(value) {
 
 async function fetchJson(url) {
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: {
       Accept: 'application/json',
       'User-Agent': 'SmirkPocasi/2.0 (smirkhat.org)',
@@ -29,10 +36,12 @@ async function fetchJson(url) {
   return data;
 }
 
+// Official keys often allow 120h; the website key only allows 24h. One refusal is enough to know which one we have.
+let allowedHours = [120, 24];
+
 async function fetchHourly(locationKey, auth) {
   const common = `${auth}&details=true&metric=true`;
-  // Official keys often allow 120h; the website key only allows 24h.
-  for (const hours of [120, 24]) {
+  for (const hours of allowedHours) {
     try {
       const hourly = await fetchJson(
         `${BASE}/forecasts/v1/hourly/${hours}hour/${locationKey}?${common}`
@@ -41,7 +50,10 @@ async function fetchHourly(locationKey, auth) {
         return { hourly, hours };
       }
     } catch (error) {
-      if (error.status === 403 || error.status === 401) continue;
+      if (error.status === 403 || error.status === 401) {
+        if (hours === 120) allowedHours = [24];
+        continue;
+      }
       throw error;
     }
   }
@@ -62,10 +74,14 @@ export default async function handler(req, res) {
   }
 
   const auth = new URLSearchParams({ apikey: apiKey });
+  const cell = { lat: Number(lat), lon: Number(lon) };
 
   try {
-    const location = await fetchJson(
-      `${BASE}/locations/v1/cities/geoposition/search.json?${auth}&q=${encodeURIComponent(`${lat},${lon}`)}`
+    const location = await sharedRun(
+      'accuweather-location',
+      cell,
+      () => fetchJson(`${BASE}/locations/v1/cities/geoposition/search.json?${auth}&q=${encodeURIComponent(`${lat},${lon}`)}`),
+      expiresAfter(LOCATION_KEY_CACHE_MS),
     );
     const locationKey = location?.Key;
     if (!locationKey) {
@@ -76,7 +92,7 @@ export default async function handler(req, res) {
     const common = `${auth}&details=true&metric=true`;
     const [current, hourlyResult] = await Promise.all([
       fetchJson(`${BASE}/currentconditions/v1/${locationKey}?${common}`),
-      fetchHourly(locationKey, auth),
+      sharedRun('accuweather-hourly', cell, () => fetchHourly(locationKey, auth), expiresAfter(HOURLY_CACHE_MS)),
     ]);
 
     res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=1800');
