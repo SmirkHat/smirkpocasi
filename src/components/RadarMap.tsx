@@ -376,6 +376,9 @@ const LIBREWXR_CACHE_TTL = 5 * 60 * 1000;
 const CHMI_CACHE_KEY = 'smirkpocasi:chmi-radar-frames-v6';
 const CHMI_CACHE_TTL = 2 * 60 * 1000;
 const SOURCE_KEY = 'smirkpocasi:radar-source';
+const REFRESH_MS = 5 * 60 * 1000;
+/** An older picture is no longer the current radar, whatever the reason it was not replaced. */
+const CURRENT_FRAME_MAX_AGE_MS = 30 * 60 * 1000;
 
 let rainviewerRequest = null;
 let chmiRequest = null;
@@ -389,7 +392,11 @@ function readJsonCache(key) {
 }
 
 function writeJsonCache(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Full or blocked storage must not take the radar down with it.
+  }
 }
 
 const TILE_SOURCE_HOST = {
@@ -426,6 +433,7 @@ function buildRainviewerFrames(data, source = 'rainviewer') {
 function buildChmiFrames(data) {
   return (data.frames || []).map((frame) => ({
     ...frame,
+    url: apiUrl(frame.url),
     source: 'chmi',
     kind: frame.type === 'nowcast' ? 'nowcast' : 'history',
     timeMs: Date.parse(frame.time),
@@ -481,8 +489,8 @@ function frameStatusLabel(frame, frameIndex, observationIndex) {
     if (frame.source === 'chmi') return `${leadText} · ČHMÚ`;
     return leadText;
   }
-  if (frameIndex === observationIndex) return 'Teď';
-  return 'Historie';
+  if (frameIndex !== observationIndex) return 'Historie';
+  return Date.now() - Number(frame?.timeMs) < CURRENT_FRAME_MAX_AGE_MS ? 'Teď' : 'Poslední snímek';
 }
 
 function fetchChmiRadarFrames() {
@@ -570,6 +578,28 @@ function defaultSourceFor(location) {
   return 'librewxr';
 }
 
+/** Counts up while the page is visible, so a radar left open does not keep an old picture as "now". */
+function useRefreshCount() {
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    let refreshedAt = Date.now();
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - refreshedAt < REFRESH_MS) return;
+      refreshedAt = Date.now();
+      setCount((value) => value + 1);
+    };
+    const timer = window.setInterval(refresh, 60 * 1000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+
+  return count;
+}
+
 export default function RadarMap({ location, fullscreen = false }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
   const placeName = formatPlaceName(location?.name) || location?.name || 'Lokace';
@@ -581,6 +611,7 @@ export default function RadarMap({ location, fullscreen = false }) {
   const [chmiBounds, setChmiBounds] = useState(DEFAULT_CHMI_BOUNDS);
   const [frameIndex, setFrameIndex] = useState(0);
   const [animationEnabled, setAnimationEnabled] = useState(false);
+  const refreshCount = useRefreshCount();
 
   useEffect(() => {
     if (!chmiAvailable && source === 'chmi') {
@@ -594,7 +625,8 @@ export default function RadarMap({ location, fullscreen = false }) {
     let alive = true;
 
     if (source === 'chmi') {
-      const cached = readJsonCache(CHMI_CACHE_KEY);
+      const stored = readJsonCache(CHMI_CACHE_KEY);
+      const cached = Date.now() - stored?.updatedAt < CURRENT_FRAME_MAX_AGE_MS ? stored : null;
       const cacheHasNowcast = cached?.frames?.some((frame) => frame.type === 'nowcast');
       if (cached?.frames?.length) {
         const nextFrames = buildChmiFrames(cached);
@@ -670,6 +702,10 @@ export default function RadarMap({ location, fullscreen = false }) {
       })
       .catch(() => {
         if (!alive) return;
+        if (cached?.pastFrames?.length && Date.now() - cached.updatedAt < CURRENT_FRAME_MAX_AGE_MS) {
+          showFrames(cached.pastFrames);
+          return;
+        }
         setFrames([]);
         // The public LibreWXR instance promises no uptime: an outage must not leave the default radar empty.
         if (source === 'librewxr') setSource(chmiAvailable ? 'chmi' : 'rainviewer');
@@ -678,7 +714,7 @@ export default function RadarMap({ location, fullscreen = false }) {
     return () => {
       alive = false;
     };
-  }, [center, chmiAvailable, source]);
+  }, [center, chmiAvailable, refreshCount, source]);
 
   const activeFrame = frames[frameIndex];
   const activeOverlay = activeFrame?.source || source;

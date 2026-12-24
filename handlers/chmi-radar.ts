@@ -19,7 +19,10 @@ const FRAMES_CACHE_TTL = 60 * 1000;
 
 let forecastBundle = null;
 let forecastBundleAt = 0;
+let pendingBundle = null;
 const FORECAST_CACHE_TTL = 60 * 1000;
+/** A missing image may ask for a newer bundle, but not on every request: each one downloads a whole archive. */
+const FORCED_RELOAD_MIN_AGE = 10 * 1000;
 
 function parseTimestamp(datePart, timePart) {
   const year = Number(datePart.slice(0, 4));
@@ -120,10 +123,16 @@ function buildForecastFrames(pngFiles) {
 }
 
 async function loadForecastBundle({ force = false } = {}) {
-  if (!force && forecastBundle && Date.now() - forecastBundleAt < FORECAST_CACHE_TTL) {
-    return forecastBundle;
-  }
+  const maxAge = force ? FORCED_RELOAD_MIN_AGE : FORECAST_CACHE_TTL;
+  if (forecastBundle && Date.now() - forecastBundleAt < maxAge) return forecastBundle;
 
+  pendingBundle ||= downloadForecastBundle().finally(() => {
+    pendingBundle = null;
+  });
+  return pendingBundle;
+}
+
+async function downloadForecastBundle() {
   const indexResponse = await fetch(FORECAST_INDEX_URL, { cache: 'no-store' });
   if (!indexResponse.ok) throw new Error(`ČHMÚ forecast index ${indexResponse.status}`);
 
@@ -134,7 +143,7 @@ async function loadForecastBundle({ force = false } = {}) {
     return forecastBundle;
   }
 
-  if (!force && forecastBundle?.tarName === tarName && forecastBundle.files.size) {
+  if (forecastBundle?.tarName === tarName && forecastBundle.files.size) {
     forecastBundleAt = Date.now();
     return forecastBundle;
   }
