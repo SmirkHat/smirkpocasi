@@ -109,6 +109,20 @@ describe('radar and gauges together', () => {
     expect(page({ code: CLOUDY })).toMatchObject({ state: 'unknown', code: CLOUDY })
   })
 
+  it('needs an amount of rain for a wet icon, not only drizzle codes', () => {
+    const drizzle = (precipitation: number) => {
+      const model = { temperature: 5, humidity: 90, weatherCode: 51, precipitation, precipitationIntervalMinutes: 60 }
+      const values: Record<string, unknown> = { ecmwf_ifs_eps_mean: model, gefs025_mean: model, ecmwf_aifs: model }
+      const settled = PROVIDERS.filter((provider) => provider.enabled).map(({ id }) => ({
+        status: 'fulfilled',
+        value: values[id] ?? { providerStatus: 'not-applicable' },
+      }))
+      return buildResult(settled, NOW).consensus.weatherCode
+    }
+    expect(drizzle(0.03)).toBe(CLOUDY)
+    expect(drizzle(0.4)).toBe(51)
+  })
+
   it('falls back to gauges when the picture is missing or too old', () => {
     for (const picture of [null, radar(false, 21), { observedAt: 'nonsense', raining: false }]) {
       expect(page({ gauges: [0.4], picture })).toMatchObject({ state: 'raining', code: RAIN })

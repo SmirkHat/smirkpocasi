@@ -2,6 +2,7 @@
 import { openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
+import { WET_HOUR_MM, weatherCodeFor } from './hourlyForecast';
 import {
   ROBUST_FIELD,
   partitionOutliers,
@@ -549,12 +550,16 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
     .map((source) => ({ source, value: numberOrNull(source.weatherCode), weight: sourceWeight(source) }))
     .filter((entry) => entry.value !== null);
   weatherCodeEntries.forEach((entry) => includedSourceIds.add(entry.source.id));
-  consensus.weatherCode = weatherCodeConsensus(weatherCodeEntries);
   const precipitationGroups = buildPrecipitationGroups(sources);
   const precipitationGroupEntries = Object.values(precipitationGroups as Record<string, { value: number | null }>)
     .filter((group) => group.value !== null)
     .map((group) => ({ value: group.value as number, weight: 1 }));
   consensus.precipitation = weightedMean(precipitationGroupEntries);
+  // The rule of the hourly forecast. A plain vote showed drizzle next to a sentence that promised a dry night,
+  // because ensembles send a drizzle code for 0.03 mm.
+  consensus.weatherCode = consensus.precipitation === null
+    ? weatherCodeConsensus(weatherCodeEntries)
+    : weatherCodeFor(weatherCodeEntries, consensus.precipitation >= WET_HOUR_MM);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
   const blended = forecastSources.length ? blendObservations(consensus, sources, settled, now) : {};
   deriveHumidityValues(consensus);

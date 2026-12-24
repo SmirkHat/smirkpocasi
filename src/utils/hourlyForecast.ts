@@ -388,7 +388,7 @@ function hourCalculations(row: MutableHour, observedShift: number): HourlyCalcul
 }
 
 // Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all.
-const WET_HOUR_MM = 0.2;
+export const WET_HOUR_MM = 0.2;
 // The usual definition of a rainy day, counted while people are up.
 const WET_DAY_MM = 1;
 const DAYTIME = { from: 6, to: 22 };
@@ -399,7 +399,7 @@ const OVERCAST = 3;
  * a drizzle code for a few hundredths of a millimetre, most hours of the week. The rain amount decides that.
  * In a dry hour such a source still says overcast; without its vote the few clear ones would win.
  */
-function weatherCodeFor(codes: WeightedValue[], isWet: boolean): number | null {
+export function weatherCodeFor(codes: WeightedValue[], isWet: boolean): number | null {
   if (!isWet) {
     return weatherCodeConsensus(codes.map((code) => (isWetWeatherCode(code.value) ? { ...code, value: OVERCAST } : code)));
   }
