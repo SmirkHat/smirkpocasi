@@ -61,7 +61,7 @@ async function fetchJson(url) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const err = new Error(data?.error || data?.message || `Weatherbit ${response.status}`);
+    const err: any = new Error(data?.error || data?.message || `Weatherbit ${response.status}`);
     err.status = response.status;
     err.data = data;
     throw err;

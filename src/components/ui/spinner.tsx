@@ -5,7 +5,7 @@ export function Spinner(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <Loader2Icon

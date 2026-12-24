@@ -1,4 +1,4 @@
-export function ChartTooltip({ active, payload, label, formatter }) {
+export function ChartTooltip({ active, payload, label, formatter }: any) {
   if (!active || !payload?.length) return null;
 
   const rows = payload

@@ -29,7 +29,7 @@ export function InputGroup(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -48,7 +48,7 @@ export function InputGroupAddon(
     className,
     align = "inline-start",
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -56,14 +56,14 @@ export function InputGroupAddon(
       data-align={align}
       data-slot="input-group-addon"
       onMouseDown={(e) => {
-        const target = e.target;
+        const target = e.target as HTMLElement;
         const isInteractive = target.closest(
           "button, a, input, select, textarea, [role='button'], [role='combobox'], [role='listbox'], [data-slot='select-trigger']"
         );
         if (isInteractive) return;
         e.preventDefault();
         const parent = e.currentTarget.parentElement;
-        const input = parent?.querySelector("input, textarea");
+        const input = parent?.querySelector<HTMLElement>("input, textarea");
         if (input && !parent?.querySelector("input:focus, textarea:focus")) {
           input.focus();
         }
@@ -76,7 +76,7 @@ export function InputGroupText(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <span
@@ -92,7 +92,7 @@ export function InputGroupInput(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return <Input className={className} unstyled {...props} />;
 }
@@ -101,7 +101,7 @@ export function InputGroupTextarea(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return <Textarea className={className} unstyled {...props} />;
 }

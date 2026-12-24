@@ -13,7 +13,7 @@ export function Slider(
     min = 0,
     max = 100,
     ...props
-  }
+  }: any
 ) {
   const _values = React.useMemo(() => {
     if (value !== undefined) {
@@ -61,7 +61,7 @@ export function SliderValue(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <SliderPrimitive.Value

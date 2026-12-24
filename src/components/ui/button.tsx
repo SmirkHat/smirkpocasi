@@ -47,7 +47,7 @@ export const buttonVariants = cva(
   }
 );
 
-export const Button = React.forwardRef(function Button(
+export const Button = React.forwardRef<any, any>(function Button(
   {
     className,
     variant,

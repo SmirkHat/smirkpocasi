@@ -26,7 +26,7 @@ export function Alert(
     className,
     variant,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -41,7 +41,7 @@ export function AlertTitle(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -55,7 +55,7 @@ export function AlertDescription(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -72,7 +72,7 @@ export function AlertAction(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div

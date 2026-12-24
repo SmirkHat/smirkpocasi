@@ -14,7 +14,7 @@ async function fetchJson(url) {
   const response = await fetch(url);
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const err = new Error(data?.message || `OpenWeatherMap ${response.status}`);
+    const err: any = new Error(data?.message || `OpenWeatherMap ${response.status}`);
     err.status = response.status;
     err.data = data;
     throw err;

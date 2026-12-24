@@ -25,7 +25,7 @@ function dayStamp(offsetDays = 0) {
 }
 
 function insecureGet(url) {
-  return new Promise((resolve, reject) => {
+  return new Promise<any>((resolve, reject) => {
     https
       .get(url, { agent: insecureAgent }, (res) => {
         if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {

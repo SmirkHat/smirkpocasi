@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-export function ChartFrame({ children, className, height = 180, label, empty }) {
+export function ChartFrame({ children, className, height = 180, label, empty }: any) {
   if (empty) {
     return (
       <div

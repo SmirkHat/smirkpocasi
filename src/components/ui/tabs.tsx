@@ -6,7 +6,7 @@ export function Tabs(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <TabsPrimitive.Root
@@ -22,7 +22,7 @@ export function TabsList(
     className,
     children,
     ...props
-  }
+  }: any
 ) {
   return (
     <TabsPrimitive.List
@@ -54,7 +54,7 @@ export function TabsTab(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <TabsPrimitive.Tab
@@ -73,7 +73,7 @@ export function TabsPanel(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <TabsPrimitive.Panel

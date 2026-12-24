@@ -5,7 +5,7 @@ export function Table(
     className,
     variant = "default",
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -27,7 +27,7 @@ export function TableHeader(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <thead
@@ -41,7 +41,7 @@ export function TableBody(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <tbody
@@ -58,7 +58,7 @@ export function TableFooter(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <tfoot
@@ -75,7 +75,7 @@ export function TableRow(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <tr
@@ -92,7 +92,7 @@ export function TableHead(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <th
@@ -109,7 +109,7 @@ export function TableCell(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <td
@@ -126,7 +126,7 @@ export function TableCaption(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <caption

@@ -6,7 +6,7 @@ export function Switch(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <SwitchPrimitive.Root

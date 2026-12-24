@@ -8,7 +8,7 @@ export function Label(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(

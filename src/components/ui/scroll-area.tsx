@@ -9,7 +9,7 @@ export function ScrollArea(
     scrollFade = false,
     scrollbarGutter = false,
     ...props
-  }
+  }: any
 ) {
   return (
     <ScrollAreaPrimitive.Root className={cn("size-full min-h-0", className)} {...props}>
@@ -36,7 +36,7 @@ export function ScrollBar(
     className,
     orientation = "vertical",
     ...props
-  }
+  }: any
 ) {
   return (
     <ScrollAreaPrimitive.Scrollbar

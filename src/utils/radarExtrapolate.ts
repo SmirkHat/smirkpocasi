@@ -24,7 +24,7 @@ function latLonToTile(lat, lon, zoom) {
 }
 
 function loadTileImage(url) {
-  return new Promise((resolve) => {
+  return new Promise<HTMLImageElement | null>((resolve) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);

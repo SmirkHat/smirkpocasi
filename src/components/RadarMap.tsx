@@ -157,10 +157,10 @@ function RainviewerFrame({ frame }) {
     let pane = map.getPane('radarShift');
     if (!pane) {
       pane = map.createPane('radarShift');
-      pane.style.zIndex = 450;
+      pane.style.zIndex = '450';
     }
 
-    let wrap = pane.querySelector('.radar-extrap-wrap');
+    let wrap = pane.querySelector<HTMLElement>('.radar-extrap-wrap');
     if (!wrap) {
       wrap = document.createElement('div');
       wrap.className = 'radar-extrap-wrap';
@@ -173,7 +173,8 @@ function RainviewerFrame({ frame }) {
       pane.appendChild(wrap);
     }
 
-    const layer = L.gridLayer({
+    // Leaflet types hide the two methods that are replaced below.
+    const layer: any = L.gridLayer({
       attribution: '',
       maxNativeZoom: RAINVIEWER_MAX_NATIVE_ZOOM,
       maxZoom: MAP_MAX_ZOOM,
@@ -603,7 +604,7 @@ function useRefreshCount() {
 export default function RadarMap({ location, fullscreen = false }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
   const placeName = formatPlaceName(location?.name) || location?.name || 'Lokace';
-  const center = useMemo(() => [location?.lat || 50.0755, location?.lon || 14.4378], [location?.lat, location?.lon]);
+  const center = useMemo((): [number, number] => [location?.lat || 50.0755, location?.lon || 14.4378], [location?.lat, location?.lon]);
   const initialZoom = fullscreen ? 9 : 8;
   const chmiAvailable = locationInChmiRadarCoverage(location);
   const [source, setSource] = useState(() => defaultSourceFor(location));

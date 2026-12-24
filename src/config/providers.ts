@@ -1,4 +1,4 @@
-const viteEnv = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+const viteEnv: Partial<ImportMetaEnv> = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
 const OPTIONAL_API_PROVIDERS_ENABLED =
   viteEnv.VITE_ENABLE_API_KEY_PROVIDERS === 'true' ||
   (typeof process !== 'undefined' && process.env?.VITE_ENABLE_API_KEY_PROVIDERS === 'true') ||

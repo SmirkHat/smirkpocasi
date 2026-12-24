@@ -8,7 +8,7 @@ export function Card(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -30,7 +30,7 @@ export function CardFrame(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -52,7 +52,7 @@ export function CardFrameHeader(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -74,7 +74,7 @@ export function CardFrameTitle(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn("self-center font-semibold text-sm", className),
@@ -93,7 +93,7 @@ export function CardFrameDescription(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn("self-center text-muted-foreground text-sm", className),
@@ -112,7 +112,7 @@ export function CardFrameAction(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -134,7 +134,7 @@ export function CardFrameFooter(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn("px-6 py-4", className),
@@ -153,7 +153,7 @@ export function CardHeader(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -175,7 +175,7 @@ export function CardTitle(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn("font-semibold text-lg leading-none", className),
@@ -194,7 +194,7 @@ export function CardDescription(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn("text-muted-foreground text-sm", className),
@@ -213,7 +213,7 @@ export function CardAction(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -235,7 +235,7 @@ export function CardPanel(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -257,7 +257,7 @@ export function CardFooter(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(

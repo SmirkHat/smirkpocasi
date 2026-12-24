@@ -84,6 +84,6 @@ export async function runLegacyJson(
   query: Record<string, string>,
 ): Promise<unknown> {
   const result = await runLegacyHandler(handler, query)
-  if (!result.ok) throw new Error(result.error)
+  if (result.ok === false) throw new Error(result.error)
   return result.body
 }

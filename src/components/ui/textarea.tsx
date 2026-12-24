@@ -10,7 +10,7 @@ export function Textarea(
     unstyled = false,
     ref,
     ...props
-  }
+  }: any
 ) {
   return (
     <span

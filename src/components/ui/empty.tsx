@@ -20,7 +20,7 @@ export function Empty(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -37,7 +37,7 @@ export function EmptyHeader(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -52,7 +52,7 @@ export function EmptyMedia(
     className,
     variant = "default",
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -85,7 +85,7 @@ export function EmptyTitle(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -99,7 +99,7 @@ export function EmptyDescription(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div
@@ -116,7 +116,7 @@ export function EmptyContent(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div

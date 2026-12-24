@@ -44,7 +44,7 @@ export function Badge(
     size,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(badgeVariants({ className, size, variant })),

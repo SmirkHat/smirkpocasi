@@ -351,7 +351,7 @@ async function fetchOpenMeteoSuggestions(query) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const error = new Error(data?.reason || data?.error || `Open-Meteo geocoding ${response.status}`);
+    const error: any = new Error(data?.reason || data?.error || `Open-Meteo geocoding ${response.status}`);
     error.statusCode = response.status;
     error.detail = data;
     throw error;
@@ -378,7 +378,7 @@ async function fetchPhotonSuggestions(query) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const error = new Error(data?.message || `Photon ${response.status}`);
+    const error: any = new Error(data?.message || `Photon ${response.status}`);
     error.statusCode = response.status;
     error.detail = data;
     throw error;
@@ -407,7 +407,7 @@ async function fetchNominatimSuggestions(query) {
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const error = new Error(`Nominatim ${response.status}`);
+    const error: any = new Error(`Nominatim ${response.status}`);
     error.statusCode = response.status;
     error.detail = data;
     throw error;

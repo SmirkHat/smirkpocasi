@@ -4,7 +4,7 @@ export function Skeleton(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <div

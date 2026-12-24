@@ -51,7 +51,6 @@ function LocationMarker({ position, label, color }) {
       center={position}
       pathOptions={{ color: '#ffffff', weight: 2, fillColor: color, fillOpacity: 1 }}
       radius={8}
-      zIndexOffset={1000}
     >
       {label ? (
         <Tooltip direction="top" offset={[0, -8]} opacity={1}>
@@ -127,10 +126,10 @@ export default function HydroMap({
   stations = [],
   selectedId = null,
   onSelectStation = null,
-  className,
+  className = undefined,
 }) {
   const theme = useChartTheme()
-  const center = useMemo(() => {
+  const center = useMemo((): [number, number] => {
     const lat = Number(location?.lat)
     const lon = Number(location?.lon)
     if (Number.isFinite(lat) && Number.isFinite(lon)) return [lat, lon]

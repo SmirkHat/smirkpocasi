@@ -21,7 +21,7 @@ async function fetchJson(url) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const err = new Error(data?.Message || data?.message || `AccuWeather ${response.status}`);
+    const err: any = new Error(data?.Message || data?.message || `AccuWeather ${response.status}`);
     err.status = response.status;
     err.data = data;
     throw err;

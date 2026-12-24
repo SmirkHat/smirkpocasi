@@ -18,7 +18,7 @@ export default async function handler(req, res) {
     pendingRequest ||= fetch(RAINVIEWER_URL).then(async (response) => {
       const payload = await response.json();
       if (!response.ok) {
-        const error = new Error('RainViewer request failed.');
+        const error: any = new Error('RainViewer request failed.');
         error.status = response.status;
         error.payload = payload;
         throw error;

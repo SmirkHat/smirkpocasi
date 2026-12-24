@@ -240,9 +240,7 @@ export async function fetchHubeauMapStations(lat, lon) {
     const byCode = new Map(stations.map((s) => [s.code, s]));
     const out = [];
     for (const [code, obs] of latest) {
-      const meta = /** @type {{ lat?: number, lon?: number, name?: string, river?: string } | undefined} */ (
-        byCode.get(code)
-      );
+      const meta: any = byCode.get(code);
       const slat = meta?.lat ?? obs.lat;
       const slon = meta?.lon ?? obs.lon;
       if (slat == null || slon == null) continue;
@@ -822,11 +820,8 @@ async function getChStations() {
     byLoc.get(row.loc)[row.par] = { val: finite(row.val), t: row.timestamp };
   }
   const out = [];
-  for (const [id, meta] of Object.entries(locations)) {
-    const details =
-      /** @type {{ lat?: number, lon?: number, name?: string, 'water-body-name'?: string }} */ (
-        meta?.details || {}
-      );
+  for (const [id, meta] of Object.entries<any>(locations)) {
+    const details = meta?.details || {};
     const slat = finite(details.lat);
     const slon = finite(details.lon);
     if (slat == null || slon == null) continue;

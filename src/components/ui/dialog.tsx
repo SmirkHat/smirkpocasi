@@ -27,7 +27,7 @@ export function DialogBackdrop(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <DialogPrimitive.Backdrop
@@ -44,7 +44,7 @@ export function DialogViewport(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <DialogPrimitive.Viewport
@@ -66,7 +66,7 @@ export function DialogPopup(
     closeProps,
     portalProps,
     ...props
-  }
+  }: any
 ) {
   return (
     <DialogPortal {...portalProps}>
@@ -104,7 +104,7 @@ export function DialogHeader(
     className,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -127,7 +127,7 @@ export function DialogFooter(
     variant = "default",
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(
@@ -151,7 +151,7 @@ export function DialogTitle(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <DialogPrimitive.Title
@@ -165,7 +165,7 @@ export function DialogDescription(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <DialogPrimitive.Description
@@ -181,7 +181,7 @@ export function DialogPanel(
     scrollFade = true,
     render,
     ...props
-  }
+  }: any
 ) {
   const defaultProps = {
     className: cn(

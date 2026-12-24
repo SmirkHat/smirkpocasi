@@ -299,7 +299,7 @@ async function queryWikiTitlePages(host, titles) {
   });
   const data = await fetchJson(`https://${host}/w/api.php?${params}`);
   // MediaWiki marks missing pages with missing: "" (falsy), so check the key / pageid.
-  return Object.values(data.query?.pages || {}).filter(
+  return Object.values<any>(data.query?.pages || {}).filter(
     (page) => page && page.pageid > 0 && !Object.hasOwn(page, 'missing')
   );
 }
@@ -353,7 +353,7 @@ async function searchWikimediaNearby(project, lat, lon) {
     origin: '*'
   });
   const data = await fetchJson(`https://${project.host}/w/api.php?${params}`);
-  const page = bestNearbyPage(Object.values(data.query?.pages || {}));
+  const page = bestNearbyPage(Object.values<any>(data.query?.pages || {}));
   if (!page) return null;
 
   return {
@@ -462,7 +462,7 @@ async function listArticlePhotos(host, title) {
     origin: '*'
   });
   const data = await fetchJson(`https://${host}/w/api.php?${params}`);
-  return Object.values(data.query?.pages || {})
+  return Object.values<any>(data.query?.pages || {})
     .map((page) => ({
       title: stripFilePrefix(page.title),
       width: page.imageinfo?.[0]?.width || 0,
@@ -533,7 +533,7 @@ async function fetchCommonsMetadata(filename) {
     origin: '*'
   });
   const data = await fetchJson(`${COMMONS_API_URL}?${params}`);
-  const filePage = Object.values(data.query?.pages || {})[0];
+  const filePage = Object.values<any>(data.query?.pages || {})[0];
   return imageMetadata(filePage);
 }
 
@@ -553,7 +553,7 @@ async function searchCommons(lat, lon) {
     origin: '*'
   });
   const data = await fetchJson(`${COMMONS_API_URL}?${params}`);
-  const pages = Object.values(data.query?.pages || {})
+  const pages = Object.values<any>(data.query?.pages || {})
     .filter((page) => isLikelyPhoto(page.title))
     .sort((a, b) => pageDistance(a) - pageDistance(b));
 

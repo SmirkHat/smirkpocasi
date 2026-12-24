@@ -17,7 +17,7 @@ const CUTOFF_CHROMA = 0.06;
 const CUTOFF_PROPORTION = 0.012;
 
 function loadImage(url) {
-  return new Promise((resolve, reject) => {
+  return new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.decoding = 'async';
@@ -32,7 +32,7 @@ function hueDistance(a, b) {
   return diff > 180 ? 360 - diff : diff;
 }
 
-export function toRgba([r, g, b], alpha) {
+export function toRgba([r, g, b]: number[], alpha) {
   return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${alpha})`;
 }
 
@@ -41,7 +41,7 @@ function clamp(value, min, max) {
 }
 
 /** RGB 0–255 → HSL with h in [0,360), s/l in [0,1]. */
-export function rgbToHsl([r, g, b]) {
+export function rgbToHsl([r, g, b]: number[]) {
   const rr = r / 255;
   const gg = g / 255;
   const bb = b / 255;
@@ -242,13 +242,13 @@ export function backdropThemeFromDominant(rgb) {
   };
 }
 
-export function toHex([r, g, b]) {
+export function toHex([r, g, b]: number[]) {
   return `#${[r, g, b]
     .map((channel) => Math.round(clamp(channel, 0, 255)).toString(16).padStart(2, '0'))
     .join('')}`;
 }
 
-function relativeLuminance([r, g, b]) {
+function relativeLuminance([r, g, b]: number[]) {
   const toLinear = (channel) => {
     const value = channel / 255;
     return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;

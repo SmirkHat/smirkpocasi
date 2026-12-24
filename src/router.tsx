@@ -15,6 +15,7 @@ function DefaultErrorComponent({ error }: ErrorComponentProps) {
 }
 
 export function getRouter() {
+  // @ts-expect-error The router's types refuse to work without strictNullChecks, which the older modules do not pass yet.
   const router = createTanStackRouter({
     routeTree,
     scrollRestoration: true,

@@ -7,7 +7,7 @@ export function Meter(
     className,
     children,
     ...props
-  }
+  }: any
 ) {
   return (
     <MeterPrimitive.Root className={cn("flex w-full flex-col gap-2", className)} {...props}>
@@ -26,7 +26,7 @@ export function MeterLabel(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <MeterPrimitive.Label
@@ -40,7 +40,7 @@ export function MeterTrack(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <MeterPrimitive.Track
@@ -54,7 +54,7 @@ export function MeterIndicator(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <MeterPrimitive.Indicator
@@ -68,7 +68,7 @@ export function MeterValue(
   {
     className,
     ...props
-  }
+  }: any
 ) {
   return (
     <MeterPrimitive.Value

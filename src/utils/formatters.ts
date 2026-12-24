@@ -83,7 +83,8 @@ function parseDate(value) {
   // Czech format: DD.MM.YYYY HH:MM or DD.MM.YYYY HH:MM:SS
   const czMatch = str.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
   if (czMatch) {
-    return new Date(czMatch[3], czMatch[2] - 1, czMatch[1], czMatch[4], czMatch[5], czMatch[6] || 0);
+    const [year, month, day, hour, minute, second] = [3, 2, 1, 4, 5, 6].map((group) => Number(czMatch[group] || 0));
+    return new Date(year, month - 1, day, hour, minute, second);
   }
   return new Date(str);
 }

@@ -104,7 +104,7 @@ async function getMeasurements() {
 }
 
 function stationReading(station, measurements) {
-  const values = {};
+  const values: Record<string, number> = {};
   let updatedAt = null;
   let indexValue = null;
 

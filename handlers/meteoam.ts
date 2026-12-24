@@ -19,7 +19,7 @@ async function fetchJson(url) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok) {
-    const err = new Error(data?.message || `Meteo AM ${response.status}`);
+    const err: any = new Error(data?.message || `Meteo AM ${response.status}`);
     err.status = response.status;
     err.data = data;
     throw err;

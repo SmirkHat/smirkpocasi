@@ -59,7 +59,7 @@ async function fetchJson(url) {
   });
   const data = await response.json().catch(() => null);
   if (!response.ok || data?.success === false) {
-    const err = new Error(data?.error?.description || `Xweather ${response.status}`);
+    const err: any = new Error(data?.error?.description || `Xweather ${response.status}`);
     err.status = response.status === 200 ? 502 : response.status;
     err.data = data;
     throw err;
