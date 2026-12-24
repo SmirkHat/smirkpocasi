@@ -1,5 +1,30 @@
+const decimalFormats = new Map<string, Intl.NumberFormat>();
+
+/** Czech decimal comma. `trim` drops a trailing zero ("6 g/m³" rather than "6,0 g/m³"). */
+export function formatDecimal(value, digits = 1, { trim = false } = {}) {
+  const key = `${digits}${trim}`;
+  let format = decimalFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat('cs-CZ', {
+      minimumFractionDigits: trim ? 0 : digits,
+      maximumFractionDigits: digits,
+      useGrouping: false,
+      signDisplay: 'negative',
+    });
+    decimalFormats.set(key, format);
+  }
+  return format.format(Number(value)).replace('-', '−');
+}
+
+/** "−5°": a real minus sign, which screen readers say aloud. */
+export function formatDegrees(value) {
+  if (value === null || value === undefined) return '—';
+  const rounded = Math.round(value);
+  return `${rounded < 0 ? '−' : ''}${Math.abs(rounded)}°`;
+}
+
 export function formatTemperature(value) {
-  return value === null || value === undefined ? '—' : `${Math.round(value)} °C`;
+  return value === null || value === undefined ? '—' : `${formatDegrees(value).slice(0, -1)} °C`;
 }
 
 export function formatWind(value) {
@@ -11,7 +36,7 @@ export function formatPressure(value) {
 }
 
 export function formatPrecipitation(value) {
-  return value === null || value === undefined ? '—' : `${Number(value).toFixed(1)} mm`;
+  return value === null || value === undefined ? '—' : `${formatDecimal(value)} mm`;
 }
 
 export function formatPercent(value) {
@@ -23,15 +48,15 @@ export function formatCloudCover(value) {
 }
 
 export function formatUvIndex(value) {
-  return value === null || value === undefined ? '—' : Number(value).toFixed(1).replace(/\.0$/, '');
+  return value === null || value === undefined ? '—' : formatDecimal(value, 1, { trim: true });
 }
 
 export function formatVaporPressureDeficit(value) {
-  return value === null || value === undefined ? '—' : `${Number(value).toFixed(2).replace(/\.00$/, '')} kPa`;
+  return value === null || value === undefined ? '—' : `${formatDecimal(value, 2, { trim: true })} kPa`;
 }
 
 export function formatAbsoluteHumidity(value) {
-  return value === null || value === undefined ? '—' : `${Number(value).toFixed(1).replace(/\.0$/, '')} g/m³`;
+  return value === null || value === undefined ? '—' : `${formatDecimal(value, 1, { trim: true })} g/m³`;
 }
 
 export function formatVisibility(value) {
@@ -39,7 +64,7 @@ export function formatVisibility(value) {
   const meters = Number(value);
   if (!Number.isFinite(meters)) return '—';
   if (meters >= 10000) return `${Math.round(meters / 1000)} km`;
-  if (meters >= 1000) return `${(meters / 1000).toFixed(1).replace(/\.0$/, '')} km`;
+  if (meters >= 1000) return `${formatDecimal(meters / 1000, 1, { trim: true })} km`;
   return `${Math.round(meters)} m`;
 }
 
@@ -100,6 +125,17 @@ export function formatDay(value, timeZone = undefined) {
   return dayFormat(date, timeZone);
 }
 
+const hourFormat = reusableFormat({ hour: '2-digit', hourCycle: 'h23' });
+
+export function hourOfDay(date: Date, timeZone?: string) {
+  return Number.parseInt(hourFormat(date, timeZone), 10);
+}
+
+/** "8:00", for hourly values where "08:00" would only add a zero to every label. */
+export function formatHour(date: Date, timeZone?: string) {
+  return `${hourOfDay(date, timeZone)}:00`;
+}
+
 function parseDate(value) {
   if (!value || value instanceof Date) return new Date(value);
   const str = String(value).trim();
@@ -150,11 +186,11 @@ export function formatFlow(value) {
   if (!Number.isFinite(n)) return '—';
   const abs = Math.abs(n);
   if (abs >= 100) return `${Math.round(n)}`;
-  if (abs >= 10) return n.toFixed(1);
-  if (abs >= 1) return n.toFixed(2);
-  if (abs >= 0.01) return n.toFixed(3);
+  if (abs >= 10) return formatDecimal(n, 1);
+  if (abs >= 1) return formatDecimal(n, 2);
+  if (abs >= 0.01) return formatDecimal(n, 3);
   if (abs === 0) return '0';
-  return n.toFixed(4);
+  return formatDecimal(n, 4);
 }
 
 /** Title-case ALL-CAPS station names (e.g. PEGELONLINE); leave mixed case alone. */
