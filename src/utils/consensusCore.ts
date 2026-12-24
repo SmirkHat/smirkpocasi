@@ -1,4 +1,5 @@
 /** Pure consensus math + result builder (client + server). */
+import { openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
 import {
@@ -57,7 +58,15 @@ const PERSONAL_STATION_IDS = new Set(['opensensemap', 'inpocasi', 'netatmo', 'wu
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
-const OBSERVATION_MAX_BLEND = 0.8;
+/**
+ * How far a reading reaches, and how much the models count next to it. Fitted on 98 hidden ČHMÚ stations in four
+ * fortnights, then checked on 123 others in five other fortnights.
+ */
+const STATION_REACH_KM = 15;
+const STATION_REACH_METERS = 125;
+const MODEL_WEIGHT = 0.3;
+/** Departures from the models. Real inversions reach 4 °C, a sensor in the sun or a bad feed goes well past 6 °C. */
+const MAX_DEPARTURE = 6;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
 /** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
 const LAPSE_RATE = 0.0065;
@@ -342,16 +351,15 @@ function fieldValue(field, entries) {
   return robustMean(entries);
 }
 
-function stationEvidence(sources, now) {
-  return sources.flatMap((source) => {
-    if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
-    const distanceKm = numberOrNull(source.distanceKm);
-    const observedAt = source.observedAt ? Date.parse(source.observedAt) : NaN;
+/** Fresh readings around the place. */
+function stationReadings(sources, now) {
+  return sources.flatMap((station) => {
+    if (station.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(station.id)) return [];
+    const distanceKm = numberOrNull(station.distanceKm);
+    const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
     if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-    const ageMinutes = Math.max(0, (now - observedAt) / 60000);
-    if (ageMinutes > OBSERVATION_MAX_AGE_MINUTES) return [];
-    const trust = PERSONAL_STATION_IDS.has(source.id) ? 0.4 : 1;
-    return [{ source, weight: trust * Math.exp(-distanceKm / 25) * Math.exp(-ageMinutes / 60) }];
+    if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
+    return [{ station, observedAt: Math.min(observedAt, now) }];
   });
 }
 
@@ -364,45 +372,53 @@ function placeElevation(settled) {
   return null;
 }
 
-/** What the station would read at the place's altitude. Without it, blending made "now" worse than the models alone. */
-function readingAtPlace(source, field, elevation) {
-  const value = numberOrNull(source[field]);
-  const stationElevation = numberOrNull(source.elevation);
-  if (field !== 'temperature' || value === null || stationElevation === null || elevation === null) return value;
-  return value + (stationElevation - elevation) * LAPSE_RATE;
+/** How much warmer the models are now than they were at `time`. */
+function modelWarmingSince(settled, sources, time, now) {
+  const changes = settled.flatMap((result, index) => {
+    const data = result?.value?.raw;
+    const before = openMeteoTemperatureAt(data, time);
+    const after = openMeteoTemperatureAt(data, now);
+    return before === null || after === null ? [] : [{ value: after - before, weight: sourceWeight(sources[index]) }];
+  });
+  return weightedMean(changes) ?? 0;
 }
 
 /**
- * Models say what the air should be doing, stations measure what it is doing. Nudge the "now" values
- * towards fresh nearby measurements: a close station can carry most of the value, a far one barely moves it.
+ * Models say what the air should be doing, stations measure what it is doing. The stations around the place show how
+ * far off the models are, and that departure moves the value. A reading is compared with the models at its own time
+ * and at the altitude of the place: an hour old reading on a sunny morning is 2 °C behind for no fault of the models.
  * Forecast series stay model-only; the merged forecast lets `shift` fade out over its first hours.
  */
-function blendObservations(consensus, sources, now, elevation) {
-  const evidence = stationEvidence(sources, now);
+function blendObservations(consensus, sources, settled, now) {
+  const readings = stationReadings(sources, now);
+  const elevation = placeElevation(settled);
   const modelTemperature = numberOrNull(consensus.temperature);
   const blended: Record<string, { value: number; weight: number; shift: number; entries: any[] }> = {};
 
   for (const field of OBSERVATION_BLEND_FIELDS) {
     const modelValue = numberOrNull(consensus[field]);
     if (modelValue === null) continue;
-    const entries = evidence.flatMap(({ source, weight }) => {
-      const value = readingAtPlace(source, field, elevation);
-      // Too far from every model to be the same air: a mountain-top station, a sensor in the sun, a bad feed.
-      if (value === null || !fieldWithinLimits(field, value) || Math.abs(value - modelValue) > OUTLIER_TOLERANCE[field]) {
-        return [];
-      }
-      return [{ source, value, weight }];
+    const entries = readings.flatMap(({ station, observedAt }) => {
+      const value = numberOrNull(station[field]);
+      if (value === null || !fieldWithinLimits(field, value)) return [];
+      const height = numberOrNull(station.elevation);
+      const climb = height === null || elevation === null ? 0 : height - elevation;
+      // Dew point changes too little with altitude and within an hour for either correction to help.
+      const correction = field === 'temperature' ? climb * LAPSE_RATE + modelWarmingSince(settled, sources, observedAt, now) : 0;
+      const departure = value + correction - modelValue;
+      if (Math.abs(departure) > MAX_DEPARTURE) return [];
+      const trust = PERSONAL_STATION_IDS.has(station.id) ? 0.4 : 1;
+      const weight = trust * Math.exp(-station.distanceKm / STATION_REACH_KM - Math.abs(climb) / STATION_REACH_METERS);
+      return [{ source: station, value, departure, weight }];
     });
     if (!entries.length) continue;
 
-    const observed = robustMean(entries);
-    const blendWeight = Math.min(
-      OBSERVATION_MAX_BLEND,
-      1 - entries.reduce((remaining, entry) => remaining * (1 - 0.8 * entry.weight), 1),
-    );
-    const shift = (observed - modelValue) * blendWeight;
+    const stationWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);
+    const weight = stationWeight / (stationWeight + MODEL_WEIGHT);
+    const departure = weightedMean(entries.map((entry) => ({ value: entry.departure, weight: entry.weight })));
+    const shift = departure * weight;
     consensus[field] = modelValue + shift;
-    blended[field] = { value: observed, weight: blendWeight, shift, entries };
+    blended[field] = { value: modelValue + departure, weight, shift, entries };
   }
 
   if (blended.temperature && hasNumber(consensus.apparentTemperature)) {
@@ -526,7 +542,7 @@ export function buildResult(settled, now = Date.now()) {
   consensus.precipitation = weightedMean(precipitationGroupEntries);
   const currentRain = buildCurrentRain(sources, now);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
-  const blended = forecastSources.length ? blendObservations(consensus, sources, now, placeElevation(settled)) : {};
+  const blended = forecastSources.length ? blendObservations(consensus, sources, settled, now) : {};
   deriveHumidityValues(consensus);
   const sunSource = sunTimesSource(consensusSources);
   consensus.sunrise = sunSource?.sunrise ?? null;
