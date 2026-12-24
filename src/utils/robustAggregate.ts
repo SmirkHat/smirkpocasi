@@ -151,6 +151,10 @@ export function partitionOutliers<T extends WeightedValue>(
   return { kept, rejected }
 }
 
+function scaleOdds(percent: number, factor: number) {
+  return (100 * factor * percent) / (100 - percent + factor * percent)
+}
+
 export function withinLimits(value: number, limits?: [number, number]): boolean {
   if (!limits) return true
   return value >= limits[0] && value <= limits[1]
@@ -208,7 +212,9 @@ export const ROBUST_FIELD = {
   // The price is a trace of rain in most hours, because some model is always wet. Below the 0.1 mm a gauge
   // can register, the hour is dry.
   precipitation: { tolerance: 25, limits: [0, 250] as [number, number], mean: true, floor: 0.1 },
-  precipitationProbability: { tolerance: 45, limits: [0, 100] as [number, number], mean: true },
+  // Sources promise rain too often: hours given 50 % turned out wet in about 30 % of cases at ČHMÚ gauges.
+  // One factor on the odds corrects the whole scale and leaves 0 and 100 % where they are.
+  precipitationProbability: { tolerance: 45, limits: [0, 100] as [number, number], mean: true, oddsFactor: 0.4 },
   windSpeed: { tolerance: 18, limits: [0, 250] as [number, number] },
   windDirection: { limits: [0, 360] as [number, number] },
 } as const
@@ -224,9 +230,15 @@ export function robustAggregate(
     circular?: boolean
     mean?: boolean
     floor?: number
+    oddsFactor?: number
   } = {},
 ): number | null {
   return robustAggregateDetails(entries, options).value
+}
+
+function correctAverage(value: number, { floor, oddsFactor }: { floor?: number; oddsFactor?: number }) {
+  if (floor !== undefined && value < floor) return 0
+  return oddsFactor ? scaleOdds(value, oddsFactor) : value
 }
 
 /** Same consensus calculation as `robustAggregate`, with its audit trail. */
@@ -238,6 +250,7 @@ export function robustAggregateDetails<T extends WeightedValue>(
     circular?: boolean
     mean?: boolean
     floor?: number
+    oddsFactor?: number
   } = {},
 ): RobustAggregateDetails<T> {
   const limited: T[] = []
@@ -262,10 +275,9 @@ export function robustAggregateDetails<T extends WeightedValue>(
 
   const { kept, rejected } = partitionOutliers(limited, options.tolerance)
   const value = options.mean ? weightedMean(kept) : robustMean(kept)
-  // A lone source keeps its own trace: the floor is about what averaging leaves behind.
-  const isTrace = options.floor !== undefined && value !== null && kept.length > 1 && value < options.floor
   return {
-    value: isTrace ? 0 : value,
+    // A lone source stays as it came: both corrections are about what averaging several of them does.
+    value: value !== null && kept.length > 1 ? correctAverage(value, options) : value,
     kept,
     rejected: [
       ...invalid,

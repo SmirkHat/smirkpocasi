@@ -2,7 +2,9 @@
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
 import {
+  ROBUST_FIELD,
   partitionOutliers,
+  robustAggregate,
   robustMean,
   weatherCodeConsensus,
   weightedCircularMean,
@@ -333,6 +335,13 @@ function windDirectionMean(entries) {
   })));
 }
 
+function fieldValue(field, entries) {
+  if (field === 'windDirection') return windDirectionMean(entries);
+  // The same calculation as in the hourly chart, so the tile and the chart agree about this hour.
+  if (field === 'precipitationProbability') return robustAggregate(entries, ROBUST_FIELD.precipitationProbability);
+  return robustMean(entries);
+}
+
 function stationEvidence(sources, now) {
   return sources.flatMap((source) => {
     if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
@@ -502,7 +511,7 @@ export function buildResult(settled, now = Date.now()) {
     entriesByField.set(field, entries);
     entries.forEach((entry) => includedSourceIds.add(entry.source.id));
 
-    return [field, field === 'windDirection' ? windDirectionMean(entries) : robustMean(entries)];
+    return [field, fieldValue(field, entries)];
   }));
   const weatherCodeEntries = consensusSources
     .map((source) => ({ source, value: numberOrNull(source.weatherCode), weight: sourceWeight(source) }))

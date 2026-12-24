@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildMergedForecastDays } from './hourlyForecast'
-import { robustAggregate, robustAggregateDetails, robustMean, weightedCircularMean, weightedMean } from './robustAggregate'
+import { ROBUST_FIELD, robustAggregate, robustAggregateDetails, robustMean, weightedCircularMean, weightedMean } from './robustAggregate'
 
 function series(id: string, values: Record<string, number>, weight = 1) {
   const data = { time: ['2026-10-30T12:00'], ...Object.fromEntries(Object.entries(values).map(([key, value]) => [key, [value]])) }
@@ -65,6 +65,22 @@ describe('frost', () => {
     const hour = firstHour([series('a', { temperature_2m: -8 }), series('b', { temperature_2m: -6 })])
     expect(hour.temperature).toBeCloseTo(-7)
     expect(hour.calculations().temperature.result).toBeCloseTo(-7)
+  })
+})
+
+describe('probability of rain', () => {
+  const chance = (...values: number[]) =>
+    robustAggregate(values.map((value) => ({ value, weight: 1 })), ROBUST_FIELD.precipitationProbability)
+
+  it('comes out lower than sources promise, except for certainty either way', () => {
+    expect(chance(50, 50)).toBeCloseTo(28.6, 1)
+    expect(chance(90, 90)).toBeCloseTo(78.3, 1)
+    expect(chance(0, 0)).toBe(0)
+    expect(chance(100, 100)).toBe(100)
+  })
+
+  it('stays as it is when only one source gave it', () => {
+    expect(chance(50)).toBe(50)
   })
 })
 

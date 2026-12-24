@@ -594,7 +594,7 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
 
 const calculationExplanation: Record<TabId, string> = {
   temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
-  precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Hodina, na kterou po zprůměrování zbude méně než ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)}, platí za suchou.`,
+  precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Hodina, na kterou po zprůměrování zbude méně než ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)}, platí za suchou. Pravděpodobnost se nakonec sníží, protože zdroje slibují déšť častěji, než přijde: z hodin, kterým daly 50 %, jich ve skutečnosti pršelo asi 30 %.`,
   wind: `Rychlost je robustní vážený průměr s minimální tolerancí filtru ${ROBUST_FIELD.windSpeed.tolerance} km/h. Směr je kruhový průměr vážený rychlostí větru, takže slabý vítr ho skoro neovlivní.`,
 };
 

@@ -160,7 +160,7 @@ function pushMetric(
 
 function robustCalculation(
   entries: WeightedSourceValue[],
-  options: { tolerance?: number; limits?: [number, number]; circular?: boolean; mean?: boolean; floor?: number },
+  options: Parameters<typeof robustAggregateDetails>[1],
 ): HourlyCalculation {
   const details = robustAggregateDetails(entries, options);
   const kept = new Set(details.kept);
