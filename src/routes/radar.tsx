@@ -3,5 +3,6 @@ import RadarPage from '@/pages/RadarPage'
 
 export const Route = createFileRoute('/radar')({
   ssr: false,
+  head: () => ({ meta: [{ title: 'Radar | SmirkPočasí' }] }),
   component: RadarPage,
 })

@@ -488,7 +488,9 @@ input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .anim-rise {
+  .anim-rise,
+  .animate-skeleton,
+  .animate-pulse {
     animation: none;
   }
 
