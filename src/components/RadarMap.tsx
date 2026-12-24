@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { HiPause, HiPlay } from 'react-icons/hi2';
 import { MapPin } from 'lucide-react';
+import { Link } from '@tanstack/react-router';
 import L from 'leaflet';
 import { CircleMarker, ImageOverlay, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { Button } from '@/components/ui/button';
@@ -345,13 +346,14 @@ function Recenter({ center, zoom }) {
   return null;
 }
 
-function LocationMarker({ position, label }) {
+function LocationMarker({ position, label, interactive }) {
   const theme = useChartTheme();
   if (!Number.isFinite(position?.[0]) || !Number.isFinite(position?.[1])) return null;
 
   return (
     <CircleMarker
       center={position}
+      interactive={interactive}
       pathOptions={{
         color: '#ffffff',
         weight: 2,
@@ -470,19 +472,19 @@ function formatRadarThumbTime(frame) {
   });
 }
 
-function frameStatusLabel(frame, frameIndex, observationIndex) {
+function frameStatusLabel(frame, observation) {
   if (frame?.kind === 'nowcast') {
     const lead = Number(frame.lead);
-    const leadText = Number.isFinite(lead) && lead > 0 ? `+${lead} min` : 'Předpověď';
-    if (frame.extrapolated) {
-      if (frame.motionMethod === 'wind700') return `${leadText} · odhad (vítr)`;
-      return `${leadText} · odhad`;
-    }
-    if (frame.source === 'chmi') return `${leadText} · ČHMÚ`;
-    return leadText;
+    const name = frame.extrapolated ? 'odhad' : 'výhled';
+    return Number.isFinite(lead) && lead > 0 ? `${name} za ${lead} min` : name;
   }
-  if (frameIndex === observationIndex) return 'Teď';
-  return 'Historie';
+  const minutesAgo = Math.round((Number(observation?.timeMs) - Number(frame?.timeMs)) / 60_000);
+  return minutesAgo > 0 ? `před ${minutesAgo} min` : 'teď';
+}
+
+function extrapolationNote(frame) {
+  if (!frame?.extrapolated) return undefined;
+  return frame.motionMethod === 'wind700' ? 'Odhad posunu srážek podle větru ve výšce' : 'Odhad posunu srážek podle posledních snímků';
 }
 
 function fetchChmiRadarFrames() {
@@ -531,28 +533,31 @@ function rememberSource(source) {
   }
 }
 
-function RadarAttribution({ source }) {
-  const className = 'rounded-md border border-border bg-background px-1.5 py-0.5';
-  if (source !== 'librewxr') {
-    return <span className={className}>{source === 'chmi' ? 'ČHMÚ' : 'RainViewer'}</span>;
-  }
-
+function CreditLink({ href, title = undefined, children }) {
   return (
-    <span className={className}>
-      Data:{' '}
-      <a className="underline underline-offset-2" href="https://librewxr.net/" rel="noreferrer" target="_blank">
-        LibreWXR (librewxr.net)
-      </a>
-      {' · '}
-      <a
-        className="underline underline-offset-2"
-        href="https://github.com/JoshuaKimsey/LibreWXR#data-sources"
-        rel="noreferrer"
-        target="_blank"
-        title="EUMETNET OPERA, DPC, NOAA, ECMWF, DMI, DWD a další"
-      >
-        zdroje dat
-      </a>
+    <a className="py-1 underline underline-offset-2" href={href} rel="noreferrer" target="_blank" title={title}>
+      {children}
+    </a>
+  );
+}
+
+function RadarAttribution({ source }) {
+  return (
+    <span className="flex flex-wrap gap-x-2 rounded-md leading-tight">
+      {source === 'chmi' ? <span className="py-1">Radar ČHMÚ</span> : null}
+      {source === 'rainviewer' ? <CreditLink href="https://www.rainviewer.com/">Radar RainViewer</CreditLink> : null}
+      {source === 'librewxr' ? (
+        <>
+          <CreditLink href="https://librewxr.net/">Radar LibreWXR (librewxr.net)</CreditLink>
+          <CreditLink
+            href="https://github.com/JoshuaKimsey/LibreWXR#data-sources"
+            title="EUMETNET OPERA, DPC, NOAA, ECMWF, DMI, DWD a další"
+          >
+            zdroje dat
+          </CreditLink>
+        </>
+      ) : null}
+      <CreditLink href="https://www.openstreetmap.org/copyright">© OpenStreetMap</CreditLink>
     </span>
   );
 }
@@ -570,6 +575,26 @@ function defaultSourceFor(location) {
   return 'librewxr';
 }
 
+function RadarLegend({ source, className = undefined }) {
+  return (
+    <div className={cn('flex items-end justify-between gap-2 text-xs text-muted-foreground', className)}>
+      <RadarAttribution source={source} />
+      <div
+        className="flex shrink-0 items-center gap-1 rounded-md py-1 leading-tight"
+        aria-label="Legenda intenzity srážek"
+      >
+        <span>slabé</span>
+        <span
+          aria-hidden="true"
+          className="h-1.5 w-14 rounded-full bg-[linear-gradient(90deg,#38bdf8_0%,#22d3ee_18%,#34d399_36%,#a3e635_50%,#facc15_62%,#fb923c_74%,#ef4444_84%,#7f1d1d_94%,#ffffff_100%)]"
+        />
+        <span>silné</span>
+      </div>
+    </div>
+  );
+}
+
+/** Without `fullscreen` it is a preview: a still map with a time slider, so a thumb scrolling the page is not caught by it. */
 export default function RadarMap({ location, fullscreen = false }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
   const placeName = formatPlaceName(location?.name) || location?.name || 'Lokace';
@@ -581,6 +606,7 @@ export default function RadarMap({ location, fullscreen = false }) {
   const [chmiBounds, setChmiBounds] = useState(DEFAULT_CHMI_BOUNDS);
   const [frameIndex, setFrameIndex] = useState(0);
   const [animationEnabled, setAnimationEnabled] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!chmiAvailable && source === 'chmi') {
@@ -592,6 +618,7 @@ export default function RadarMap({ location, fullscreen = false }) {
 
   useEffect(() => {
     let alive = true;
+    setFailed(false);
 
     if (source === 'chmi') {
       const cached = readJsonCache(CHMI_CACHE_KEY);
@@ -614,7 +641,9 @@ export default function RadarMap({ location, fullscreen = false }) {
           setFrameIndex(latestObservationIndex(nextFrames));
         })
         .catch(() => {
-          if (alive && !cached?.frames?.length) setFrames([]);
+          if (!alive || cached?.frames?.length) return;
+          setFrames([]);
+          setFailed(true);
         });
 
       return () => {
@@ -673,6 +702,7 @@ export default function RadarMap({ location, fullscreen = false }) {
         setFrames([]);
         // The public LibreWXR instance promises no uptime: an outage must not leave the default radar empty.
         if (source === 'librewxr') setSource(chmiAvailable ? 'chmi' : 'rainviewer');
+        else setFailed(true);
       });
 
     return () => {
@@ -694,13 +724,18 @@ export default function RadarMap({ location, fullscreen = false }) {
     return () => window.clearInterval(timer);
   }, [animationEnabled, frames.length]);
 
-  return (
+  const map = (
     <div className={cn('relative h-full w-full bg-[#0b0f14]', fullscreen && 'radar-fullscreen min-h-0 flex-1')}>
       <MapContainer
         center={center}
         zoom={initialZoom}
         maxZoom={MAP_MAX_ZOOM}
         scrollWheelZoom={fullscreen}
+        dragging={fullscreen}
+        touchZoom={fullscreen}
+        doubleClickZoom={fullscreen}
+        boxZoom={fullscreen}
+        keyboard={fullscreen}
         zoomControl={false}
         attributionControl={false}
         className="leaflet-map h-full w-full bg-[#0b0f14]"
@@ -717,7 +752,7 @@ export default function RadarMap({ location, fullscreen = false }) {
         ) : (
           <RainviewerFrame frame={activeFrame} />
         )}
-        <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} />
+        <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} interactive={fullscreen} />
       </MapContainer>
 
       {fullscreen ? (
@@ -737,43 +772,45 @@ export default function RadarMap({ location, fullscreen = false }) {
         </div>
       ) : null}
 
-      <div className="absolute top-3 left-3 z-5">
-        <Tabs
-          value={source}
-          onValueChange={(next) => {
-            if (next !== 'librewxr' && next !== 'chmi' && next !== 'rainviewer') return;
-            if (next === 'chmi' && !chmiAvailable) return;
-            setSource(next);
-            rememberSource(next);
-            setAnimationEnabled(false);
-          }}
-        >
-          <TabsList
-            variant="default"
-            className="border border-border bg-background shadow-xs"
-            aria-label="Zdroj radaru"
+      {fullscreen ? (
+        <div className="absolute top-3 left-3 z-5">
+          <Tabs
+            value={source}
+            onValueChange={(next) => {
+              if (next !== 'librewxr' && next !== 'chmi' && next !== 'rainviewer') return;
+              if (next === 'chmi' && !chmiAvailable) return;
+              setSource(next);
+              rememberSource(next);
+              setAnimationEnabled(false);
+            }}
           >
-            <TabsTab value="librewxr">LibreWXR</TabsTab>
-            <TabsTab
-              value="chmi"
-              disabled={!chmiAvailable}
-              title={chmiAvailable ? undefined : 'ČHMÚ radar jen v pokrytí MAX_Z (ČR a okolí DE/SK)'}
-              className="data-disabled:pointer-events-auto data-disabled:cursor-not-allowed"
+            <TabsList
+              variant="default"
+              className="border border-border bg-background shadow-xs"
+              aria-label="Zdroj radaru"
             >
-              ČHMÚ
-            </TabsTab>
-            <TabsTab value="rainviewer">RainViewer</TabsTab>
-          </TabsList>
-        </Tabs>
-      </div>
+              <TabsTab value="librewxr">LibreWXR</TabsTab>
+              <TabsTab
+                value="chmi"
+                disabled={!chmiAvailable}
+                title={chmiAvailable ? undefined : 'ČHMÚ radar jen v pokrytí MAX_Z (ČR a okolí DE/SK)'}
+                className="data-disabled:pointer-events-auto data-disabled:cursor-not-allowed"
+              >
+                ČHMÚ
+              </TabsTab>
+              <TabsTab value="rainviewer">RainViewer</TabsTab>
+            </TabsList>
+          </Tabs>
+        </div>
+      ) : null}
 
       {frames.length > 0 && (
         <div className="absolute inset-x-3 bottom-3 z-5 flex flex-col gap-2">
           <div className="rounded-lg border border-border bg-background px-2.5 py-2 shadow-xs">
-            <div className="mb-1.5 flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
               {frames.length > 1 && (
                 <Button
-                  size="icon-sm"
+                  size="icon"
                   type="button"
                   variant="secondary"
                   className="shrink-0"
@@ -783,81 +820,71 @@ export default function RadarMap({ location, fullscreen = false }) {
                   {animationEnabled ? <HiPause aria-hidden="true" /> : <HiPlay aria-hidden="true" />}
                 </Button>
               )}
-              <div className="min-w-0 flex-1 text-center">
-                <div className="text-sm font-semibold tabular-nums leading-none">{formatRadarThumbTime(activeFrame)}</div>
-                <div className="mt-0.5 text-[0.625rem] text-muted-foreground">
-                  {frameStatusLabel(activeFrame, frameIndex, observationIndex)}
-                </div>
-              </div>
               {frames.length > 1 ? (
-                <Button
-                  size="icon-sm"
-                  type="button"
-                  variant="outline"
-                  className="shrink-0"
-                  aria-label="Skok na teď"
-                  title="Teď"
-                  onClick={() => {
-                    setAnimationEnabled(false);
-                    setFrameIndex(observationIndex);
-                  }}
-                >
-                  <span className="text-[0.625rem] font-semibold">Teď</span>
-                </Button>
-              ) : (
-                <span className="size-8 shrink-0" aria-hidden="true" />
-              )}
-            </div>
-
-            {frames.length > 1 && (
-              <div className="relative">
-                {hasForecast && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute top-0.5 bottom-0.5 z-0 w-px bg-foreground/35"
-                    style={{ left: `${nowMarkerProgress * 100}%` }}
-                    title="Teď"
+                <div className="relative order-last min-w-0 basis-full sm:order-none sm:flex-1 sm:basis-0 [&_[data-slot=slider-control]]:min-w-0 [&_[data-slot=slider-control]]:py-3">
+                  {hasForecast && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-y-2 z-0 w-px bg-foreground/50"
+                      style={{ left: `${nowMarkerProgress * 100}%` }}
+                    />
+                  )}
+                  <Slider
+                    aria-label="Čas radaru"
+                    min={0}
+                    max={frames.length - 1}
+                    step={1}
+                    value={[frameIndex]}
+                    onValueChange={(values) => {
+                      const next = Array.isArray(values) ? values[0] : values;
+                      if (!Number.isFinite(next)) return;
+                      setAnimationEnabled(false);
+                      setFrameIndex(Math.round(next));
+                    }}
                   />
-                )}
-                <Slider
-                  aria-label="Čas radaru"
-                  min={0}
-                  max={frames.length - 1}
-                  step={1}
-                  value={[frameIndex]}
-                  onValueChange={(values) => {
-                    const next = Array.isArray(values) ? values[0] : values;
-                    if (!Number.isFinite(next)) return;
-                    setAnimationEnabled(false);
-                    setFrameIndex(Math.round(next));
-                  }}
-                />
-                {hasForecast && (
-                  <div className="mt-1 flex justify-between text-[0.5625rem] text-muted-foreground">
-                    <span>historie</span>
-                    <span>předpověď →</span>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-end justify-between gap-2 text-[0.625rem] text-muted-foreground">
-            <RadarAttribution source={source} />
-            <div
-              className="flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-1.5 py-0.5"
-              aria-label="Legenda intenzity srážek"
-            >
-              <span>slabé</span>
-              <span
-                aria-hidden="true"
-                className="h-1.5 w-14 rounded-full bg-[linear-gradient(90deg,#38bdf8_0%,#22d3ee_18%,#34d399_36%,#a3e635_50%,#facc15_62%,#fb923c_74%,#ef4444_84%,#7f1d1d_94%,#ffffff_100%)]"
-              />
-              <span>silné</span>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+                title={extrapolationNote(activeFrame) ?? 'Zpátky na teď'}
+                onClick={() => {
+                  setAnimationEnabled(false);
+                  setFrameIndex(observationIndex);
+                }}
+              >
+                <span className="block text-sm font-semibold tabular-nums leading-tight">{formatRadarThumbTime(activeFrame)}</span>
+                <span className="block text-xs leading-tight text-muted-foreground">
+                  {frameStatusLabel(activeFrame, frames[observationIndex])}
+                </span>
+                <span className="sr-only">, zpátky na teď</span>
+              </button>
             </div>
           </div>
+
+          {fullscreen ? <RadarLegend source={source} className="*:bg-background/85 *:px-1.5" /> : null}
         </div>
       )}
+
+      {failed && !frames.length ? (
+        // Without this an empty map reads as "no rain anywhere".
+        <p className="absolute inset-x-3 bottom-3 z-5 rounded-lg border border-border bg-background px-3 py-2 text-sm" role="status">
+          Snímky radaru se nepodařilo načíst. Mapa teď srážky neukazuje.
+        </p>
+      ) : null}
+    </div>
+  );
+
+  if (fullscreen) return map;
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="relative aspect-square overflow-hidden rounded-md sm:aspect-[4/3] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
+        {map}
+        {/* Above the still map, below the time slider: the picture itself opens the full radar. */}
+        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2" />
+      </div>
+      <RadarLegend source={source} />
     </div>
   );
 }
