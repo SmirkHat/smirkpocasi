@@ -67,6 +67,8 @@ const SECONDARY_TIMEOUT_MS = 3000
 // one. Replayed on 13 recorded places, the temperature on screen never changed when 5 % of the model weight was late.
 const SOFT_DEADLINE_MS = 1100
 const LATE_WEIGHT_SHARE = 0.05
+// Personal stations get a little longer: in production an answer without Netatmo said 4 °C and the next one 5 °C.
+const PERSONAL_STATION_DEADLINE_MS = 1600
 // Any eight models are only good enough in an outage: with random eights it changed in 35 % of the replays.
 const OUTAGE_DEADLINE_MS = 2500
 const FORECAST_QUORUM = 8
@@ -294,10 +296,11 @@ export async function fetchProviderValues(
   return providers.map((provider, index) => ({ provider, result: settled[index] }))
 }
 
-/** True when only a small part of the model weight is late and every national station network has answered. */
+/** True when only a small part of the model weight is late and every station network in `stationIds` has answered. */
 export function hasEssentialSources(
   providers: { id: string; weight?: number }[],
   isSettled: (index: number) => boolean,
+  stationIds: Set<string>,
 ) {
   let total = 0
   let late = 0
@@ -305,7 +308,7 @@ export function hasEssentialSources(
     const weight = numberOrNull(provider.weight) ?? 0
     total += weight
     if (isSettled(index)) continue
-    if (NATIONAL_STATION_IDS.has(provider.id)) return false
+    if (stationIds.has(provider.id)) return false
     late += weight
   }
   return late <= total * LATE_WEIGHT_SHARE
@@ -330,8 +333,11 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
   const inRange = enabled.map((provider) => (locationInCoverage(provider, location) ? provider : { id: provider.id, weight: 0 }))
   const hasQuorum = () =>
     enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
+  const answeredWith = (stationIds: Set<string>) => () =>
+    hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null, stationIds)
   const stages = [
-    { afterMs: SOFT_DEADLINE_MS, ready: () => hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null) },
+    { afterMs: SOFT_DEADLINE_MS, ready: answeredWith(OBSERVATION_SOURCE_IDS) },
+    { afterMs: PERSONAL_STATION_DEADLINE_MS, ready: answeredWith(NATIONAL_STATION_IDS) },
     { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
