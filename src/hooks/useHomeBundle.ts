@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { apiUrl } from '@/lib/apiBase'
 import { takePrefetched } from '@/lib/headPrefetch'
-import { pendingSources } from '../utils/consensusCore'
 import { distanceMeters } from '../utils/locationPolicy'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -77,7 +76,7 @@ function isSamePlace(bundle, location) {
 
 const emptyConsensus = () => ({
   consensus: null,
-  sources: pendingSources(),
+  sources: [],
   divergence: 0,
   confidence: 'low',
   aladin: null,
