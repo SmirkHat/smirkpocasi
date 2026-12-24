@@ -186,6 +186,11 @@ function chartRows(hours: HourlyPoint[], timeZone: string) {
   }));
 }
 
+function formatShift(shift: number) {
+  const size = Math.abs(shift).toLocaleString('cs-CZ', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  return `${shift < 0 ? '−' : '+'}${size} °C`;
+}
+
 function formatWeight(weight: number) {
   return Number(weight).toLocaleString('cs-CZ', { maximumFractionDigits: 2 });
 }
@@ -211,6 +216,7 @@ function ForecastCalculationSection({
       </div>
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
         {calculationMethodLabel[calculation.method]}
+        {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
       </p>
       <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {calculation.inputs.map((input, index) => (
@@ -594,7 +600,7 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
 }
 
 const calculationExplanation: Record<TabId, string> = {
-  temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
+  temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. V nejbližších hodinách se přičte slábnoucí rozdíl mezi tím, co právě měří stanice, a tím, co pro tuto chvíli čekaly modely. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
   precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Hodina, na kterou po zprůměrování zbude méně než ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)}, platí za suchou. Pravděpodobnost se nakonec sníží, protože zdroje slibují déšť častěji, než přijde: z hodin, kterým daly 50 %, jich ve skutečnosti pršelo asi 30 %.`,
   wind: `Rychlost je robustní vážený průměr s minimální tolerancí filtru ${ROBUST_FIELD.windSpeed.tolerance} km/h. Směr je kruhový průměr vážený rychlostí větru, takže slabý vítr ho skoro neovlivní.`,
 };

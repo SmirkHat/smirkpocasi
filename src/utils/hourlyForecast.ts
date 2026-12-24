@@ -40,6 +40,8 @@ export type HourlyCalculationInput = {
 export type HourlyCalculation = {
   method: 'robust-mean' | 'weighted-mean' | 'circular-mean';
   result: number | null;
+  /** Part of `result` that comes from what stations measure right now, not from the inputs. */
+  observedShift?: number;
   inputs: HourlyCalculationInput[];
 };
 
@@ -70,6 +72,9 @@ type ForecastSeries = {
   kind: string;
   data: any;
 };
+
+/** How far stations have just moved the current temperature away from the models, and when. */
+export type ObservedShift = { shift: number; at: string | number | Date };
 
 type WeightedSourceValue = { value: number; weight: number; source: string };
 
@@ -340,9 +345,26 @@ function speedWeightedDirections(row: MutableHour) {
   }));
 }
 
-function hourCalculations(row: MutableHour): HourlyCalculations {
+// What the models get wrong now they mostly still get wrong in an hour, and hardly at all in six.
+const OBSERVATION_FADE_HOURS = 3;
+const OBSERVATION_REACH_HOURS = 12;
+
+function observedShiftAt(time: Date, observed?: ObservedShift) {
+  if (!observed) return 0;
+  const hoursAhead = (time.getTime() - new Date(observed.at).getTime()) / MS_PER_HOUR;
+  if (!(hoursAhead >= 0 && hoursAhead <= OBSERVATION_REACH_HOURS)) return 0;
+  return observed.shift * Math.exp(-hoursAhead / OBSERVATION_FADE_HOURS);
+}
+
+function temperatureCalculation(row: MutableHour, observedShift: number): HourlyCalculation {
+  const calculation = robustCalculation(row.temps, ROBUST_FIELD.temperature);
+  if (!observedShift || calculation.result === null) return calculation;
+  return { ...calculation, result: calculation.result + observedShift, observedShift };
+}
+
+function hourCalculations(row: MutableHour, observedShift: number): HourlyCalculations {
   return {
-    temperature: robustCalculation(row.temps, ROBUST_FIELD.temperature),
+    temperature: temperatureCalculation(row, observedShift),
     precipMm: robustCalculation(row.precips, ROBUST_FIELD.precipitation),
     precipProb: robustCalculation(row.precipProbs, ROBUST_FIELD.precipitationProbability),
     windSpeed: robustCalculation(row.winds, ROBUST_FIELD.windSpeed),
@@ -385,13 +407,15 @@ function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
   return weatherCodeFor(codes, rain >= WET_DAY_MM);
 }
 
-function finalizeHour(row: MutableHour, timeZone: string): HourlyPoint {
+function finalizeHour(row: MutableHour, timeZone: string, observed?: ObservedShift): HourlyPoint {
+  const observedShift = observedShiftAt(row.time, observed);
+  const modelTemperature = robustAggregate(row.temps, ROBUST_FIELD.temperature);
   const precipMm = robustAggregate(row.precips, ROBUST_FIELD.precipitation);
   return {
     key: row.time.toISOString(),
     dayKey: dayKey(row.time, timeZone),
     time: row.time,
-    temperature: robustAggregate(row.temps, ROBUST_FIELD.temperature),
+    temperature: modelTemperature === null ? null : modelTemperature + observedShift,
     precipMm,
     precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
     windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
@@ -402,13 +426,13 @@ function finalizeHour(row: MutableHour, timeZone: string): HourlyPoint {
     weatherCode: precipMm === null ? weatherCodeConsensus(row.codes) : weatherCodeFor(row.codes, precipMm >= WET_HOUR_MM),
     sources: [...row.sources],
     // Built on request: most visitors never open the calculation view.
-    calculations: () => hourCalculations(row),
+    calculations: () => hourCalculations(row, observedShift),
   };
 }
 
-function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE): HourlyPoint[] {
+function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE, observed?: ObservedShift): HourlyPoint[] {
   return [...map.values()]
-    .map((row) => finalizeHour(row, timeZone))
+    .map((row) => finalizeHour(row, timeZone, observed))
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
@@ -479,6 +503,7 @@ export function buildMergedForecastDays({
   forecastSeries = [],
   utcOffsetSeconds,
   timeZone = DEFAULT_TIME_ZONE,
+  observed,
 }: {
   hourly?: any;
   daily?: any;
@@ -487,6 +512,7 @@ export function buildMergedForecastDays({
   utcOffsetSeconds?: number;
   /** Zone whose midnight splits the days. */
   timeZone?: string;
+  observed?: ObservedShift;
 }): { days: ForecastDay[]; sourcesUsed: string[]; sourceNames: Record<string, string> } {
   const map: HourMap = new Map();
   const sourceNames: Record<string, string> = { openmeteo: 'Open-Meteo' };
@@ -502,7 +528,7 @@ export function buildMergedForecastDays({
     ingestSeries(map, series);
   }
 
-  const hours = finalizeHours(map, timeZone);
+  const hours = finalizeHours(map, timeZone, observed);
   const days = buildDaysFromHours(hours, timeZone, daily);
   const sourcesUsed = [...new Set(hours.flatMap((hour) => hour.sources))];
 

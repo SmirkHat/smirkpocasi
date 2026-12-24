@@ -112,6 +112,35 @@ describe('a source with its own weight for some fields', () => {
   })
 })
 
+describe('what stations measure now', () => {
+  const at = '2026-10-30T11:00:00Z'
+  const hours = [11, 12, 15, 23]
+  const forecastSeries = [
+    {
+      id: 'model',
+      name: 'model',
+      weight: 1,
+      kind: 'openmeteo',
+      data: { time: hours.map((hour) => `2026-10-30T${hour}:00`), temperature_2m: hours.map(() => 10) },
+    },
+  ]
+  const merged = buildMergedForecastDays({ forecastSeries, observed: { shift: 1, at } }).days[0].hours
+
+  it('fades out of the forecast within hours and never touches the past', () => {
+    const [past, now, inThreeHours, tonight] = merged.map((hour) => hour.temperature as number)
+    expect(past).toBe(10)
+    expect(now).toBeCloseTo(11)
+    expect(inThreeHours).toBeCloseTo(10 + Math.exp(-1))
+    expect(tonight).toBeCloseTo(10, 1)
+  })
+
+  it('is named in the calculation, which still ends at the plotted number', () => {
+    const calculation = merged[1].calculations().temperature
+    expect(calculation.observedShift).toBeCloseTo(1)
+    expect(calculation.result).toBe(merged[1].temperature)
+  })
+})
+
 describe('rain in the merged forecast', () => {
   const day = (id: string, precipitation: number[], code: number[], weight = 1) => ({
     id,

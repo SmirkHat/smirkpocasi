@@ -52,7 +52,8 @@ function bundle() {
       ],
       fieldSources: { temperature: [] },
       precipitationGroups: {},
-      observationBlend: {},
+      observationBlend: { temperature: { value: 6.4, weight: 0.6, shift: 1.3, stations: 2 } },
+      updatedAt: '2026-12-24T23:00:00Z',
       aladin: {
         forecastTimeIso: '2026-12-24 23:00:00',
         parameterValues: { PRECIPITATION_TOTAL: range(() => 0.4), TEMPERATURE: range(() => 3) },
@@ -91,6 +92,15 @@ describe('compact home bundle', () => {
     const merged = mergeBundleForecast(full).days
     expect(merged.flatMap((day) => day.hours)).toHaveLength(HOURS)
     expect(shown(decodeForecast(compact.forecast))).toEqual(shown(merged))
+  })
+
+  it('carries what stations measure now into the first hours', () => {
+    const temperatureAt = (days: ReturnType<typeof decodeForecast>, hour: number) => days.flatMap((day) => day.hours)[hour].temperature
+    const { observationBlend, ...withoutStations } = full.consensus
+    const models = mergeBundleForecast({ ...full, consensus: withoutStations }).days
+    const shown = decodeForecast(compact.forecast)
+    expect(temperatureAt(shown, 0) - temperatureAt(models, 0)).toBeCloseTo(1.3)
+    expect(temperatureAt(shown, 24)).toBeCloseTo(temperatureAt(models, 24))
   })
 
   it('keeps everything else the page reads and leaves out the calculation inputs', () => {

@@ -375,12 +375,12 @@ function readingAtPlace(source, field, elevation) {
 /**
  * Models say what the air should be doing, stations measure what it is doing. Nudge the "now" values
  * towards fresh nearby measurements: a close station can carry most of the value, a far one barely moves it.
- * Forecast series stay model-only.
+ * Forecast series stay model-only; the merged forecast lets `shift` fade out over its first hours.
  */
 function blendObservations(consensus, sources, now, elevation) {
   const evidence = stationEvidence(sources, now);
   const modelTemperature = numberOrNull(consensus.temperature);
-  const blended: Record<string, { value: number; weight: number; entries: any[] }> = {};
+  const blended: Record<string, { value: number; weight: number; shift: number; entries: any[] }> = {};
 
   for (const field of OBSERVATION_BLEND_FIELDS) {
     const modelValue = numberOrNull(consensus[field]);
@@ -400,8 +400,9 @@ function blendObservations(consensus, sources, now, elevation) {
       OBSERVATION_MAX_BLEND,
       1 - entries.reduce((remaining, entry) => remaining * (1 - 0.8 * entry.weight), 1),
     );
-    consensus[field] = modelValue + (observed - modelValue) * blendWeight;
-    blended[field] = { value: observed, weight: blendWeight, entries };
+    const shift = (observed - modelValue) * blendWeight;
+    consensus[field] = modelValue + shift;
+    blended[field] = { value: observed, weight: blendWeight, shift, entries };
   }
 
   if (blended.temperature && hasNumber(consensus.apparentTemperature)) {
@@ -565,7 +566,7 @@ export function buildResult(settled, now = Date.now()) {
     sources: includedSources,
     fieldSources,
     observationBlend: Object.fromEntries(
-      Object.entries(blended).map(([field, { value, weight, entries }]) => [field, { value, weight, stations: entries.length }]),
+      Object.entries(blended).map(([field, { value, weight, shift, entries }]) => [field, { value, weight, shift, stations: entries.length }]),
     ),
     divergence,
     confidence: confidenceFrom(divergence),

@@ -112,15 +112,13 @@ export default function HomePage() {
   const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode)
   const showPageSkeleton = home.loading && !home.weather
 
-  const forecastSeries = consensus?.forecastSeries
-
   // Same merged days for the hero, the temperature chart and the week overview.
   const { days: forecastDays, sourceNames: forecastSourceNames } = useMemo(() => {
     const merged = home.forecast
       ? { days: decodeForecast(home.forecast), sourceNames: undefined }
-      : mergeBundleForecast({ weather: weatherData, consensus: { forecastSeries } })
+      : mergeBundleForecast({ weather: weatherData, consensus })
     return { ...merged, days: daysFromToday(merged.days, weatherData?.timezone) }
-  }, [home.forecast, weatherData, forecastSeries])
+  }, [home.forecast, weatherData, consensus])
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
