@@ -20,6 +20,8 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+type Reports = Map<string, any>;
+
 /** All airports at once: the API needs seconds even for one, and the answer then serves every place. */
 async function loadReports(kind: 'metar' | 'taf', signal: AbortSignal) {
   const ids = AIRPORTS.map((airport) => airport.id).join(',');
@@ -33,12 +35,12 @@ async function loadReports(kind: 'metar' | 'taf', signal: AbortSignal) {
 }
 
 // Every report carries its own time and loses weight with age, so an older copy is honest while the API is slow.
-export const metarReports = createDataset<any>({
+export const metarReports = createDataset<Reports>({
   ttlMs: 5 * 60 * 1000,
   keepOnErrorMs: 60 * 60 * 1000,
   load: (_previous, signal) => loadReports('metar', signal),
 });
-export const tafReports = createDataset<any>({
+export const tafReports = createDataset<Reports>({
   ttlMs: 60 * 60 * 1000,
   keepOnErrorMs: 6 * 60 * 60 * 1000,
   load: (_previous, signal) => loadReports('taf', signal),
@@ -61,7 +63,7 @@ export default async function handler(req, res) {
       .sort((a, b) => a.dist - b.dist)[0];
 
     // The TAF is only a note next to the measurement, so it comes along if it is ready by then.
-    let tafs: Map<string, any> | null = null;
+    let tafs: Reports | null = null;
     void tafReports.current().then((reports) => { tafs = reports; }, () => undefined);
     const metars = await metarReports.current();
 

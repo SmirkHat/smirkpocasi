@@ -86,7 +86,7 @@ async function loadStationList(day, signal) {
 }
 
 /** Today's list appears only after midnight UTC; until then yesterday's is the current one. */
-export const chmiStations = createDataset<any>({
+export const chmiStations = createDataset<{ knowsSensors: boolean; stations: any[] }>({
   // Without the sensor list every station has to be tried, so that state is not kept for a day.
   ttlMs: ({ knowsSensors }) => (knowsSensors ? META_CACHE_TTL : META_RETRY_TTL),
   keepOnErrorMs: META_KEEP_MS,

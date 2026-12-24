@@ -180,7 +180,7 @@ function openWeatherMapPollution(location, query) {
     const pending = runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' })
     const result = await withTimeout(pending, UPSTREAM_TIMEOUT_MS, 'OWM pollution')
     if (result.status === NOT_CONFIGURED) return null
-    if (result.ok === false) throw new Error(result.error)
+    if (!result.ok) throw new Error(`Air pollution answered ${result.status}`)
     const { body } = result
     if (!body || typeof body !== 'object' || !('pollution' in body)) return null
     return normalizeOpenWeatherMapPollution(body.pollution)

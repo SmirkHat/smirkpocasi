@@ -69,7 +69,7 @@ const SOFT_DEADLINE_MS = 1100
 const LATE_WEIGHT_SHARE = 0.05
 // Personal stations get a little longer: in production an answer without Netatmo said 4 °C and the next one 5 °C.
 const PERSONAL_STATION_DEADLINE_MS = 1600
-// Any eight models are only good enough in an outage: with random eights it changed in 35 % of the replays.
+// Any eight models are only good enough in an outage: with random ones it changed in 15-35 % of the replays.
 const OUTAGE_DEADLINE_MS = 2500
 const FORECAST_QUORUM = 8
 const NATIONAL_STATION_IDS = new Set(['chmi', 'shmu', 'geosphere', 'imgw', 'brightsky'])
