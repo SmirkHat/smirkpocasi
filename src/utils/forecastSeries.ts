@@ -12,9 +12,11 @@ function pickArray(hourly, ...keys) {
   return null;
 }
 
-export function slimOpenMeteoHourly(hourly) {
+export function slimOpenMeteoHourly(raw) {
+  const hourly = raw?.hourly;
   if (!hourly?.time?.length || hourly.time.length < 2) return null;
   return {
+    utc_offset_seconds: raw.utc_offset_seconds,
     time: hourly.time,
     temperature_2m: pickArray(hourly, 'temperature_2m'),
     precipitation: pickArray(hourly, 'precipitation'),
@@ -412,7 +414,7 @@ export function extractForecastSeries(provider, value, observationIds) {
     return data ? { ...base, kind: 'steps', data } : null;
   }
 
-  const hourly = slimOpenMeteoHourly(value.raw?.hourly);
+  const hourly = slimOpenMeteoHourly(value.raw);
   if (hourly) {
     return { ...base, kind: 'openmeteo', data: hourly };
   }

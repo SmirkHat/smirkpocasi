@@ -54,7 +54,7 @@ export function formatWindDirection(value) {
   return `${direction} ${Math.round(normalized)}°`;
 }
 
-export function formatTime(value) {
+export function formatTime(value, timeZone = undefined) {
   if (!value && value !== 0) return '—';
   // Consensus stores sunrise/sunset as minutes since midnight.
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 24 * 60) {
@@ -65,14 +65,14 @@ export function formatTime(value) {
   }
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit' }).format(date);
+  return new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit', timeZone }).format(date);
 }
 
-export function formatDay(value) {
+export function formatDay(value, timeZone = undefined) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' }).format(date);
+  return new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone }).format(date);
 }
 
 function parseDate(value) {

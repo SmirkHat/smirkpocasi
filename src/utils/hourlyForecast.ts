@@ -1,4 +1,5 @@
-import { iconNameToWeatherCode, metersPerSecondToKmh, parsePragueTime } from './weatherMath';
+import { formatTime } from './formatters';
+import { iconNameToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
 import {
   ROBUST_FIELD,
   robustAggregate,
@@ -7,17 +8,10 @@ import {
   type AggregateExclusionReason,
 } from './robustAggregate';
 
-const TZ = 'Europe/Prague';
-// Building an Intl formatter is slow and this runs for every hour of every source on the main thread.
-const PRAGUE_FORMAT = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TZ,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  hourCycle: 'h23',
-});
-const praguePartsCache = new Map<number, { year: string; month: string; day: string; hour: string }>();
+export const DEFAULT_TIME_ZONE = 'Europe/Prague';
+const MS_PER_HOUR = 60 * 60 * 1000;
+// Building an Intl formatter is slow.
+const formatters = new Map<string, Intl.DateTimeFormat>();
 
 export type HourlyPoint = {
   key: string;
@@ -82,37 +76,42 @@ function finite(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function pragueParts(date: Date) {
-  const epoch = date.getTime();
-  const cached = praguePartsCache.get(epoch);
-  if (cached) return cached;
+function hourFormatter(timeZone: string) {
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+    formatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
 
-  const parts = PRAGUE_FORMAT.formatToParts(date);
+/** `YYYY-MM-DDTHH` on the wall clock of the given zone. */
+function hourKey(date: Date, timeZone: string) {
+  const parts = hourFormatter(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || '00';
-  const result = {
-    year: get('year'),
-    month: get('month'),
-    day: get('day'),
-    hour: get('hour'),
-  };
-  if (praguePartsCache.size > 2000) praguePartsCache.clear();
-  praguePartsCache.set(epoch, result);
-  return result;
+  return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}`;
+}
+
+export function dayKey(date: Date, timeZone: string) {
+  return hourKey(date, timeZone).slice(0, 10);
 }
 
 export function pragueDayKey(date: Date) {
-  const { year, month, day } = pragueParts(date);
-  return `${year}-${month}-${day}`;
+  return dayKey(date, DEFAULT_TIME_ZONE);
 }
 
 export function pragueHourKey(date: Date) {
-  const { year, month, day, hour } = pragueParts(date);
-  return `${year}-${month}-${day}T${hour}`;
+  return hourKey(date, DEFAULT_TIME_ZONE);
 }
 
 type MutableHour = {
-  key: string;
-  dayKey: string;
   time: Date;
   temps: WeightedSourceValue[];
   precips: WeightedSourceValue[];
@@ -123,13 +122,14 @@ type MutableHour = {
   sources: Set<string>;
 };
 
-function ensureHour(map: Map<string, MutableHour>, time: Date) {
-  const key = pragueHourKey(time);
+/** Keyed by absolute hour: on the wall clock the hour repeated in autumn would merge two different hours. */
+type HourMap = Map<number, MutableHour>;
+
+function ensureHour(map: HourMap, time: Date) {
+  const key = Math.floor(time.getTime() / MS_PER_HOUR);
   let row = map.get(key);
   if (!row) {
     row = {
-      key,
-      dayKey: pragueDayKey(time),
       time,
       temps: [],
       precips: [],
@@ -175,14 +175,15 @@ function robustCalculation(
 
 /** Open-Meteo-shaped hourly block (UI weather API or model raw). */
 export function ingestOpenMeteoHourly(
-  map: Map<string, MutableHour>,
+  map: HourMap,
   hourly: any,
   sourceId = 'openmeteo',
-  weight = 1
+  weight = 1,
+  utcOffsetSeconds?: number,
 ) {
   if (!hourly?.time?.length) return;
   for (let i = 0; i < hourly.time.length; i += 1) {
-    const time = parsePragueTime(hourly.time[i]);
+    const time = parseOpenMeteoTime(hourly.time[i], utcOffsetSeconds);
     if (Number.isNaN(time.getTime())) continue;
     const row = ensureHour(map, time);
     row.sources.add(sourceId);
@@ -197,7 +198,7 @@ export function ingestOpenMeteoHourly(
 }
 
 /** Aladin slim/raw parameterValues series. */
-export function ingestAladinHourly(map: Map<string, MutableHour>, aladin: any, weight = 5, sourceId = 'aladin') {
+export function ingestAladinHourly(map: HourMap, aladin: any, weight = 5, sourceId = 'aladin') {
   const values = aladin?.parameterValues;
   const startRaw = aladin?.forecastTimeIso;
   if (!values || !startRaw) return;
@@ -232,7 +233,7 @@ export function ingestAladinHourly(map: Map<string, MutableHour>, aladin: any, w
 }
 
 /** Yr.no slim steps or full timeseries. */
-export function ingestYrHourly(map: Map<string, MutableHour>, yr: any, weight = 3, sourceId = 'yr') {
+export function ingestYrHourly(map: HourMap, yr: any, weight = 3, sourceId = 'yr') {
   if (Array.isArray(yr?.steps)) {
     for (const step of yr.steps) {
       const time = new Date(step.time);
@@ -271,7 +272,7 @@ export function ingestYrHourly(map: Map<string, MutableHour>, yr: any, weight = 
 }
 
 /** wttr.in / generic steps (already in km/h). */
-export function ingestWttrHourly(map: Map<string, MutableHour>, wttr: any, weight = 1, sourceId = 'wttr') {
+export function ingestWttrHourly(map: HourMap, wttr: any, weight = 1, sourceId = 'wttr') {
   const steps = wttr?.steps;
   if (!Array.isArray(steps)) return;
 
@@ -291,11 +292,11 @@ export function ingestWttrHourly(map: Map<string, MutableHour>, wttr: any, weigh
 }
 
 /** weather.com hourly steps (metric units already in km/h + mm). */
-export function ingestWeatherComHourly(map: Map<string, MutableHour>, data: any, weight = 2, sourceId = 'weathercom') {
+export function ingestWeatherComHourly(map: HourMap, data: any, weight = 2, sourceId = 'weathercom') {
   ingestWttrHourly(map, data, weight, sourceId);
 }
 
-function ingestSeries(map: Map<string, MutableHour>, series: ForecastSeries) {
+function ingestSeries(map: HourMap, series: ForecastSeries) {
   const weight = series.weight > 0 ? series.weight : 1;
   if (series.kind === 'aladin') {
     ingestAladinHourly(map, series.data, weight, series.id);
@@ -315,7 +316,7 @@ function ingestSeries(map: Map<string, MutableHour>, series: ForecastSeries) {
     return;
   }
   if (series.kind === 'openmeteo') {
-    ingestOpenMeteoHourly(map, series.data, series.id, weight);
+    ingestOpenMeteoHourly(map, series.data, series.id, weight, series.data?.utc_offset_seconds);
   }
 }
 
@@ -341,11 +342,11 @@ function hourCalculations(row: MutableHour): HourlyCalculations {
   };
 }
 
-function finalizeHours(map: Map<string, MutableHour>): HourlyPoint[] {
+function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE): HourlyPoint[] {
   return [...map.values()]
     .map((row) => ({
-      key: row.key,
-      dayKey: row.dayKey,
+      key: row.time.toISOString(),
+      dayKey: dayKey(row.time, timeZone),
       time: row.time,
       temperature: robustAggregate(row.temps, ROBUST_FIELD.temperature),
       precipMm: robustAggregate(row.precips, ROBUST_FIELD.precipitation),
@@ -373,14 +374,11 @@ function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
 
   const dailyByKey = new Map<
     string,
-    { tempMin: number | null; tempMax: number | null; precipSum: number | null; weatherCode: number | null; date: Date }
+    { tempMin: number | null; tempMax: number | null; precipSum: number | null; weatherCode: number | null }
   >();
   if (daily?.time?.length) {
     for (let i = 0; i < daily.time.length; i += 1) {
-      const date = parsePragueTime(String(daily.time[i]).length <= 10 ? `${daily.time[i]}T12:00` : daily.time[i]);
-      const key = pragueDayKey(date);
-      dailyByKey.set(key, {
-        date,
+      dailyByKey.set(String(daily.time[i]).slice(0, 10), {
         tempMin: finite(daily.temperature_2m_min?.[i]),
         tempMax: finite(daily.temperature_2m_max?.[i]),
         precipSum: finite(daily.precipitation_sum?.[i]),
@@ -409,7 +407,7 @@ function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
 
     return {
       key,
-      date: fromDaily?.date || noon.time,
+      date: noon.time,
       tempMin: hourlyMin ?? fromDaily?.tempMin ?? null,
       tempMax: hourlyMax ?? fromDaily?.tempMax ?? null,
       precipSum: hourlyPrecip ?? fromDaily?.precipSum ?? null,
@@ -427,17 +425,23 @@ export function buildMergedForecastDays({
   hourly,
   daily,
   forecastSeries = [],
+  utcOffsetSeconds,
+  timeZone = DEFAULT_TIME_ZONE,
 }: {
   hourly?: any;
   daily?: any;
   forecastSeries?: ForecastSeries[];
+  /** Offset the `hourly` block was stamped with. */
+  utcOffsetSeconds?: number;
+  /** Zone whose midnight splits the days. */
+  timeZone?: string;
 }): { days: ForecastDay[]; sourcesUsed: string[]; sourceNames: Record<string, string> } {
-  const map = new Map<string, MutableHour>();
+  const map: HourMap = new Map();
   const sourceNames: Record<string, string> = { openmeteo: 'Open-Meteo' };
 
   // Baseline multi-day weather API (includes POP) — lower weight than named models.
   if (hourly?.time?.length) {
-    ingestOpenMeteoHourly(map, hourly, 'openmeteo', 1.5);
+    ingestOpenMeteoHourly(map, hourly, 'openmeteo', 1.5, utcOffsetSeconds);
   }
 
   for (const series of forecastSeries) {
@@ -446,11 +450,20 @@ export function buildMergedForecastDays({
     ingestSeries(map, series);
   }
 
-  const hours = finalizeHours(map);
+  const hours = finalizeHours(map, timeZone);
   const days = buildDaysFromHours(hours, daily);
   const sourcesUsed = [...new Set(hours.flatMap((hour) => hour.sources))];
 
   return { days, sourcesUsed, sourceNames };
+}
+
+/**
+ * Model runs start in the past, so from midnight until the morning run the series still open with
+ * yesterday evening, which must not be presented as today.
+ */
+export function daysFromToday(days: ForecastDay[], timeZone = DEFAULT_TIME_ZONE, now = Date.now()) {
+  const today = dayKey(new Date(now), timeZone);
+  return days.filter((day) => day.key >= today);
 }
 
 /** Short Aladin nowcast strip (10-min moments) for near-term precip. */
@@ -468,7 +481,7 @@ export function adaptAladinNowcast(aladin: any, limit = 10) {
   return moments.slice(nowIdx, nowIdx + limit).map((moment: any, i: number) => {
     const time = new Date(anchor.getTime() + i * interval * 60 * 1000);
     return {
-      label: `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`,
+      label: formatTime(time, DEFAULT_TIME_ZONE),
       fullLabel: time.toLocaleString('cs-CZ'),
       precip: finite(moment?.rainAmountMillimetersPerHour) ?? 0,
       time,
@@ -478,14 +491,14 @@ export function adaptAladinNowcast(aladin: any, limit = 10) {
 
 /** Hourly Aladin precip from parameterValues (fallback when moments missing). */
 export function adaptAladinHourlyPrecip(aladin: any, limit = 10) {
-  const map = new Map<string, MutableHour>();
+  const map: HourMap = new Map();
   ingestAladinHourly(map, aladin, 1);
   const now = Date.now();
   return finalizeHours(map)
     .filter((row) => row.time.getTime() > now - 30 * 60 * 1000)
     .slice(0, limit)
     .map((row) => ({
-      label: `${row.time.getHours()}h`,
+      label: formatTime(row.time, DEFAULT_TIME_ZONE),
       fullLabel: row.time.toLocaleString('cs-CZ'),
       precip: row.precipMm ?? 0,
       time: row.time,
