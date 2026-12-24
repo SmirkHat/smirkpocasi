@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     latitude: lat,
     longitude: lon,
     current: 'temperature_2m,apparent_temperature,dew_point_2m,precipitation,weathercode,windspeed_10m,winddirection_10m,windgusts_10m,relative_humidity_2m,pressure_msl,surface_pressure,cloud_cover,visibility,uv_index',
-    hourly: 'temperature_2m,dew_point_2m,precipitation,precipitation_probability,weathercode,windspeed_10m,winddirection_10m,windgusts_10m,cloud_cover,visibility',
+    hourly: 'temperature_2m,precipitation,precipitation_probability,weathercode,windspeed_10m,winddirection_10m',
     daily: 'weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset,uv_index_max',
     timezone: 'Europe/Prague',
     forecast_days: '7'

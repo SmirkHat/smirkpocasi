@@ -87,6 +87,16 @@ const CURRENT_FIELDS = [
   'uv_index',
 ].join(',')
 
+// What the merged forecast reads. The rest of an hour matters only for models without a `current` block.
+const FORECAST_FIELDS = [
+  'temperature_2m',
+  'precipitation',
+  'precipitation_probability',
+  'weather_code',
+  'wind_speed_10m',
+  'wind_direction_10m',
+].join(',')
+
 const ENSEMBLE_MEAN_FIELDS = [
   'temperature_2m',
   'temperature_2m_spread',
@@ -174,12 +184,17 @@ function fetchOpenMeteoJson(url: string) {
   return openMeteoSlot(() => requestOpenMeteoJson(url))
 }
 
+/** Open-Meteo counts every variable against the daily quota, so nothing is asked for that nobody reads. */
+export function openMeteoFields(endpoint: string) {
+  // The ECMWF endpoint never sends `current`; its "now" is interpolated from the hours, which need every field.
+  return endpoint === '/v1/ecmwf' ? { hourly: CURRENT_FIELDS } : { current: CURRENT_FIELDS, hourly: FORECAST_FIELDS }
+}
+
 async function fetchOpenMeteoModelServer(location: { lat: number; lon: number }, provider: { endpoint?: string; model?: string }) {
   const params = new URLSearchParams({
     latitude: String(location.lat),
     longitude: String(location.lon),
-    current: CURRENT_FIELDS,
-    hourly: CURRENT_FIELDS,
+    ...openMeteoFields(provider.endpoint),
     daily: 'sunrise,sunset',
     timezone: 'Europe/Prague',
     forecast_days: '7',
