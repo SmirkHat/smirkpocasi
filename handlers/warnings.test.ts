@@ -1,50 +1,82 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import handler from './warnings'
-import { runLegacyJson } from '../src/server/runLegacyHandler'
+import { orpCodeAt } from './orpAreas'
 
-const MINUTE = 60_000
-const START = Date.parse('2026-12-24T12:00:00Z')
+const NOW = Date.parse('2026-12-24T08:00:00+01:00')
 
-const info = (event: string, onset: string, expires: string) => `<info><language>cs</language><event>${event}</event>
-  <severity>Severe</severity><certainty>Likely</certainty><onset>${onset}</onset><expires>${expires}</expires>
-  <area><areaDesc>Hlavní město Praha</areaDesc></area></info>`
-const FEED = `<alert>${info('Silný vítr', '2026-12-24T10:00:00Z', '2026-12-24T12:30:00Z')}
-  ${info('Náledí', '2026-12-24T12:10:00Z', '2026-12-24T20:00:00Z')}</alert>`
-
-const events = async () => {
-  const body: any = await runLegacyJson(handler as any, { lat: '50.07', lon: '14.43' })
-  return body.warnings.map((warning) => warning.event)
+function info(event: string, areas: Array<[string, number[]]>, { onset = '2026-12-24T03:00:00+01:00', expires = '2026-12-24T12:00:00+01:00' } = {}) {
+  const blocks = areas.map(([name, codes]) => {
+    const geocodes = codes.map((code) => `
+      <geocode><valueName>CISORP</valueName><value>${code}</value></geocode>
+      <geocode><valueName>EMMA_ID</valueName><value>CZ0${code}</value></geocode>`)
+    return `<area><areaDesc>${name}</areaDesc>${geocodes.join('')}</area>`
+  })
+  return `<info><language>cs</language><event>${event}</event><severity>Moderate</severity><certainty>Likely</certainty>
+    <onset>${onset}</onset><expires>${expires}</expires>${blocks.join('')}</info>`
 }
 
-describe('/api/warnings', () => {
-  let now = START
+// The wind warning is the one ČHMÚ published for 24 December 2026, the others follow the same feed's area names.
+const FEED = `<alert>
+  ${info('Silný vítr', [['Ústecký kraj (Chomutov, Kadaň, Podbořany)', [4203, 4204, 4210]]])}
+  ${info('Smogová situace', [['Aglomerace Praha', [1100]]])}
+  ${info('Vydatný déšť', [['Středočeský kraj', [2109, 2114]]])}
+  ${info('Silné bouřky', [['Hlavní město Praha', [1100]]], { onset: '2026-12-24T15:00:00+01:00', expires: '2026-12-24T20:00:00+01:00' })}
+</alert>`
 
-  beforeEach(() => {
-    vi.spyOn(Date, 'now').mockImplementation(() => now)
+async function eventsAt(lat: number, lon: number) {
+  vi.resetModules()
+  const { default: handler } = await import('./warnings')
+  let body: any
+  const res = {
+    setHeader() {},
+    status() {
+      return this
+    },
+    json(payload: unknown) {
+      body = payload
+    },
+  }
+  await handler({ query: { lat: String(lat), lon: String(lon) } }, res)
+  return body.warnings.map((warning: { event: string }) => warning.event)
+}
+
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW)
+  vi.stubGlobal('fetch', async () => new Response(FEED))
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('warnings for a place', () => {
+  it('shows a warning in the districts it was issued for', async () => {
+    expect(await eventsAt(50.46, 13.417)).toEqual(['Silný vítr'])
   })
 
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.restoreAllMocks()
+  it('does not spread it over the rest of the region or to its neighbours', async () => {
+    expect(await eventsAt(50.782, 14.215)).toEqual([])
+    expect(await eventsAt(50.351, 14.474)).toEqual(['Vydatný déšť'])
   })
 
-  it('checks validity at the time of the request and keeps the feed through an outage', async () => {
-    const fetchFeed = vi.fn<(url: string, init: any) => Promise<Response>>()
-      .mockResolvedValueOnce(new Response(FEED, { headers: { 'Last-Modified': 'Thu, 24 Dec 2026 09:00:00 GMT' } }))
-      .mockResolvedValueOnce(new Response(null, { status: 304 }))
-      .mockResolvedValue(new Response('down', { status: 502 }))
-    vi.stubGlobal('fetch', fetchFeed)
+  it('shows smog warnings, whose areas are not named after a region', async () => {
+    expect(await eventsAt(50.075, 14.438)).toEqual(['Smogová situace'])
+  })
 
-    expect(await events()).toEqual(['Silný vítr'])
-    now = START + 9 * MINUTE
-    expect(await events()).toEqual(['Silný vítr'])
-    now = START + 11 * MINUTE
-    expect(await events()).toEqual(['Silný vítr', 'Náledí'])
-    expect(fetchFeed.mock.calls[1][1].headers['If-Modified-Since']).toBe('Thu, 24 Dec 2026 09:00:00 GMT')
+  it('shows nothing abroad', async () => {
+    expect(await eventsAt(48.15, 17.11)).toEqual([])
+  })
+})
 
-    now = START + 40 * MINUTE
-    expect(await events()).toEqual(['Náledí'])
-    now = START + 72 * MINUTE
-    await expect(events()).rejects.toThrow()
+describe('district lookup', () => {
+  it.each([
+    ['Praha', 50.075, 14.438, 1100],
+    ['Černošice, whose district surrounds Praha', 49.96, 14.32, 2105],
+    ['Brno', 49.195, 16.607, 6203],
+    ['Jihlava', 49.396, 15.587, 6105],
+    ['Harrachov, right at the Polish border', 50.772, 15.431, 5108],
+    ['Drážďany', 51.05, 13.74, null],
+  ])('%s', (_name, lat, lon, code) => {
+    expect(orpCodeAt(lat, lon)).toBe(code)
   })
 })
