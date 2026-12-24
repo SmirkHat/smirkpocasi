@@ -22,7 +22,7 @@ import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useWeatherStore } from '../store/weatherStore'
 import { firstDailyValue } from '../utils/forecast'
-import { buildMergedForecastDays } from '../utils/hourlyForecast'
+import { buildMergedForecastDays, daysFromToday } from '../utils/hourlyForecast'
 import { getWeatherInfo } from '../utils/weatherCodes'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -119,10 +119,16 @@ export default function HomePage() {
   const showPageSkeleton = home.loading && !home.weather
 
   // Same merged days for the hero, the temperature chart and the week overview.
-  const { days: forecastDays, sourceNames: forecastSourceNames } = useMemo(
-    () => buildMergedForecastDays({ hourly, daily, forecastSeries: consensus?.forecastSeries }),
-    [hourly, daily, consensus?.forecastSeries],
-  )
+  const { days: forecastDays, sourceNames: forecastSourceNames } = useMemo(() => {
+    const merged = buildMergedForecastDays({
+      hourly,
+      daily,
+      utcOffsetSeconds: weatherData?.utc_offset_seconds,
+      timeZone: weatherData?.timezone,
+      forecastSeries: consensus?.forecastSeries,
+    })
+    return { ...merged, days: daysFromToday(merged.days, weatherData?.timezone) }
+  }, [weatherData, hourly, daily, consensus?.forecastSeries])
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
@@ -168,6 +174,7 @@ export default function HomePage() {
           ) : (
             <ForecastExplorer
               days={forecastDays}
+              timeZone={weatherData?.timezone}
               seriesNames={forecastSourceNames}
               sourceMeta={consensus?.sources}
               showCalculations={showFieldSources}

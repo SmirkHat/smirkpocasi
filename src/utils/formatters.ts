@@ -56,8 +56,15 @@ export function formatWindDirection(value) {
 
 /** Creating a formatter costs many times more than using it, and a chart formats every hour. */
 function reusableFormat(options: Intl.DateTimeFormatOptions) {
-  let format: Intl.DateTimeFormat | undefined;
-  return (date: Date) => (format ??= new Intl.DateTimeFormat('cs-CZ', options)).format(date);
+  const formats = new Map<string | undefined, Intl.DateTimeFormat>();
+  return (date: Date, timeZone?: string) => {
+    let format = formats.get(timeZone);
+    if (!format) {
+      format = new Intl.DateTimeFormat('cs-CZ', { ...options, timeZone });
+      formats.set(timeZone, format);
+    }
+    return format.format(date);
+  };
 }
 
 const timeFormat = reusableFormat({ hour: '2-digit', minute: '2-digit' });
@@ -72,7 +79,7 @@ const dateTimeDetailedFormat = reusableFormat({
   second: '2-digit',
 });
 
-export function formatTime(value) {
+export function formatTime(value, timeZone = undefined) {
   if (!value && value !== 0) return '—';
   // Consensus stores sunrise/sunset as minutes since midnight.
   if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 24 * 60) {
@@ -83,14 +90,14 @@ export function formatTime(value) {
   }
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return timeFormat(date);
+  return timeFormat(date, timeZone);
 }
 
-export function formatDay(value) {
+export function formatDay(value, timeZone = undefined) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return dayFormat(date);
+  return dayFormat(date, timeZone);
 }
 
 function parseDate(value) {
