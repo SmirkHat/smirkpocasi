@@ -33,12 +33,12 @@ async function loadReports(kind: 'metar' | 'taf', signal: AbortSignal) {
 }
 
 // Every report carries its own time and loses weight with age, so an older copy is honest while the API is slow.
-export const metarReports = createDataset({
+export const metarReports = createDataset<any>({
   ttlMs: 5 * 60 * 1000,
   keepOnErrorMs: 60 * 60 * 1000,
   load: (_previous, signal) => loadReports('metar', signal),
 });
-export const tafReports = createDataset({
+export const tafReports = createDataset<any>({
   ttlMs: 60 * 60 * 1000,
   keepOnErrorMs: 6 * 60 * 60 * 1000,
   load: (_previous, signal) => loadReports('taf', signal),

@@ -90,7 +90,7 @@ export default async function handler(req, res) {
     }
 
     const common = `${auth}&details=true&metric=true`;
-    const [current, hourlyResult] = await Promise.all([
+    const [current, hourlyResult]: any[] = await Promise.all([
       fetchJson(`${BASE}/currentconditions/v1/${locationKey}?${common}`),
       sharedRun('accuweather-hourly', cell, () => fetchHourly(locationKey, auth), expiresAfter(HOURLY_CACHE_MS)),
     ]);

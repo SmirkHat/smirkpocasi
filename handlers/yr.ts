@@ -51,7 +51,7 @@ export default async function handler(req, res) {
 
   try {
     const cell = { lat: Number(lat), lon: Number(lon) };
-    const response = await sharedRun(`yr-forecast${altitudeValue ?? ''}`, cell, () => requestForecast(params), untilExpires);
+    const response: any = await sharedRun(`yr-forecast${altitudeValue ?? ''}`, cell, () => requestForecast(params), untilExpires);
     const { data } = response;
 
     if (!response.ok) {

@@ -304,7 +304,7 @@ function nearestGauges(meta, lat, lon) {
     .slice(0, 8);
 }
 
-const inpocasiGauges = createDataset({
+const inpocasiGauges = createDataset<any>({
   ttlMs: INPOCASI_TTL,
   load: async (_previous, signal) => {
     const response = await fetch(INPOCASI_HYDRO_URL, {
@@ -378,7 +378,7 @@ async function fetchInpocasiMapStations(lat, lon, meta) {
   }
 }
 
-const pegelStations = createDataset({
+const pegelStations = createDataset<any>({
   ttlMs: PEGEL_TTL,
   load: async (_previous, signal) => {
     const response = await fetch(PEGEL_STATIONS_URL, {
