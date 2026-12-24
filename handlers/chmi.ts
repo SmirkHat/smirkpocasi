@@ -21,6 +21,10 @@ function latestMeasurement(values) {
   return latestTime ? measurements[latestTime] : null;
 }
 
+function hasValue(value) {
+  return value !== undefined && value !== null && value !== '';
+}
+
 function measurementIsFresh(measurement) {
   const ms = timestampMs(measurement?.dt);
   return ms !== null && Math.abs(Date.now() - ms) <= MAX_MEASUREMENT_AGE_MS;
@@ -110,6 +114,7 @@ export default async function handler(req, res) {
     let nearest = null;
     let values = [];
     let latest = null;
+    let nearestGauge = null;
 
     for (const day of [dayStamp(), dayStamp(1)]) {
       for (const station of nearestStations) {
@@ -117,6 +122,9 @@ export default async function handler(req, res) {
         if (!stationValues) continue;
         const candidate = latestMeasurement(stationValues);
         if (!measurementIsFresh(candidate)) continue;
+        if (!nearestGauge && hasValue(candidate.SRA10M)) nearestGauge = candidate;
+        // More than a third of the stations are bare rain gauges, and the closest one often is.
+        if (!hasValue(candidate.T)) continue;
 
         nearest = station;
         values = stationValues;
@@ -146,7 +154,7 @@ export default async function handler(req, res) {
         pressure: latest.P,
         windSpeed: latest.F,
         windDirection: latest.D,
-        precipitation: latest.SRA10M,
+        precipitation: nearestGauge?.SRA10M ?? latest.SRA10M,
         windGust: latest.Fmax
       },
       history: sortedTimes.slice(0, 12).map(t => ({
