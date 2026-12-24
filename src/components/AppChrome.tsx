@@ -145,7 +145,6 @@ function PlaceBackdrop({ palette }: { palette?: number[][] | null }) {
       }
     >
       <div className="place-aurora-wash" />
-      <div className="place-aurora-veil" />
       <div className="place-aurora-grain" />
       <div className="place-aurora-fade" />
     </div>
