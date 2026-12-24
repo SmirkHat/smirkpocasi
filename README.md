@@ -123,7 +123,7 @@ Keep private values in `.env`; use `.env.example` as the public template.
 - Maps: OpenStreetMap contributors
 - Radar: LibreWXR (data CC-BY-4.0, see https://librewxr.net/terms), ČHMÚ OpenData (MAX_Z), optional RainViewer tiles
 - Lightning data: Blitzortung
-- Warnings: ČHMÚ CAP bulletins
+- Warnings: ČHMÚ CAP bulletins, matched to districts by ČÚZK RÚIAN boundaries (CC BY 4.0, simplified to about 500 m in `data/orp-areas.json`)
 - Air quality: ČHMÚ IMIS (OpenData), fallback Open-Meteo CAMS
 - Hydrology (rivers): ČHMÚ, In-počasí, SHMÚ, PEGELONLINE, Hub'Eau, EA, USGS, IMGW, OPW, WSC, BAFU
 - Sea temperature: Open-Meteo Marine (Copernicus SST)
