@@ -5,7 +5,11 @@ const WIKIMEDIA_FILE =
 const HERO_WIDTHS = [960, 1280, 1920]
 const PALETTE_WIDTH = 500
 
-export const HERO_IMAGE_SIZES = '(min-width: 1152px) 1088px, 100vw'
+/**
+ * Phones have three pixels per point, but behind the gradient and the numbers nobody sees more than
+ * two. The smaller size makes them pick the 960 px file, about 40 % lighter than the 1280 px one.
+ */
+export const HERO_IMAGE_SIZES = '(min-width: 1152px) 1088px, (max-width: 640px) 70vw, 100vw'
 
 type PlaceImage = { imageUrl?: string | null; width?: number }
 
