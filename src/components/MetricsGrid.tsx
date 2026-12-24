@@ -277,7 +277,7 @@ export default function MetricsGrid({
           </div>
           {wind ? (
             <span className="flex items-center gap-0.5 text-sm font-medium text-muted-foreground" aria-label={`Směr ${wind.label}, ${wind.degrees} stupňů`}>
-              <WiDirectionUp className="size-5 text-primary" style={{ transform: `rotate(${wind.degrees}deg)` }} aria-hidden="true" />
+              <WiDirectionUp className="size-5 text-primary" style={{ transform: `rotate(${wind.degrees + 180}deg)` }} aria-hidden="true" />
               {wind.label}
             </span>
           ) : null}
