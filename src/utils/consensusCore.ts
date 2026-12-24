@@ -458,6 +458,16 @@ function sunTimesSource(sources) {
   return complete.find((source) => OPEN_METEO_SOURCE_IDS.has(source.id)) ?? complete[0] ?? null;
 }
 
+/** What the page may say about the measurements behind the temperature; null when it comes from models alone. */
+function measurementSummary(entries) {
+  if (!entries?.length) return null;
+  return {
+    stations: entries.length,
+    nearestKm: Math.min(...entries.map((entry) => entry.source.distanceKm)),
+    newestAt: new Date(Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt)))).toISOString(),
+  };
+}
+
 /** What is measured outranks what the models expected. `buildCurrentRain` only claims what the icon can follow. */
 function reconcileWeatherCode(code, currentRain, temperature) {
   if (code === null) return code;
@@ -586,6 +596,8 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
 
   return {
     consensus,
+    // Undefined when only stations answered: the value is measured, but not refined by a measurement.
+    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries) : undefined,
     currentRain,
     precipitationGroups,
     sources: includedSources,

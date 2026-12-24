@@ -22,6 +22,7 @@ import { useWeatherStore } from '../store/weatherStore'
 import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { firstDailyValue } from '../utils/forecast'
 import { daysFromToday } from '../utils/hourlyForecast'
+import { measuredNote } from '../utils/measuredNote'
 import { getWeatherInfo } from '../utils/weatherCodes'
 
 const loadForecastExplorer = () => import('../components/ForecastExplorer')
@@ -108,6 +109,7 @@ export default function HomePage() {
   const daily = weatherData?.daily
   const consensus = home.consensus
   const consensusValues = consensus?.consensus
+  const measured = consensusValues ? measuredNote(consensus.temperatureMeasurement) : null
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode)
   const showPageSkeleton = home.loading && !home.weather
@@ -231,6 +233,7 @@ export default function HomePage() {
         </div>
       ) : null}
 
+      {measured ? <p className="mt-6 text-center text-sm text-muted-foreground">{measured}</p> : null}
       <DataUpdateFooter
         updatedAt={home.updatedAt}
         clientMeta={home.clientMeta}

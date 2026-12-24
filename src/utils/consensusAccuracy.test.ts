@@ -189,6 +189,7 @@ describe('consensus with stations', () => {
       { temperature: 10, humidity: 70, observedAt, distanceKm: 120 },
     ]) {
       const result = buildResult(settledFor({ ...models, chmi: station }), NOW)
+      expect(result.temperatureMeasurement).toBeNull()
       expect(result.consensus.temperature).toBeCloseTo(8)
     }
   })
@@ -213,6 +214,7 @@ describe('consensus with stations', () => {
     const stations = [station('A', 10, 4, 200), station('B', 6, 12, 200), station('C', 3.4, 4, 600)]
     const result = buildResult(settledFor({ ...place, chmi: { temperature: 10, observedAt, distanceKm: 4, stations } }), NOW)
     expect(result.observationBlend.temperature.stations).toBe(3)
+    expect(result.temperatureMeasurement).toEqual({ stations: 3, nearestKm: 4, newestAt: observedAt })
     expect(result.consensus.temperature).toBeGreaterThan(8)
     expect(result.consensus.temperature).toBeLessThan(9)
     const chips = result.fieldSources.temperature.filter(({ id }: { id: string }) => id.startsWith('chmi'))
