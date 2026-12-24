@@ -51,12 +51,32 @@ function distanceKm(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function loadStationList(day) {
-  const response = await fetch(`${METADATA_BASE}meta1-${day}.json`);
+async function loadMetadata(kind, day) {
+  const response = await fetch(`${METADATA_BASE}${kind}-${day}.json`);
   if (!response.ok) throw new Error(`Metadata fetch failed (${response.status})`);
   const values = (await response.json()).data?.data?.values || [];
   if (!values.length) throw new Error('Metadata are empty');
-  return values.map(([wsi, id, name, lon, lat, elevation]) => ({ wsi, id, name, lon, lat, elevation }));
+  return values;
+}
+
+/** WSI of every station that reports the element every ten minutes, or null when the list does not say. */
+function stationsReporting(element, sensors) {
+  const reporting = sensors.filter(([type, , code]) => type === '10M' && code === element).map(([, wsi]) => wsi);
+  return reporting.length ? new Set(reporting) : null;
+}
+
+async function loadStationList(day) {
+  const [stations, sensors] = await Promise.all([
+    loadMetadata('meta1', day),
+    loadMetadata('meta2', day).catch(() => []),
+  ]);
+  const thermometers = stationsReporting('T', sensors);
+  const gauges = stationsReporting('SRA10M', sensors);
+  return stations.map(([wsi, id, name, lon, lat, elevation]) => ({
+    wsi, id, name, lon, lat, elevation,
+    hasThermometer: thermometers?.has(wsi) ?? true,
+    hasGauge: gauges?.has(wsi) ?? true,
+  }));
 }
 
 /** Today's list appears only after midnight UTC; until then yesterday's is the current one. */
@@ -69,7 +89,7 @@ function dayStamp(offsetDays = 0) {
   return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
 }
 
-// Many stations on the list publish no 10-minute file. Asking them one by one delayed the first one that does.
+// Some listed stations publish no 10-minute file. Asking them one by one delayed the first one that does.
 const missingFiles = new Map<string, number>();
 
 function rememberMissing(file) {
@@ -89,6 +109,18 @@ async function fetchStationData(station, day) {
   if (!values.length) return null;
 
   return values;
+}
+
+/** The first station in the given order with a fresh value of the element. */
+async function firstMeasuring(stations, element, readStation) {
+  for (const day of [dayStamp(), dayStamp(1)]) {
+    for (const station of stations) {
+      const values = await readStation(station, day);
+      const latest = values && latestMeasurement(values);
+      if (measurementIsFresh(latest) && hasValue(latest[element])) return { station, values, latest };
+    }
+  }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -111,30 +143,22 @@ export default async function handler(req, res) {
       .sort((a, b) => a.dist - b.dist)
       .slice(0, MAX_STATION_ATTEMPTS);
 
-    let nearest = null;
-    let values = [];
-    let latest = null;
-    let nearestGauge = null;
-
-    for (const day of [dayStamp(), dayStamp(1)]) {
-      for (const station of nearestStations) {
-        const stationValues = await fetchStationData(station, day);
-        if (!stationValues) continue;
-        const candidate = latestMeasurement(stationValues);
-        if (!measurementIsFresh(candidate)) continue;
-        if (!nearestGauge && hasValue(candidate.SRA10M)) nearestGauge = candidate;
-        // More than a third of the stations are bare rain gauges, and the closest one often is.
-        if (!hasValue(candidate.T)) continue;
-
-        nearest = station;
-        values = stationValues;
-        latest = candidate;
-        break;
-      }
-      if (nearest) break;
-    }
-
-    if (!nearest || !latest) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
+    // Both searches usually end at the same station, whose file has over 100 KB.
+    const files = new Map();
+    const readStation = (station, day) => {
+      const key = `${station.wsi}-${day}`;
+      if (!files.has(key)) files.set(key, fetchStationData(station, day));
+      return files.get(key);
+    };
+    // More than a third of the stations are bare rain gauges, and the closest one often is.
+    const [thermometer, gauge] = await Promise.all([
+      firstMeasuring(nearestStations.filter((station) => station.hasThermometer), 'T', readStation),
+      firstMeasuring(nearestStations.filter((station) => station.hasGauge), 'SRA10M', readStation),
+    ]);
+    if (!thermometer) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
+    const { station: nearest, values, latest } = thermometer;
+    // The distance we report belongs to the thermometer, so a gauge further away must not hide behind it.
+    const rainfall = gauge && gauge.station.dist <= nearest.dist ? gauge.latest : latest;
 
     const measurements = measurementsFromValues(values);
     const sortedTimes = Object.keys(measurements).sort().reverse();
@@ -154,7 +178,7 @@ export default async function handler(req, res) {
         pressure: latest.P,
         windSpeed: latest.F,
         windDirection: latest.D,
-        precipitation: nearestGauge?.SRA10M ?? latest.SRA10M,
+        precipitation: rainfall.SRA10M,
         windGust: latest.Fmax
       },
       history: sortedTimes.slice(0, 12).map(t => ({
