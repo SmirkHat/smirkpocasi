@@ -1,3 +1,5 @@
+import { sharedRun } from '../src/server/sharedRuns';
+
 const YR_URL = 'https://api.met.no/weatherapi/locationforecast/2.0/complete';
 
 function coordinate(value) {
@@ -8,6 +10,27 @@ function coordinate(value) {
 function normalizedAltitude(value) {
   const number = Number(value);
   return Number.isFinite(number) ? String(Math.round(number)) : null;
+}
+
+const TIMEOUT_MS = 4500;
+const HOUR_MS = 60 * 60 * 1000;
+
+async function requestForecast(params) {
+  const response = await fetch(`${YR_URL}?${params}`, {
+    headers: { 'User-Agent': 'SmirkPocasi/2.0 smirkhat.org' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  return { ok: response.ok, status: response.status, headers: response.headers, data: await response.json() };
+}
+
+/**
+ * MET Norway's terms ask clients not to repeat a request before its Expires time, about half an hour.
+ * The first step of the forecast is the current hour, so the copy must not outlive that hour either.
+ */
+function untilExpires({ ok, headers }, startedAt) {
+  const expires = Date.parse(headers.get('Expires') ?? '');
+  if (!ok || !Number.isFinite(expires)) return startedAt;
+  return Math.min(expires, (Math.floor(startedAt / HOUR_MS) + 1) * HOUR_MS);
 }
 
 export default async function handler(req, res) {
@@ -27,10 +50,9 @@ export default async function handler(req, res) {
   if (altitudeValue !== null) params.set('altitude', altitudeValue);
 
   try {
-    const response = await fetch(`${YR_URL}?${params}`, {
-      headers: { 'User-Agent': 'SmirkPocasi/2.0 smirkhat.org' }
-    });
-    const data = await response.json();
+    const cell = { lat: Number(lat), lon: Number(lon) };
+    const response = await sharedRun(`yr-forecast${altitudeValue ?? ''}`, cell, () => requestForecast(params), untilExpires);
+    const { data } = response;
 
     if (!response.ok) {
       res.status(response.status).json(data);
