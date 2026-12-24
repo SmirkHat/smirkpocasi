@@ -60,12 +60,69 @@ describe('a model past the end of its range', () => {
   })
 })
 
+describe('frost', () => {
+  it('survives the merge of several sources', () => {
+    const hour = firstHour([series('a', { temperature_2m: -8 }), series('b', { temperature_2m: -6 })])
+    expect(hour.temperature).toBeCloseTo(-7)
+    expect(hour.calculations().temperature.result).toBeCloseTo(-7)
+  })
+})
+
 describe('a source with its own weight for some fields', () => {
   it('uses it for those fields and keeps the general weight elsewhere', () => {
     const base = series('icon_d2', { temperature_2m: 10, precipitation: 1, wind_speed_10m: 10 }, 5)
     const weighted = { ...base, fieldWeights: { temperature: 15, precipitation: 15 } }
     const { temperature, precipMm, windSpeed } = firstHour([weighted]).calculations()
     expect([temperature, precipMm, windSpeed].map((calculation) => calculation.inputs[0].weight)).toEqual([15, 15, 5])
+  })
+})
+
+describe('rain in the merged forecast', () => {
+  const day = (id: string, precipitation: number[], code: number[], weight = 1) => ({
+    id,
+    name: id,
+    weight,
+    kind: 'openmeteo',
+    data: {
+      time: precipitation.map((_, hour) => `2026-07-15T${String(hour + 8).padStart(2, '0')}:00`),
+      temperature_2m: precipitation.map(() => 20),
+      precipitation,
+      weather_code: code,
+    },
+  })
+  const merge = (...forecastSeries: ReturnType<typeof day>[]) => buildMergedForecastDays({ forecastSeries }).days[0]
+
+  it('calls an hour dry when only a trace is left after averaging', () => {
+    const [hour] = merge(day('wet', [0.3], [61]), day('b', [0], [3]), day('c', [0], [3]), day('d', [0], [3])).hours
+    expect(hour.precipMm).toBe(0)
+    expect(hour.weatherCode).toBe(3)
+    expect(hour.calculations().precipMm.result).toBe(0)
+  })
+
+  it('does not let drizzle codes for 0.03 mm outvote the sky', () => {
+    const { hours } = merge(day('ensemble', [0.03], [51], 5), day('model', [0], [1], 6))
+    expect(hours[0].weatherCode).toBe(1)
+  })
+
+  it('counts a source that expects drizzle as overcast, not as absent', () => {
+    const { hours } = merge(day('ensemble', [0.03], [51], 5), day('model', [0], [1], 2))
+    expect(hours[0].weatherCode).toBe(3)
+  })
+
+  it('shows overcast, not rain, when every source sends a rain code for nothing', () => {
+    expect(merge(day('ensemble', [0.03], [51])).hours[0].weatherCode).toBe(3)
+  })
+
+  it('shows rain when the amount is there, with the kind the wet sources agree on', () => {
+    const { hours } = merge(day('a', [2], [63]), day('b', [1.5], [63]), day('c', [0], [3], 3))
+    expect(hours[0].weatherCode).toBe(63)
+  })
+
+  it('marks a day with a few wet hours as rainy, although most hours are dry', () => {
+    const rain = [0, 0, 0, 0, 0, 2, 1, 0, 0, 0, 0, 0]
+    const codes = rain.map((mm) => (mm > 0 ? 61 : 2))
+    expect(merge(day('a', rain, codes)).weatherCode).toBe(61)
+    expect(merge(day('a', rain.map((mm) => mm / 5), codes)).weatherCode).toBe(2)
   })
 })
 

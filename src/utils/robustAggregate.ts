@@ -167,6 +167,12 @@ export function weightedMode(entries: WeightedValue[]): number | null {
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0]
 }
 
+const DRY_GROUPS = new Set(['clear', 'cloudy', 'fog'])
+
+export function isWetWeatherCode(code: number) {
+  return !DRY_GROUPS.has(weatherCodeGroup(code))
+}
+
 function weatherCodeGroup(code: number) {
   if (code <= 1) return 'clear'
   if (code <= 3) return 'cloudy'
@@ -199,7 +205,9 @@ export const ROBUST_FIELD = {
   temperature: { tolerance: 4, limits: [-70, 60] as [number, number] },
   // Rain is zero-inflated: with most models dry the median is 0 every hour, so a day of scattered
   // showers would sum to 0 mm. Only an absurd value counts as an outlier here.
-  precipitation: { tolerance: 25, limits: [0, 250] as [number, number], mean: true },
+  // The price is a trace of rain in most hours, because some model is always wet. Below the 0.1 mm a gauge
+  // can register, the hour is dry.
+  precipitation: { tolerance: 25, limits: [0, 250] as [number, number], mean: true, floor: 0.1 },
   precipitationProbability: { tolerance: 45, limits: [0, 100] as [number, number], mean: true },
   windSpeed: { tolerance: 18, limits: [0, 250] as [number, number] },
   windDirection: { limits: [0, 360] as [number, number] },
@@ -215,6 +223,7 @@ export function robustAggregate(
     limits?: [number, number]
     circular?: boolean
     mean?: boolean
+    floor?: number
   } = {},
 ): number | null {
   return robustAggregateDetails(entries, options).value
@@ -228,6 +237,7 @@ export function robustAggregateDetails<T extends WeightedValue>(
     limits?: [number, number]
     circular?: boolean
     mean?: boolean
+    floor?: number
   } = {},
 ): RobustAggregateDetails<T> {
   const limited: T[] = []
@@ -251,8 +261,11 @@ export function robustAggregateDetails<T extends WeightedValue>(
   }
 
   const { kept, rejected } = partitionOutliers(limited, options.tolerance)
+  const value = options.mean ? weightedMean(kept) : robustMean(kept)
+  // A lone source keeps its own trace: the floor is about what averaging leaves behind.
+  const isTrace = options.floor !== undefined && value !== null && kept.length > 1 && value < options.floor
   return {
-    value: options.mean ? weightedMean(kept) : robustMean(kept),
+    value: isTrace ? 0 : value,
     kept,
     rejected: [
       ...invalid,

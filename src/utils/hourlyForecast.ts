@@ -2,10 +2,12 @@ import { formatTime } from './formatters';
 import { aladinIconAt, aladinIconToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
 import {
   ROBUST_FIELD,
+  isWetWeatherCode,
   robustAggregate,
   robustAggregateDetails,
   weatherCodeConsensus,
   type AggregateExclusionReason,
+  type WeightedValue,
 } from './robustAggregate';
 
 export const DEFAULT_TIME_ZONE = 'Europe/Prague';
@@ -158,7 +160,7 @@ function pushMetric(
 
 function robustCalculation(
   entries: WeightedSourceValue[],
-  options: { tolerance?: number; limits?: [number, number]; circular?: boolean; mean?: boolean },
+  options: { tolerance?: number; limits?: [number, number]; circular?: boolean; mean?: boolean; floor?: number },
 ): HourlyCalculation {
   const details = robustAggregateDetails(entries, options);
   const kept = new Set(details.kept);
@@ -351,29 +353,66 @@ function hourCalculations(row: MutableHour): HourlyCalculations {
   };
 }
 
+// Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all.
+const WET_HOUR_MM = 0.2;
+// The usual definition of a rainy day, counted while people are up.
+const WET_DAY_MM = 1;
+const DAYTIME = { from: 6, to: 22 };
+const OVERCAST = 3;
+
+/**
+ * Sources vote on what kind of weather it is, but not on whether it rains: ensemble means and ECMWF AIFS send
+ * a drizzle code for a few hundredths of a millimetre, most hours of the week. The rain amount decides that.
+ * In a dry hour such a source still says overcast; without its vote the few clear ones would win.
+ */
+function weatherCodeFor(codes: WeightedValue[], isWet: boolean): number | null {
+  if (!isWet) {
+    return weatherCodeConsensus(codes.map((code) => (isWetWeatherCode(code.value) ? { ...code, value: OVERCAST } : code)));
+  }
+  const wet = codes.filter((code) => isWetWeatherCode(code.value));
+  return weatherCodeConsensus(wet.length ? wet : codes);
+}
+
+/** The most common hour misses most rainy days, because even those are mostly dry. */
+function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
+  const daytime = hours.filter(({ time }) => {
+    const localHour = Number(hourKey(time, timeZone).slice(11));
+    return localHour >= DAYTIME.from && localHour < DAYTIME.to;
+  });
+  const shown = daytime.length ? daytime : hours;
+  const rain = shown.reduce((sum, hour) => sum + (hour.precipMm ?? 0), 0);
+  const codes = shown.flatMap((hour) => (hour.weatherCode === null ? [] : [{ value: hour.weatherCode, weight: 1 }]));
+  return weatherCodeFor(codes, rain >= WET_DAY_MM);
+}
+
+function finalizeHour(row: MutableHour, timeZone: string): HourlyPoint {
+  const precipMm = robustAggregate(row.precips, ROBUST_FIELD.precipitation);
+  return {
+    key: row.time.toISOString(),
+    dayKey: dayKey(row.time, timeZone),
+    time: row.time,
+    temperature: robustAggregate(row.temps, ROBUST_FIELD.temperature),
+    precipMm,
+    precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
+    windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
+    windDirection: robustAggregate(speedWeightedDirections(row), {
+      ...ROBUST_FIELD.windDirection,
+      circular: true,
+    }),
+    weatherCode: precipMm === null ? weatherCodeConsensus(row.codes) : weatherCodeFor(row.codes, precipMm >= WET_HOUR_MM),
+    sources: [...row.sources],
+    // Built on request: most visitors never open the calculation view.
+    calculations: () => hourCalculations(row),
+  };
+}
+
 function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE): HourlyPoint[] {
   return [...map.values()]
-    .map((row) => ({
-      key: row.time.toISOString(),
-      dayKey: dayKey(row.time, timeZone),
-      time: row.time,
-      temperature: robustAggregate(row.temps, ROBUST_FIELD.temperature),
-      precipMm: robustAggregate(row.precips, ROBUST_FIELD.precipitation),
-      precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
-      windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
-      windDirection: robustAggregate(speedWeightedDirections(row), {
-        ...ROBUST_FIELD.windDirection,
-        circular: true,
-      }),
-      weatherCode: weatherCodeConsensus(row.codes),
-      sources: [...row.sources],
-      // Built on request: most visitors never open the calculation view.
-      calculations: () => hourCalculations(row),
-    }))
+    .map((row) => finalizeHour(row, timeZone))
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
-function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
+function buildDaysFromHours(hours: HourlyPoint[], timeZone: string, daily?: any): ForecastDay[] {
   const byDay = new Map<string, HourlyPoint[]>();
   for (const hour of hours) {
     const list = byDay.get(hour.dayKey) || [];
@@ -408,11 +447,7 @@ function buildDaysFromHours(hours: HourlyPoint[], daily?: any): ForecastDay[] {
     const hourlyMin = temps.length ? Math.min(...temps) : null
     const hourlyMax = temps.length ? Math.max(...temps) : null
     const hourlyPrecip = precips.length ? precips.reduce((sum, value) => sum + value, 0) : null
-    const dayCode = weatherCodeConsensus(
-      dayHours
-        .filter((hour) => hour.weatherCode != null)
-        .map((hour) => ({ value: hour.weatherCode as number, weight: 1 })),
-    )
+    const dayCode = dayWeatherCode(dayHours, timeZone)
 
     return {
       key,
@@ -460,7 +495,7 @@ export function buildMergedForecastDays({
   }
 
   const hours = finalizeHours(map, timeZone);
-  const days = buildDaysFromHours(hours, daily);
+  const days = buildDaysFromHours(hours, timeZone, daily);
   const sourcesUsed = [...new Set(hours.flatMap((hour) => hour.sources))];
 
   return { days, sourcesUsed, sourceNames };
