@@ -55,6 +55,7 @@ function fullBundle() {
         nowCasting: { nowIdx: 0, nowUtc: '2026-12-25 10:10:00', intervalMinutes: 10, moments: Array(12).fill({ rainAmountMillimetersPerHour: 1.5 }) },
       },
     },
+    radarRain: { observedAt: new Date(NOW).toISOString(), steps: Array(12).fill({ logOdds: 0, mmPerHour: 4 }) },
     updatedAt: new Date(NOW).toISOString(),
   }
 }
@@ -95,6 +96,7 @@ function draw(bundle) {
     aqi: bundle.aqi,
     consensus: bundle.consensus,
     forecast: bundle.forecast,
+    radarRain: bundle.radarRain,
     updatedAt: bundle.updatedAt,
     loading: false,
     error: null,

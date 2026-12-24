@@ -77,7 +77,7 @@ function mmPerHour(step: RainStep) {
   return ((step.mm ?? 0) * 60) / step.minutes;
 }
 
-function isWet(step: RainStep) {
+export function isWet(step: RainStep) {
   if (mmPerHour(step) < WET_MM_PER_HOUR) return false;
   return step.probability == null || step.probability >= MIN_WET_PROBABILITY;
 }
