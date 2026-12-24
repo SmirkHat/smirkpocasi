@@ -23,7 +23,7 @@ export default defineConfig({
     nitro(),
     viteReact(),
     ...VitePWA({
-      // A new worker waits until the app is hidden, see src/lib/serviceWorkerScript.ts.
+      // A new worker waits until no page is visible, see src/lib/serviceWorkerScript.ts.
       registerType: 'prompt',
       injectRegister: false,
       filename: 'sw.js',
@@ -37,9 +37,12 @@ export default defineConfig({
         },
       },
       workbox: {
+        importScripts: ['sw-update.js'],
+        // Every script and style belongs here: a cached page may need any of them after the next deploy
+        // has removed them from the server.
         globPatterns: ['assets/*.{js,css,woff2}'],
-        // Rarely used, so they are cached when first needed instead of being downloaded by every visitor.
-        globIgnores: ['assets/*Italic*', 'assets/GeistMono*', 'assets/benchmark-*'],
+        // Rarely shown, and their names change only with the font itself, so they are cached when first used.
+        globIgnores: ['assets/*Italic*', 'assets/GeistMono*'],
         manifestTransforms: [
           (entries) => {
             // The pages render the same skeleton for everyone, so the app opens without waiting for the

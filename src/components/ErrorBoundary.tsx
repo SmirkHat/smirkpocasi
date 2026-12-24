@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { CrashScreen } from './StatusScreen'
+import { RECOVERY_KEY } from '@/lib/serviceWorkerScript'
 import { hardRecoverApp, isStaleChunkError } from '../utils/hardRecover'
 
 type Props = { children: ReactNode }
@@ -17,10 +18,9 @@ export class ErrorBoundary extends Component<Props, State> {
 
     if (typeof window === 'undefined' || !isStaleChunkError(error)) return
 
-    const key = 'smirkpocasi:chunk-reload'
     try {
-      if (sessionStorage.getItem(key)) return
-      sessionStorage.setItem(key, '1')
+      if (sessionStorage.getItem(RECOVERY_KEY)) return
+      sessionStorage.setItem(RECOVERY_KEY, '1')
     } catch {
       // ignore quota / private mode
     }
@@ -37,7 +37,7 @@ export class ErrorBoundary extends Component<Props, State> {
         url.searchParams.delete('_recover')
         window.history.replaceState({}, '', url.pathname + url.search + url.hash)
       }
-      sessionStorage.removeItem('smirkpocasi:chunk-reload')
+      sessionStorage.removeItem(RECOVERY_KEY)
     } catch {
       // ignore
     }
