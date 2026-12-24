@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
-import { formatTemperature, formatPlaceName } from '../utils/formatters';
+import { formatDateTime, formatTemperature, formatPlaceName } from '../utils/formatters';
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy';
 import { HERO_IMAGE_SIZES, heroImageSources } from '../utils/wikimediaThumb';
 
@@ -118,7 +118,7 @@ export default function WeatherHero({
   tempMin,
   image,
   credit,
-  offline,
+  offlineSince,
   temperatureSources = null,
 }: {
   location?: any
@@ -129,7 +129,8 @@ export default function WeatherHero({
   tempMin?: number | null
   image?: any
   credit?: string | null
-  offline?: boolean
+  /** Set when these are stored numbers, not current ones: the time they were valid. */
+  offlineSince?: string | null
   temperatureSources?: FieldSourceEntry[] | null
 }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
@@ -162,7 +163,7 @@ export default function WeatherHero({
                 strokeWidth={2.25}
               />
             </button>
-            {offline ? <Badge variant="warning">Offline</Badge> : null}
+            {offlineSince ? <Badge className="shrink-0" variant="warning">Offline · stav z {formatDateTime(offlineSince)}</Badge> : null}
             {precisionLabel ? (
               <span className="shrink-0 rounded-md bg-black/35 px-1.5 py-0.5 text-[0.6875rem] font-medium text-white/85 backdrop-blur-sm">
                 {precisionLabel}

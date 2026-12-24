@@ -141,7 +141,7 @@ export default function HomePage() {
       tempMin={todayForecast?.tempMin ?? firstDailyValue(daily, 'temperature_2m_min')}
       image={placeImage}
       credit={photoCredit(placeImage)}
-      offline={home.offline}
+      offlineSince={home.offline ? home.updatedAt : null}
       temperatureSources={fieldSources?.temperature}
     />
   )
