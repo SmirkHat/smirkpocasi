@@ -32,22 +32,22 @@ export default function HydroLevelsChart({ profiles, limit = 8 }) {
       className="mb-4"
     >
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 4, right: 28, left: 4, bottom: 0 }}>
+        <BarChart data={data} layout="vertical" margin={{ top: 20, right: 28, left: 4, bottom: 0 }}>
           <CartesianGrid stroke={theme.border} strokeDasharray="3 6" horizontal={false} />
           <XAxis
             type="number"
             domain={[0, maxPct]}
-            tick={{ fill: theme.muted, fontSize: 10 }}
+            tick={{ fill: theme.muted, fontSize: 12 }}
             tickLine={false}
             axisLine={false}
-            tickFormatter={(value) => `${value}%`}
+            tickFormatter={(value) => `${value} %`}
             width={36}
           />
           <YAxis
             type="category"
             dataKey="shortLabel"
             width={88}
-            tick={{ fill: theme.muted, fontSize: 11 }}
+            tick={{ fill: theme.muted, fontSize: 12 }}
             tickLine={false}
             axisLine={false}
           />
@@ -55,7 +55,7 @@ export default function HydroLevelsChart({ profiles, limit = 8 }) {
             x={100}
             stroke={theme.warning}
             strokeDasharray="4 4"
-            label={{ value: '100 %', fill: theme.warning, fontSize: 10, position: 'insideTopRight' }}
+            label={{ value: '100 %', fill: theme.warning, fontSize: 12, position: 'top' }}
           />
           <Tooltip
             content={

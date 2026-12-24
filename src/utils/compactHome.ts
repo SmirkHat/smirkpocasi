@@ -1,6 +1,4 @@
-import { slimAladinForecast } from './forecastSeries'
 import {
-  adaptAladinNowcast,
   buildMergedForecastDays,
   type ForecastDay,
   type HourlyCalculations,
@@ -87,12 +85,6 @@ export function mergeBundleForecast({ weather, consensus }) {
   })
 }
 
-function nowcastOnly(aladin) {
-  if (!aladin) return null
-  // The strip falls back to hourly precipitation when the nowcast has no moments left.
-  return adaptAladinNowcast(aladin).length ? { nowCasting: aladin.nowCasting } : slimAladinForecast(aladin)
-}
-
 /**
  * The home page without the inputs of its calculations. They were 80 % of the answer and only show up with
  * "Zdroje u hodnot" switched on; that view asks for the whole bundle instead.
@@ -100,16 +92,10 @@ function nowcastOnly(aladin) {
 export function compactHomeBundle(bundle) {
   const { forecastSeries, fieldSources, precipitationGroups, observationBlend, ...consensus } = bundle.consensus
   const { hourly, hourly_units, ...weather } = bundle.weather ?? {}
-  const needsHourlyChance = consensus.consensus?.precipitationProbability == null && hourly
   return {
     ...bundle,
-    weather: bundle.weather && {
-      ...weather,
-      ...(needsHourlyChance && {
-        hourly: { time: hourly.time, precipitation_probability: hourly.precipitation_probability },
-      }),
-    },
-    consensus: { ...consensus, aladin: nowcastOnly(consensus.aladin) },
+    weather: bundle.weather && weather,
+    consensus: { ...consensus, aladin: consensus.aladin && { nowCasting: consensus.aladin.nowCasting } },
     forecast: encodeForecast(mergeBundleForecast(bundle).days),
   }
 }

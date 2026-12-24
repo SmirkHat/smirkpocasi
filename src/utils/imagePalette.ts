@@ -256,6 +256,26 @@ function relativeLuminance([r, g, b]: number[]) {
   return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 }
 
+/** --card in styles.css, the lightest surface the accent is drawn on. */
+const CARD_LUMINANCE = relativeLuminance([0x22, 0x22, 0x22]);
+/** WCAG 1.4.11: lines, icons and focus rings. */
+const MIN_GRAPHIC_CONTRAST = 3;
+
+function contrastRatio(a, b) {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+/** Blue and violet stay dark at a lightness where orange already glows, so they get lifted until they show. */
+function visibleOnCard(hue, saturation, lightness) {
+  let l = lightness;
+  let rgb = hslToRgb(hue, saturation, l);
+  while (l < 0.85 && contrastRatio(relativeLuminance(rgb), CARD_LUMINANCE) < MIN_GRAPHIC_CONTRAST) {
+    l += 0.02;
+    rgb = hslToRgb(hue, saturation, l);
+  }
+  return rgb;
+}
+
 /**
  * UI accent from photo seed — keep hue, push sat/light so primary reads clearly on dark chrome.
  */
@@ -263,13 +283,14 @@ export function uiThemeFromDominant(rgb) {
   if (!rgb) return null;
   const [h, s, l] = rgbToHsl(rgb);
   const sat = clamp(Math.max(s, 0.28) * 1.35, 0.42, 0.78);
-  const primary = hslToRgb(h, sat, clamp(Math.max(l, 0.55), 0.55, 0.68));
+  const primary = visibleOnCard(h, sat, clamp(Math.max(l, 0.55), 0.55, 0.68));
   const accent = hslToRgb(h, clamp(sat * 0.9, 0.28, 0.58), 0.3);
-  const chart2 = hslToRgb(h + 14, clamp(sat * 0.92, 0.35, 0.7), 0.58);
+  const chart2 = visibleOnCard(h + 14, clamp(sat * 0.92, 0.35, 0.7), 0.58);
   const chart3 = hslToRgb(h - 12, clamp(sat * 0.85, 0.3, 0.62), 0.46);
   const chart4 = hslToRgb(h + 26, clamp(sat * 0.8, 0.28, 0.58), 0.6);
   const chart5 = hslToRgb(h - 22, clamp(sat * 0.75, 0.26, 0.52), 0.38);
-  const foreground = relativeLuminance(primary) > 0.45 ? '#000000' : '#ffffff';
+  const primaryLuminance = relativeLuminance(primary);
+  const foreground = contrastRatio(primaryLuminance, 0) >= contrastRatio(primaryLuminance, 1) ? '#000000' : '#ffffff';
   const accentForeground = toHex(hslToRgb(h, clamp(sat * 0.55, 0.2, 0.42), 0.9));
 
   const primaryHex = toHex(primary);

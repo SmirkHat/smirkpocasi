@@ -1,0 +1,231 @@
+import type { ReactNode } from 'react';
+import { WiDirectionUp } from 'react-icons/wi';
+import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
+import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import {
+  formatDecimal,
+  formatPercent,
+  formatPrecipitation,
+  formatPressure,
+  formatTemperature,
+  formatTime,
+  formatUvIndex,
+  formatVisibility,
+  formatWind,
+} from '../utils/formatters';
+import { firstAvailable, firstDailyValue } from '../utils/forecast';
+import { formatDayMinutes } from '../utils/weatherMath';
+
+type FieldSourcesMap = Record<string, FieldSourceEntry[] | undefined> | null | undefined;
+
+const WIND_FROM = ['ze severu', 'ze severovýchodu', 'z východu', 'z jihovýchodu', 'z jihu', 'z jihozápadu', 'ze západu', 'ze severozápadu'];
+
+function windFrom(degrees) {
+  const value = Number(degrees);
+  if (degrees == null || !Number.isFinite(value)) return null;
+  const normalized = ((value % 360) + 360) % 360;
+  return { label: WIND_FROM[Math.round(normalized / 45) % 8], downwind: normalized + 180 };
+}
+
+function uvLevel(value) {
+  if (value == null) return null;
+  if (value < 3) return 'nízký';
+  if (value < 6) return 'střední';
+  if (value < 8) return 'vysoký';
+  if (value < 11) return 'velmi vysoký';
+  return 'extrémní';
+}
+
+function europeanAqiLabel(aqi) {
+  if (aqi == null) return null;
+  if (aqi <= 20) return 'Výborná';
+  if (aqi <= 40) return 'Dobrá';
+  if (aqi <= 60) return 'Ušlá';
+  if (aqi <= 80) return 'Špatná';
+  if (aqi <= 100) return 'Velmi špatná';
+  return 'Extrémně špatná';
+}
+
+function measuredRain(currentRain) {
+  if (!(Number(currentRain?.observedMm60) > 0)) return null;
+  // Scaled up from a ten-minute gauge reading: a rate, not what fell over the last hour.
+  return `právě naměřeno ${formatDecimal(currentRain.observedMm60)} mm/h`;
+}
+
+function Detail({
+  label,
+  value,
+  note = null,
+  className,
+  children = null,
+}: {
+  label: string
+  value: ReactNode
+  note?: ReactNode
+  className?: string
+  children?: ReactNode
+}) {
+  return (
+    <div className={cn('min-w-0', className)}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5">
+        <span className="text-lg font-semibold tabular-nums">{value}</span>
+        {note ? <span className="block text-sm text-muted-foreground">{note}</span> : null}
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+function AirQualityDetail({ aqi }) {
+  // Two scales: the word comes from the Czech index, the number from the European one.
+  const label = aqi.label ?? europeanAqiLabel(aqi.aqi) ?? '—';
+  const readings = [
+    aqi.pm25 == null ? null : `PM2,5 ${formatDecimal(aqi.pm25)} µg/m³`,
+    aqi.pm10 == null ? null : `PM10 ${formatDecimal(aqi.pm10)} µg/m³`,
+    aqi.aqi == null ? null : `evropský index EAQI ${aqi.aqi}`,
+  ].filter(Boolean);
+
+  return (
+    <Detail
+      className="col-span-full border-t border-border/70 pt-4"
+      label="Kvalita ovzduší"
+      value={label}
+      note={readings.join(', ')}
+    >
+      <span className="block text-xs text-muted-foreground">
+        {[aqi.attribution, aqi.updatedAt ? formatTime(aqi.updatedAt) : null].filter(Boolean).join(', ')}
+      </span>
+    </Detail>
+  );
+}
+
+const GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-4';
+
+export function CurrentDetailsSkeleton() {
+  return (
+    <Card aria-busy="true" aria-label="Načítám podrobnosti">
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle>Právě teď podrobně</CardTitle>
+      </CardHeader>
+      <CardPanel className={cn(GRID_CLASS, 'px-4 sm:px-6')}>
+        {Array.from({ length: 8 }, (_, index) => (
+          <div key={index} className="space-y-1.5">
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-6 w-16" />
+            <Skeleton className="h-4 w-24" />
+          </div>
+        ))}
+      </CardPanel>
+    </Card>
+  );
+}
+
+/** Everything measured or computed for this moment that the hero does not already say. */
+export default function CurrentDetails({
+  weather,
+  consensusValues,
+  currentRain = null,
+  rainToday = null,
+  aqi = null,
+  fieldSources = null,
+  sunrise = null,
+  sunset = null,
+}: {
+  weather?: any
+  consensusValues?: any
+  currentRain?: { observedMm60?: number | null } | null
+  rainToday?: { total: number; past: number } | null
+  aqi?: any
+  fieldSources?: FieldSourcesMap
+  sunrise?: number | null
+  sunset?: number | null
+}) {
+  const current = weather?.current;
+  const daily = weather?.daily;
+
+  const windSpeed = consensusValues?.windSpeed ?? current?.windspeed_10m;
+  const windGust = consensusValues?.windGust ?? firstAvailable(current, ['windgusts_10m', 'wind_gusts_10m']);
+  const wind = windFrom(consensusValues?.windDirection ?? current?.winddirection_10m);
+  const humidity = consensusValues?.humidity ?? current?.relative_humidity_2m;
+  const dewPoint = consensusValues?.dewPoint ?? current?.dew_point_2m;
+  const measured = measuredRain(currentRain);
+  const uvIndex = consensusValues?.uvIndex ?? current?.uv_index ?? firstDailyValue(daily, 'uv_index_max');
+  const pressure = consensusValues?.pressure ?? current?.pressure_msl ?? current?.surface_pressure;
+  const cloudCover = consensusValues?.cloudCover ?? current?.cloud_cover;
+  const visibility = consensusValues?.visibility ?? current?.visibility;
+
+  return (
+    <Card>
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle render={<h2 />}>Právě teď podrobně</CardTitle>
+      </CardHeader>
+      <CardPanel className="px-4 sm:px-6">
+        <dl className={cn(GRID_CLASS, fieldSources && 'max-sm:grid-cols-1')}>
+          <Detail
+            label="Vítr"
+            value={
+              <>
+                {formatWind(windSpeed)}
+                {wind ? (
+                  <WiDirectionUp className="ml-1 inline size-6 text-primary" style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
+                ) : null}
+              </>
+            }
+            note={
+              <>
+                {wind ? <span className="block">{wind.label}</span> : null}
+                {windGust == null ? null : <span className="block">nárazy {formatWind(windGust)}</span>}
+              </>
+            }
+          >
+            <FieldSources formatValue={formatWind} sources={fieldSources?.windSpeed} />
+          </Detail>
+          {rainToday ? (
+            <Detail
+              label="Srážky dnes"
+              value={formatPrecipitation(rainToday.total)}
+              note={
+                <>
+                  {rainToday.past >= 0.05 ? <span className="block">{formatPrecipitation(rainToday.past)} už je za námi</span> : null}
+                  {measured ? <span className="block">{measured}</span> : null}
+                </>
+              }
+            />
+          ) : null}
+          <Detail
+            label="Vlhkost"
+            value={formatPercent(humidity)}
+            note={dewPoint == null ? null : `rosný bod ${formatTemperature(dewPoint)}`}
+          >
+            <FieldSources formatValue={formatPercent} sources={fieldSources?.humidity} />
+          </Detail>
+          <Detail label="UV index" value={formatUvIndex(uvIndex)} note={uvLevel(uvIndex)}>
+            <FieldSources formatValue={formatUvIndex} sources={fieldSources?.uvIndex} />
+          </Detail>
+          <Detail label="Slunce" value={`${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`} note="východ a západ">
+            <FieldSources formatValue={formatTime} sources={fieldSources?.sunrise} />
+            <FieldSources formatValue={formatTime} sources={fieldSources?.sunset} />
+          </Detail>
+          <Detail label="Oblačnost" value={formatPercent(cloudCover)}>
+            <FieldSources formatValue={formatPercent} sources={fieldSources?.cloudCover} />
+          </Detail>
+          <Detail label="Viditelnost" value={formatVisibility(visibility)}>
+            <FieldSources formatValue={formatVisibility} sources={fieldSources?.visibility} />
+          </Detail>
+          <Detail label="Tlak" value={formatPressure(pressure)} note="u hladiny moře">
+            <FieldSources formatValue={formatPressure} sources={fieldSources?.pressure} />
+          </Detail>
+          {fieldSources?.precipitationProbability?.length ? (
+            <Detail label="Pravděpodobnost srážek teď" value={formatPercent(consensusValues?.precipitationProbability)}>
+              <FieldSources formatValue={formatPercent} sources={fieldSources.precipitationProbability} />
+            </Detail>
+          ) : null}
+          {aqi ? <AirQualityDetail aqi={aqi} /> : null}
+        </dl>
+      </CardPanel>
+    </Card>
+  );
+}

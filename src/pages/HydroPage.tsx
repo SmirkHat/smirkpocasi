@@ -14,6 +14,7 @@ import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
+import { floodSummary } from '../utils/floodSummary'
 import { formatPlaceName } from '../utils/formatters'
 import {
   nearestDistanceKm,
@@ -106,16 +107,14 @@ export default function HydroPage() {
     return 'rivers'
   }, [hydro.available, hydro.data, marine.data, marine.error, marine.loading])
 
+  const summary = useMemo(() => floodSummary(hydro.data?.profiles || []), [hydro.data?.profiles])
   const riversFirst = priority !== 'seas'
 
   const riversSection = showRivers ? (
     <section className="space-y-4" aria-label="Vodní toky">
       <div>
         <h2 className="text-lg font-semibold tracking-tight text-foreground">Vodní toky</h2>
-        <p className="text-sm text-muted-foreground">
-          ČHMÚ, SHMÚ, PEGELONLINE, Hub&apos;Eau, EA, USGS, IMGW, OPW, WSC a BAFU
-          {hydro.data?.attribution ? ` · ${hydro.data.attribution}` : ''}
-        </p>
+        {summary ? <p className="mt-1 text-base">{summary}</p> : null}
       </div>
 
       <div className="flex items-center gap-3">
@@ -178,13 +177,7 @@ export default function HydroPage() {
     <AppPage>
       <PageHeader
         title="Voda"
-        eyebrow={placeName}
         backTo="/"
-        description={
-          riversFirst
-            ? 'Nejdřív vodní toky v okolí, pak teplota moře na dovolenkových plážích.'
-            : 'Nejdřív teplota moře v okolí, pak vodní toky tam, kde je máme.'
-        }
         actions={
           <Button
             type="button"

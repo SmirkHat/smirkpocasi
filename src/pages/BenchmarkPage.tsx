@@ -39,7 +39,7 @@ const DEFAULT_TARGET_HOUR = 15
 const DEFAULT_HIGHLIGHTED_SOURCES = 3
 
 const SELECT_CLASS =
-  'h-9 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
+  'h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground sm:h-9 sm:text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
 
 function FilterSelect({
   label,
@@ -226,7 +226,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
   return (
     <Card className="mb-4">
       <CardHeader>
-        <CardTitle>Jak se předpověď blížila ke skutečnosti</CardTitle>
+        <CardTitle render={<h2 />}>Jak se předpověď blížila ke skutečnosti</CardTitle>
         <CardDescription>
           Co zdroje říkaly o jedné konkrétní hodině, od prvního snímku až po ten poslední. Vodorovná čára je naměřená hodnota. Komerční zdroje tady nejsou, jejich surové hodnoty neukládáme.
         </CardDescription>
@@ -430,7 +430,7 @@ export default function BenchmarkPage() {
             <>
               <Card className="mb-4">
                 <CardHeader>
-                  <CardTitle>Pořadí</CardTitle>
+                  <CardTitle render={<h2 />}>Pořadí</CardTitle>
                   <CardDescription>
                     {field === 'rain'
                       ? 'Seřazeno podle ETS: jak dobře zdroj trefuje déšť oproti náhodě.'
@@ -463,7 +463,7 @@ export default function BenchmarkPage() {
 
               <Card className="mb-4">
                 <CardHeader>
-                  <CardTitle>{field === 'rain' ? 'Jak úspěšnost klesá s předstihem' : 'Jak chyba roste s předstihem'}</CardTitle>
+                  <CardTitle render={<h2 />}>{field === 'rain' ? 'Jak úspěšnost klesá s předstihem' : 'Jak chyba roste s předstihem'}</CardTitle>
                   <CardDescription>
                     {field === 'rain' ? 'Svisle ETS, výš je lépe.' : `Svisle průměrná chyba v ${meta.unit}, níž je lépe.`} Přerušovaná čára je hranice dohledu: {meta.limitLabel}.
                   </CardDescription>

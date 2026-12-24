@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
-  DialogDescription,
   DialogHeader,
   DialogPanel,
   DialogPopup,
@@ -14,6 +13,7 @@ import {
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { apiUrl } from '@/lib/apiBase'
+import { cn } from '@/lib/utils'
 import { useLocation } from '../hooks/useLocation'
 import { useMeteostatHistory } from '../hooks/useMeteostatHistory'
 import { useWeatherStore } from '../store/weatherStore'
@@ -71,6 +71,7 @@ export default function LocationPickerDialog({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const trimmedQuery = query.trim()
+  const searching = trimmedQuery.length >= MIN_QUERY_LENGTH
   const meteostat = useMeteostatHistory(open ? location : null)
   const apiKeyProvidersEnabled = import.meta.env.VITE_ENABLE_API_KEY_PROVIDERS === 'true'
 
@@ -148,8 +149,7 @@ export default function LocationPickerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup className="max-w-3xl sm:max-w-3xl" bottomStickOnMobile>
         <DialogHeader className="pe-12">
-          <DialogTitle>Výběr lokace</DialogTitle>
-          <DialogDescription>Vyberte město nebo uložené místo pro předpověď.</DialogDescription>
+          <DialogTitle>Výběr místa</DialogTitle>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button
               type="button"
@@ -170,9 +170,7 @@ export default function LocationPickerDialog({
               </p>
             ) : null}
           </div>
-          <p className="mt-2 text-xs text-muted-foreground">
-            Zeptá se prohlížeče na GPS a polohu dál zpřesňuje. Když GPS nepůjde, odhadne ji podle sítě.
-          </p>
+          <p className="mt-2 text-xs text-muted-foreground">Použije GPS, a když nepůjde, odhadne polohu podle sítě.</p>
         </DialogHeader>
 
         <DialogPanel className="space-y-4">
@@ -192,8 +190,9 @@ export default function LocationPickerDialog({
                 aria-expanded={results.length > 0}
                 aria-label="Hledat město nebo adresu"
                 autoComplete="off"
-                autoFocus
-                placeholder="Město nebo obec"
+                // On a phone the keyboard would cover the saved places, which most visits are after.
+                autoFocus={window.matchMedia('(pointer: fine)').matches}
+                placeholder="Hledat město, obec nebo adresu…"
                 role="combobox"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
@@ -236,34 +235,24 @@ export default function LocationPickerDialog({
             </Alert>
           ) : null}
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
-              <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
-                <h3 className="text-sm font-semibold text-foreground">Našeptávání</h3>
-                {loading ? <Badge variant="secondary">Hledám...</Badge> : null}
-              </div>
-              <div className="px-3 py-2">
-                {trimmedQuery.length < MIN_QUERY_LENGTH ? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <HiMagnifyingGlass aria-hidden="true" />
-                      </EmptyMedia>
-                      <EmptyTitle>Začněte psát lokaci</EmptyTitle>
-                      <EmptyDescription>Výsledky se doplňují automaticky.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : null}
-                {trimmedQuery.length >= MIN_QUERY_LENGTH && results.length === 0 && !loading ? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <HiMapPin aria-hidden="true" />
-                      </EmptyMedia>
-                      <EmptyTitle>Nic jsem nenašel</EmptyTitle>
-                      <EmptyDescription>Zkuste kratší název nebo přesnější adresu.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+          <div className={cn('grid gap-4', searching && 'sm:grid-cols-2')}>
+            {searching ? (
+              <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
+                <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+                  <h3 className="text-sm font-semibold text-foreground">Nalezená místa</h3>
+                  {loading ? <Badge variant="secondary">Hledám…</Badge> : null}
+                </div>
+                <div className="px-3 py-2">
+                  {results.length === 0 && !loading && !error ? (
+                    <Empty className="py-8">
+                      <EmptyHeader>
+                        <EmptyMedia variant="icon">
+                          <HiMapPin aria-hidden="true" />
+                        </EmptyMedia>
+                        <EmptyTitle>Nic jsem nenašel</EmptyTitle>
+                        <EmptyDescription>Zkuste kratší název nebo přesnější adresu.</EmptyDescription>
+                      </EmptyHeader>
+                    </Empty>
                 ) : null}
                 {results.length > 0 ? (
                   <div id="location-suggestions" className="divide-y divide-border" role="listbox">
@@ -294,10 +283,11 @@ export default function LocationPickerDialog({
                 <GeocodeAttribution />
               </div>
             </section>
+            ) : null}
 
             <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
               <div className="border-b border-border/60 px-3 py-2">
-                <h3 className="text-sm font-semibold text-foreground">Moje oblíbené</h3>
+                <h3 className="text-sm font-semibold text-foreground">Uložená místa</h3>
               </div>
               <div className="divide-y divide-border px-3 py-2">
                 {favorites.length === 0 ? (
@@ -306,8 +296,8 @@ export default function LocationPickerDialog({
                       <EmptyMedia variant="icon">
                         <HiStar aria-hidden="true" />
                       </EmptyMedia>
-                      <EmptyTitle>Žádné oblíbené lokace</EmptyTitle>
-                      <EmptyDescription>Vyhledané město se po výběru uloží mezi oblíbené.</EmptyDescription>
+                      <EmptyTitle>Zatím nic uloženého</EmptyTitle>
+                      <EmptyDescription>Vyhledané místo se po výběru uloží samo.</EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : null}
@@ -316,17 +306,16 @@ export default function LocationPickerDialog({
                     location.name === favorite.name &&
                     location.lat === favorite.lat &&
                     location.lon === favorite.lon
+                  // Coordinates only tell places apart when nothing better is known.
                   const detail =
-                    favorite.label && favorite.label !== favorite.name
-                      ? `${favorite.label} · ${favorite.lat}, ${favorite.lon}`
-                      : `${favorite.lat}, ${favorite.lon}`
+                    favorite.label && favorite.label !== favorite.name ? favorite.label : `${favorite.lat}, ${favorite.lon}`
                   return (
                     <div
                       key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
-                      className="grid grid-cols-[auto_1fr_auto] items-center gap-2 py-2.5 first:pt-0 last:pb-0"
+                      className="grid grid-cols-[auto_1fr_auto] items-center gap-3 py-1.5"
                     >
                       <HiStar className="size-5 text-warning" aria-hidden="true" />
-                      <button type="button" className="min-w-0 text-left" onClick={() => chooseFavorite(favorite)}>
+                      <button type="button" className="min-h-11 min-w-0 text-left" onClick={() => chooseFavorite(favorite)}>
                         <div className="truncate text-sm font-semibold text-foreground">
                           {formatPlaceName(favorite.name)}
                         </div>

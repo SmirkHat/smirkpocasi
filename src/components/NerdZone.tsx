@@ -12,7 +12,8 @@ import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import {
   formatAbsoluteHumidity,
   formatCloudCover,
-  formatDateTime,
+  formatDateTimeDetailed,
+  formatDecimal,
   formatPercent,
   formatPrecipitation,
   formatPressure,
@@ -136,7 +137,7 @@ function derivedSummary(source) {
 function formatDistance(value) {
   const distance = Number(value);
   if (!Number.isFinite(distance)) return null;
-  return distance < 10 ? `${distance.toFixed(1)} km od místa` : `${Math.round(distance)} km od místa`;
+  return distance < 10 ? `${formatDecimal(distance)} km od místa` : `${Math.round(distance)} km od místa`;
 }
 
 function formatPrecipitationRange(source) {
@@ -437,6 +438,26 @@ function ApiSourcesTable({ rows }) {
   );
 }
 
+/** When the server put the data together, when they reached this device, and how far apart the two are. */
+function DataStamps({ updatedAt, clientMeta }) {
+  const serverAt = clientMeta?.serverUpdatedAt || updatedAt || clientMeta?.serverHttpDate;
+  const deviceAt = clientMeta?.receivedAt;
+  if (!serverAt && !deviceAt) return null;
+  const seconds = Math.round((Date.parse(deviceAt) - Date.parse(serverAt)) / 1000);
+
+  return (
+    <dl className="grid gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-[auto_1fr]">
+      <dt className="text-muted-foreground">Server sestavil data</dt>
+      <dd>{formatDateTimeDetailed(serverAt)}</dd>
+      <dt className="text-muted-foreground">Do zařízení dorazila</dt>
+      <dd>
+        {formatDateTimeDetailed(deviceAt)}
+        {Number.isFinite(seconds) ? ` (Δ ${seconds < 0 ? '−' : '+'}${Math.abs(seconds)} s)` : ''}
+      </dd>
+    </dl>
+  );
+}
+
 /**
  * Expertní data (rozptyl zdrojů, VPD, dopočtené metriky) — inline dropdown dolů.
  */
@@ -444,12 +465,14 @@ export default function NerdZone({
   consensus,
   updatedAt,
   offline,
+  clientMeta,
   showFieldSources = false,
   onShowFieldSourcesChange,
 }: {
   consensus?: any
   updatedAt?: string | null
   offline?: boolean
+  clientMeta?: { receivedAt?: string | null; serverHttpDate?: string | null; serverUpdatedAt?: string | null } | null
   showFieldSources?: boolean
   onShowFieldSourcesChange?: (enabled: boolean) => void
 }) {
@@ -459,18 +482,18 @@ export default function NerdZone({
   const includedCount = rows.filter((source) => source.included).length;
   const unavailableCount = rows.filter((source) => source.status !== 'ok' && source.status !== 'pending').length;
   const confidence = confidenceCopy[consensus?.confidence] || confidenceCopy.low;
-  const divergence = Number.isFinite(consensus?.divergence) ? `±${consensus.divergence.toFixed(1)}°` : '—';
+  const divergence = Number.isFinite(consensus?.divergence) ? `±${formatDecimal(consensus.divergence)}°` : '—';
   const consensusValues = consensus?.consensus;
   const fieldSources = showFieldSources ? consensus?.fieldSources : null;
   const panelId = 'nerd-zone-panel';
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card/48">
+    <div className="overflow-hidden rounded-2xl border border-border/55 bg-card/48">
       <Button
         type="button"
         variant="ghost"
         size="lg"
-        className="h-auto w-full justify-between rounded-none px-4 py-6 hover:bg-muted/50"
+        className="h-auto w-full justify-between rounded-none px-4 py-4 hover:bg-muted/50 sm:h-auto sm:px-6"
         aria-controls={panelId}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
@@ -479,11 +502,12 @@ export default function NerdZone({
           <HiBeaker className="size-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0">
             <span className="block font-semibold text-foreground">Nerd zóna</span>
-            <span className="block text-xs font-normal text-muted-foreground">Zdroje a expertní data</span>
+            <span className="block truncate text-sm font-normal text-muted-foreground">
+              {includedCount ? `Výpočet z ${includedCount} zdrojů` : 'Zdroje a výpočet'}
+            </span>
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
-          {rows.length ? <Badge variant="secondary">{rows.length} zdrojů</Badge> : null}
           <Badge variant={confidence.variant}>{confidence.label}</Badge>
           {open ? <HiChevronUp className="size-5" aria-hidden="true" /> : <HiChevronDown className="size-5" aria-hidden="true" />}
         </span>
@@ -493,9 +517,8 @@ export default function NerdZone({
         <div id={panelId} className="border-t border-border px-4 py-5">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <p className="text-sm text-muted-foreground">
-              Konsensus skládá modely a API do jednoho výstupu; čerstvá měření z blízkých stanic pak upřesňují aktuální teplotu, vlhkost a rosný bod.
-              {updatedAt ? ` Aktualizováno ${formatDateTime(updatedAt)}.` : ''}
-              {offline ? ' Zobrazuji offline data.' : ''}
+              Předpovědi ze všech zdrojů se skládají do jedné. Aktuální teplotu, vlhkost a rosný bod pak upřesní čerstvá měření z blízkých stanic.
+              {offline ? ' Zobrazuji uložená data.' : ''}
             </p>
             {onShowFieldSourcesChange ? (
               <Label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
@@ -510,6 +533,7 @@ export default function NerdZone({
           </div>
 
           <div className="flex flex-col gap-5">
+            <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <NerdStat label="Celkem" value={rows.length} detail="zapojených zdrojů" />
               <NerdStat label="Dostupné" value={okCount} detail={unavailableCount ? `${unavailableCount} bez dat` : 'vše běží'} />

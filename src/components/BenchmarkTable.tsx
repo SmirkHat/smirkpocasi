@@ -75,6 +75,9 @@ export default function BenchmarkTable({
   const slotOf = new Map(highlights.map((entry) => [entry.id, entry.slot]))
   const isRain = field === 'rain'
   const hasAvailability = ranked.some((source) => source.availability !== null)
+  // Second, right after the number the table is sorted by: a phone shows only the first columns,
+  // and the plain error next to the names made the order look wrong.
+  const errorHeading = `Chyba (${meta.unit}${isRain ? '/6 h' : ''})`
   let rank = 0
 
   return (
@@ -83,16 +86,17 @@ export default function BenchmarkTable({
         <TableRow>
           <TableHead className="hidden w-8 text-right sm:table-cell">#</TableHead>
           <TableHead>Zdroj</TableHead>
-          <TableHead className="text-right">Chyba ({meta.unit}{isRain ? '/6 h' : ''})</TableHead>
           {isRain ? (
             <>
               <TableHead className="text-right">ETS</TableHead>
+              <TableHead className="text-right">{errorHeading}</TableHead>
               <TableHead className="text-right">Zachycené deště</TableHead>
               <TableHead className="text-right">Plané poplachy</TableHead>
             </>
           ) : (
             <>
               <TableHead className="text-right">Proti konsenzu</TableHead>
+              <TableHead className="text-right">{errorHeading}</TableHead>
               <TableHead className="text-right">Zkreslení</TableHead>
               <TableHead className="text-right">{meta.withinLabel}</TableHead>
             </>
@@ -108,6 +112,7 @@ export default function BenchmarkTable({
           const stats = source.groups[group]
           const counted = enoughData(source, stats)
           if (counted) rank += 1
+          const errorCell = <TableCell className="text-right tabular-nums">{formatNumber(stats.mae, field === 'wind' ? 1 : 2)}</TableCell>
           return (
             <TableRow key={source.id} className={cn(!counted && 'text-muted-foreground')}>
               <TableCell className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">{counted ? rank : '–'}</TableCell>
@@ -123,10 +128,10 @@ export default function BenchmarkTable({
                   </span>
                 </span>
               </TableCell>
-              <TableCell className="text-right tabular-nums">{formatNumber(stats.mae, field === 'wind' ? 1 : 2)}</TableCell>
               {isRain ? (
                 <>
                   <TableCell className="text-right tabular-nums">{formatNumber(stats.ets, 2)}</TableCell>
+                  {errorCell}
                   <TableCell className="text-right tabular-nums">{formatPercent(stats.hitRate)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPercent(stats.falseAlarmRatio)}</TableCell>
                 </>
@@ -135,6 +140,7 @@ export default function BenchmarkTable({
                   <TableCell className="text-right tabular-nums">
                     {source.id === REFERENCE_SOURCE ? 'základ' : formatSignedPercent(stats.vsReference)}
                   </TableCell>
+                  {errorCell}
                   <TableCell className="text-right tabular-nums">{formatSigned(stats.bias, field === 'wind' ? 1 : 2)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatPercent(stats.withinShare)}</TableCell>
                 </>

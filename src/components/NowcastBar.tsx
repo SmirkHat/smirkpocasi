@@ -1,42 +1,17 @@
-import { WiRain } from 'react-icons/wi';
-import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import type { RainStep } from '../utils/rainOutlook';
 import PrecipBarsChart from './charts/PrecipBarsChart';
-import { adaptNowcastPrecip, nowcastSummary } from '../utils/chartAdapters';
 
-export default function NowcastBar({ aladin }) {
-  const next10 = adaptNowcastPrecip(aladin, 10);
-
-  if (!next10.length) {
-    return (
-      <Card className="flex h-full flex-col">
-        <CardHeader className="pb-0">
-          <div className="flex items-center justify-between gap-3">
-            <CardTitle>Srážkový výhled</CardTitle>
-            <span className="text-xs text-muted-foreground">Aladin</span>
-          </div>
-        </CardHeader>
-        <CardPanel className="flex flex-1 items-center">
-          <p className="text-sm text-muted-foreground">Výhled srážek teď není k dispozici.</p>
-        </CardPanel>
-      </Card>
-    );
-  }
+/** Rain in the next hour or two. Stays away when none is coming: the sentence in the hero already says so. */
+export default function NowcastBar({ steps, source, timeZone }: { steps: RainStep[]; source: string; timeZone?: string }) {
+  // The first step is in progress and may be all but over.
+  if (!steps.slice(1).some((step) => (step.mm ?? 0) > 0)) return null;
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="pb-0">
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle>Srážkový výhled</CardTitle>
-          <span className="text-xs text-muted-foreground">Aladin</span>
-        </div>
-      </CardHeader>
-      <CardPanel className="flex flex-1 flex-col justify-between">
-        <PrecipBarsChart aladin={aladin} />
-        <div className="mt-4 flex items-center justify-center gap-2 text-sm font-medium text-foreground">
-          <WiRain className="size-5 text-info" aria-hidden="true" />
-          {nowcastSummary(next10)}
-        </div>
-      </CardPanel>
-    </Card>
+    <div className="mt-4">
+      <h3 className="mb-1 text-sm font-semibold">
+        Srážky v nejbližší době <span className="font-normal text-muted-foreground">(mm/h, {source})</span>
+      </h3>
+      <PrecipBarsChart steps={steps} label={`Srážky v nejbližší době podle ${source}`} timeZone={timeZone} />
+    </div>
   );
 }

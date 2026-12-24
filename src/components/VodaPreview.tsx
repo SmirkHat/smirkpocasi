@@ -1,32 +1,20 @@
 import { useMemo } from 'react'
-import { Droplets, Waves } from 'lucide-react'
-import { HiArrowsPointingOut } from 'react-icons/hi2'
-import { WiFlood } from 'react-icons/wi'
-import { useNavigate } from '@tanstack/react-router'
+import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cn } from '@/lib/utils'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
-import { formatFlow, formatHydroName } from '../utils/formatters'
+import { floodStateText } from '../utils/floodSummary'
+import { formatDecimal, formatFlow, formatHydroName } from '../utils/formatters'
 import {
   nearestDistanceKm,
   resolveWaterPriority,
   riverStationDistance,
 } from '../utils/waterPriority'
 
-const PREVIEW_LIMIT = 4
-
-function sstColor(temp: number | null | undefined) {
-  if (!Number.isFinite(Number(temp))) return 'var(--muted-foreground)'
-  const value = Number(temp)
-  if (value < 16) return '#38bdf8'
-  if (value < 20) return '#22d3ee'
-  if (value < 24) return '#2dd4bf'
-  if (value < 27) return '#f59e0b'
-  return '#f97316'
-}
+/** The nearest few answer "is the river up"; the rest is one tap away. */
+const PREVIEW_LIMIT = 3
 
 function formatKm(km: number | null | undefined) {
   if (km == null || !Number.isFinite(km)) return null
@@ -35,7 +23,13 @@ function formatKm(km: number | null | undefined) {
 
 function formatSeaTemp(value: number | null | undefined) {
   if (!Number.isFinite(Number(value))) return '—'
-  return `${Number(value).toFixed(1)} °C`
+  return `${formatDecimal(value)} °C`
+}
+
+function riverValue(profile) {
+  if (profile.height != null) return `${Math.round(profile.height)} cm`
+  if (profile.flow != null) return `${formatFlow(profile.flow)} m³/s`
+  return formatSeaTemp(profile.waterTemperature)
 }
 
 /**
@@ -46,7 +40,6 @@ export default function VodaPreview({
 }: {
   location: { lat?: number; lon?: number; name?: string } | null
 }) {
-  const navigate = useNavigate()
   const hydro = useHydro(PREVIEW_LIMIT, location, '')
   const marine = useMarine(location, PREVIEW_LIMIT)
 
@@ -97,14 +90,14 @@ export default function VodaPreview({
 
   if (loading) {
     return (
-      <Card aria-busy="true" aria-label="Načítám vodu v okolí">
-        <CardHeader className="pb-0">
+      <Card className="h-full" aria-busy="true" aria-label="Načítám vodu v okolí">
+        <CardHeader className="px-4 sm:px-6">
           <CardTitle>Voda</CardTitle>
         </CardHeader>
-        <CardPanel className="space-y-3 pt-3">
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
+        <CardPanel className="space-y-3 px-4 sm:px-6">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
         </CardPanel>
       </Card>
     )
@@ -112,127 +105,59 @@ export default function VodaPreview({
 
   if (!preview.mode) return null
 
-  const openHydro = () => navigate({ to: '/hydro' })
-  const title = preview.mode === 'rivers' ? 'Voda · řeky v okolí' : 'Voda · moře a oceány'
-  const description =
+  const rows =
     preview.mode === 'rivers'
-      ? 'Stav toků z hydrologických stanic'
-      : 'Teplota vody na dovolenkových pobřežích'
+      ? preview.rivers.map((profile) => ({
+          id: profile.id,
+          name: formatHydroName(profile.name),
+          detail: [
+            formatHydroName(profile.river),
+            formatKm(riverStationDistance(profile)),
+            profile.country && profile.country !== 'CZ' ? profile.country : null,
+          ],
+          value: riverValue(profile),
+          state: floodStateText(profile),
+        }))
+      : preview.seas.map((spot) => ({
+          id: spot.id,
+          name: spot.name,
+          detail: [spot.region, formatKm(spot.distanceKm)],
+          value: formatSeaTemp(spot.temperature),
+          state: null,
+        }))
 
   return (
-    <Card>
-      <CardHeader className="pb-0">
-        <div className="min-w-0">
-          <CardTitle>{title}</CardTitle>
-          <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>
-        </div>
+    <Card className="h-full">
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle render={<h2 />}>{preview.mode === 'rivers' ? 'Řeky v okolí' : 'Teplota moře'}</CardTitle>
         <CardAction>
-          <Button type="button" variant="ghost" size="sm" onClick={openHydro}>
-            <HiArrowsPointingOut aria-hidden="true" />
-            Otevřít
+          <Button render={<Link to="/hydro" />} variant="ghost" size="sm" className="-my-2 -mr-2">
+            Všechny stanice
           </Button>
         </CardAction>
       </CardHeader>
-      <CardPanel className="pt-2">
-        {preview.mode === 'rivers' ? (
-          <div className="divide-y divide-border">
-            {preview.rivers.map((profile) => {
-              const km = formatKm(riverStationDistance(profile))
-              return (
-                <button
-                  key={profile.id}
-                  type="button"
-                  onClick={openHydro}
-                  className="grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 py-3 text-left transition-colors first:pt-1 last:pb-0 hover:bg-muted/40"
-                >
-                  <WiFlood className="mt-0.5 size-7 text-primary" aria-hidden="true" />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-foreground">
-                      {formatHydroName(profile.name)}
-                    </div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {formatHydroName(profile.river)}
-                      {km ? ` · ${km}` : ''}
-                      {profile.country && profile.country !== 'CZ' ? ` · ${profile.country}` : ''}
-                    </div>
-                  </div>
-                  <span className="text-sm font-semibold tabular-nums text-foreground">
-                    {profile.height != null
-                      ? `${Math.round(profile.height)} cm`
-                      : profile.flow != null
-                        ? `${formatFlow(profile.flow)} m³/s`
-                        : profile.waterTemperature != null
-                          ? `${Number(profile.waterTemperature).toFixed(1)} °C`
-                          : '—'}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="divide-y divide-border">
-            {preview.seas.map((spot) => {
-              const km = formatKm(spot.distanceKm)
-              return (
-                <button
-                  key={spot.id}
-                  type="button"
-                  onClick={openHydro}
-                  className="grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 py-3 text-left transition-colors first:pt-1 last:pb-0 hover:bg-muted/40"
-                >
-                  <Waves
-                    className="mt-0.5 size-6"
-                    style={{ color: sstColor(spot.temperature) }}
-                    aria-hidden="true"
-                  />
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-foreground">{spot.name}</div>
-                    <div className="truncate text-xs text-muted-foreground">
-                      {spot.region}
-                      {km ? ` · ${km}` : ''}
-                    </div>
-                  </div>
-                  <span
-                    className="text-sm font-semibold tabular-nums"
-                    style={{ color: sstColor(spot.temperature) }}
-                  >
-                    {formatSeaTemp(spot.temperature)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-
+      <CardPanel className="px-4 sm:px-6">
+        <ul className="divide-y divide-border/70">
+          {rows.map((row) => (
+            <li key={row.id} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{row.name}</span>
+                <span className="block truncate text-sm text-muted-foreground">{row.detail.filter(Boolean).join(', ')}</span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block text-lg font-semibold tabular-nums">{row.value}</span>
+                {row.state ? <span className="block text-sm text-muted-foreground">{row.state}</span> : null}
+              </span>
+            </li>
+          ))}
+        </ul>
         {preview.secondary ? (
-          <button
-            type="button"
-            onClick={openHydro}
-            className={cn(
-              'mt-3 flex w-full items-center gap-2 rounded-xl border border-border/60 bg-muted/25 px-3 py-2.5 text-left transition-colors hover:bg-muted/45',
-            )}
-          >
-            {preview.secondary.kind === 'seas' ? (
-              <Waves className="size-4 shrink-0 text-info" aria-hidden="true" />
-            ) : (
-              <Droplets className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            )}
-            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-              {preview.secondary.kind === 'seas' ? 'Nejbližší moře' : 'Nejbližší řeka'}
-              {preview.secondary.label ? `: ${preview.secondary.label}` : ''}
-              {preview.secondary.distanceKm != null
-                ? ` · ${formatKm(preview.secondary.distanceKm)}`
-                : ''}
-            </span>
-            <span className="shrink-0 text-xs font-medium text-primary">Více na Vodě</span>
-          </button>
-        ) : (
-          <div className="mt-3 flex justify-end">
-            <Button type="button" variant="ghost" size="sm" onClick={openHydro}>
-              Podrobnosti na Vodě
-            </Button>
-          </div>
-        )}
+          <p className="border-t border-border/70 pt-2.5 text-sm text-muted-foreground">
+            {preview.secondary.kind === 'seas' ? 'Nejbližší moře' : 'Nejbližší řeka'}
+            {preview.secondary.label ? `: ${preview.secondary.label}` : ''}
+            {preview.secondary.distanceKm != null ? `, ${formatKm(preview.secondary.distanceKm)}` : ''}
+          </p>
+        ) : null}
       </CardPanel>
     </Card>
   )

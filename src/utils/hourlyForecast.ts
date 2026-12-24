@@ -1,4 +1,3 @@
-import { formatTime } from './formatters';
 import { aladinIconAt, aladinIconToWeatherCode, metersPerSecondToKmh, parseOpenMeteoTime, parsePragueTime } from './weatherMath';
 import {
   ROBUST_FIELD,
@@ -460,43 +459,4 @@ export function buildMergedForecastDays({
 export function daysFromToday(days: ForecastDay[], timeZone = DEFAULT_TIME_ZONE, now = Date.now()) {
   const today = dayKey(new Date(now), timeZone);
   return days.filter((day) => day.key >= today);
-}
-
-/** Short Aladin nowcast strip (10-min moments) for near-term precip. */
-export function adaptAladinNowcast(aladin: any, limit = 10) {
-  const moments = aladin?.nowCasting?.moments;
-  const interval = Number(aladin?.nowCasting?.intervalMinutes) || 10;
-  const nowIdx = Math.max(0, Number(aladin?.nowCasting?.nowIdx) || 0);
-  if (!Array.isArray(moments) || !moments.length) return [];
-
-  const rawNow = aladin?.nowCasting?.nowUtc;
-  // Unlike forecastTimeIso, nowUtc really is UTC despite having no zone marker.
-  let anchor = rawNow ? new Date(`${String(rawNow).trim().replace(' ', 'T')}Z`) : new Date();
-  if (Number.isNaN(anchor.getTime())) anchor = new Date();
-
-  return moments.slice(nowIdx, nowIdx + limit).map((moment: any, i: number) => {
-    const time = new Date(anchor.getTime() + i * interval * 60 * 1000);
-    return {
-      label: formatTime(time, DEFAULT_TIME_ZONE),
-      fullLabel: time.toLocaleString('cs-CZ'),
-      precip: finite(moment?.rainAmountMillimetersPerHour) ?? 0,
-      time,
-    };
-  });
-}
-
-/** Hourly Aladin precip from parameterValues (fallback when moments missing). */
-export function adaptAladinHourlyPrecip(aladin: any, limit = 10) {
-  const map: HourMap = new Map();
-  ingestAladinHourly(map, aladin, 1);
-  const now = Date.now();
-  return finalizeHours(map)
-    .filter((row) => row.time.getTime() > now - 30 * 60 * 1000)
-    .slice(0, limit)
-    .map((row) => ({
-      label: formatTime(row.time, DEFAULT_TIME_ZONE),
-      fullLabel: row.time.toLocaleString('cs-CZ'),
-      precip: row.precipMm ?? 0,
-      time: row.time,
-    }));
 }

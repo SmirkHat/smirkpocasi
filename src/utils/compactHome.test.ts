@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { compactHomeBundle, decodeForecast, mergeBundleForecast } from './compactHome'
-import { adaptNowcastPrecip } from './chartAdapters'
 import { formatPercent, formatPrecipitation, formatTemperature, formatWind, formatWindDirection } from './formatters'
+import { aladinNowcastSteps } from './nowcastSteps'
 
 const START = Date.parse('2026-12-24T23:00:00Z')
 const HOURS = 100
@@ -103,18 +103,12 @@ describe('compact home bundle', () => {
     expect(compact.weather).not.toHaveProperty('hourly')
   })
 
-  it('draws the same rain strip, also when the nowcast has run out', () => {
-    expect(adaptNowcastPrecip(compact.consensus.aladin)).toEqual(adaptNowcastPrecip(full.consensus.aladin))
-    const withoutMoments = bundle()
-    withoutMoments.consensus.aladin.nowCasting.moments = []
-    const { aladin } = throughNetwork(compactHomeBundle(withoutMoments)).consensus
-    expect(adaptNowcastPrecip(aladin)).toEqual(adaptNowcastPrecip(withoutMoments.consensus.aladin))
-  })
-
-  it('keeps the hourly chance of rain when the consensus has none', () => {
-    const withoutChance = bundle()
-    withoutChance.consensus.consensus.precipitationProbability = null
-    expect(compactHomeBundle(withoutChance).weather.hourly.precipitation_probability).toHaveLength(HOURS)
+  it('draws the same rain strip and drops the hourly Aladin values, which are merged already', () => {
+    const { aladin } = full.consensus
+    const steps = aladinNowcastSteps(aladin, START)
+    expect(steps).toHaveLength(1)
+    expect(aladinNowcastSteps(compact.consensus.aladin, START)).toEqual(steps)
+    expect(compact.consensus.aladin).toEqual({ nowCasting: aladin.nowCasting })
   })
 
   it('works without the Open-Meteo baseline', () => {

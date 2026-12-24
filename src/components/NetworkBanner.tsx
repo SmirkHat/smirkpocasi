@@ -29,7 +29,7 @@ export function NetworkBanner() {
         <Alert variant="warning">
           <HiWifi aria-hidden="true" />
           <AlertTitle>Jste offline</AlertTitle>
-          <AlertDescription>Zobrazuji cache. Po obnovení sítě se data znovu načtou.</AlertDescription>
+          <AlertDescription>Zobrazuji poslední uložená data. Po obnovení sítě se načtou nová.</AlertDescription>
         </Alert>
       </div>
     )

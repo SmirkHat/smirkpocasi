@@ -76,9 +76,9 @@ function TopNav() {
                 to={path}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline transition-colors',
+                  'flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline transition-colors',
                   active
-                    ? 'bg-primary/15 text-primary'
+                    ? 'bg-primary/20 text-foreground [&_svg]:text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
@@ -111,9 +111,10 @@ function BottomNav() {
               aria-current={active ? 'page' : undefined}
               onClick={() => hapticLight()}
               className={cn(
-                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[0.6875rem] font-medium no-underline transition-colors',
+                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline transition-colors',
+                // The accent comes from the place photo, so it colours the icon and never carries the text.
                 active
-                  ? 'bg-primary/15 text-primary'
+                  ? 'bg-primary/20 text-foreground [&_svg]:text-primary'
                   : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
               )}
             >
@@ -184,13 +185,20 @@ export function AppPage({
   return (
     <div
       className={cn(
-        'relative bg-app text-foreground',
+        // The installed app draws under the phone's status bar.
+        'relative bg-app pt-[env(safe-area-inset-top)] text-foreground',
         fillViewport
           ? 'flex h-dvh max-h-dvh flex-col overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] sm:pb-0'
           : 'min-h-dvh pb-20 sm:pb-0',
         className,
       )}
     >
+      <a
+        href="#obsah"
+        className="fixed top-2 left-2 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground focus:translate-y-0"
+      >
+        Přeskočit na obsah
+      </a>
       <PlaceBackdrop palette={palette} />
       <div className={cn('relative z-10', fillViewport && 'flex min-h-0 flex-1 flex-col')}>
         <TopNav />
@@ -200,15 +208,17 @@ export function AppPage({
             <InstallPrompt />
           </>
         ) : null}
-        {hero}
-        <main
-          className={cn(
-            'mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8',
-            fillViewport && 'flex min-h-0 flex-1 flex-col p-0 sm:p-0 lg:p-0',
-            contentClassName,
-          )}
-        >
-          {children}
+        <main id="obsah" tabIndex={-1} className={cn('outline-none', fillViewport && 'flex min-h-0 flex-1 flex-col')}>
+          {hero}
+          <div
+            className={cn(
+              'mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6 lg:px-8',
+              fillViewport && 'flex min-h-0 flex-1 flex-col p-0 sm:p-0 lg:p-0',
+              contentClassName,
+            )}
+          >
+            {children}
+          </div>
         </main>
         <BottomNav />
       </div>
