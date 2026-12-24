@@ -18,6 +18,10 @@ import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
+  // The HTML is the same skeleton for everyone, so Vercel can keep it at the edge near the visitor
+  // instead of running a function in the US for it. Its cache is per deployment and ignores errors;
+  // browsers still revalidate, and other hosts ignore this header.
+  headers: () => ({ 'Vercel-CDN-Cache-Control': 'max-age=86400, stale-while-revalidate=604800' }),
   head: () => ({
     links: [
       { rel: 'stylesheet', href: appCss },
