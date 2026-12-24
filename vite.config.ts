@@ -86,16 +86,8 @@ export default defineConfig({
               expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 12 },
             },
           },
-          {
-            // LibreWXR stays out: a forecast frame and its later observation share one URL,
-            // so CacheFirst would replay the old forecast as the observed radar.
-            urlPattern: /^https:\/\/(tile\.openstreetmap\.org|tilecache\.rainviewer\.com)\//,
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'smirkpocasi-map-tiles',
-              expiration: { maxEntries: 400, maxAgeSeconds: 60 * 60 * 24 * 7 },
-            },
-          },
+          // Map and radar tiles stay out: their servers say how long each may be kept and the browser's own cache
+          // honours it. Kept longer here, an old radar forecast would come back as the measurement.
         ],
       },
     }).map((plugin) => ({
