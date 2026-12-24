@@ -3,6 +3,7 @@ import { normalizeInpocasiStation } from '../src/api/normalizers/inpocasi'
 import { normalizeNeighborStation } from '../src/api/normalizers/neighborStation'
 import { buildCurrentRain, publicSource } from '../src/utils/consensusCore'
 import geosphere from './geosphere'
+import imgw from './imgw'
 import inpocasi from './inpocasi-stations'
 
 const NOW = Date.parse('2026-12-24T21:50:00Z')
@@ -38,6 +39,14 @@ describe('station rain', () => {
     )
     const rain = buildCurrentRain([publicSource({ id: 'geosphere' }, normalizeNeighborStation(body), 'ok')], NOW)
     expect(rain.observedMm60).toBeCloseTo(3)
+  })
+
+  it('does not take the Polish total of the past hours for rain falling now', async () => {
+    const row = { id_stacji: '12520', data_pomiaru: '2026-12-24', godzina_pomiaru: '21', temperatura: '5.3', suma_opadu: '0.8' }
+    const body = await answer(imgw, 50.434, 16.617, () => [row])
+    const source = publicSource({ id: 'imgw' }, normalizeNeighborStation(body), 'ok')
+    expect(source.temperature).toBe(5.3)
+    expect(buildCurrentRain([source], NOW).state).toBe('unknown')
   })
 
   it('does not show the In-počasí total since midnight as rain falling now', async () => {

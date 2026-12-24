@@ -76,7 +76,8 @@ export default async function handler(req, res) {
         windSpeed: num(row.predkosc_wiatru),
         windDirection: num(row.kierunek_wiatru),
         windGust: null,
-        precipitation: num(row.suma_opadu),
+        // `suma_opadu` is a total over many hours: all 62 stations reported the same amount an hour later.
+        precipitation: null,
       },
       attribution: 'IMGW-PIB dane publiczne',
     });
