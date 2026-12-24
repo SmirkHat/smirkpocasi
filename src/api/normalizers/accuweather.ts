@@ -1,14 +1,9 @@
-import { kilometersToMeters } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { kilometersToMeters, numberOrNull } from '../../utils/weatherMath.ts';
 
 function metricValue(obj) {
   if (obj == null) return null;
   if (typeof obj === 'number') return obj;
-  return numberValue(obj.Metric?.Value ?? obj.Value);
+  return numberOrNull(obj.Metric?.Value ?? obj.Value);
 }
 
 /** AccuWeather WeatherIcon → WMO. */
@@ -41,11 +36,11 @@ function nextHourPrecipitationProbability(hourly) {
   if (!Array.isArray(hourly) || !hourly.length) return null;
   const now = Date.now();
   const upcoming = hourly.find((hour) => {
-    const epoch = numberValue(hour.EpochDateTime);
+    const epoch = numberOrNull(hour.EpochDateTime);
     return epoch == null || epoch * 1000 >= now - 30 * 60 * 1000;
   });
   const row = upcoming || hourly[0];
-  return numberValue(row?.PrecipitationProbability);
+  return numberOrNull(row?.PrecipitationProbability);
 }
 
 export function normalizeAccuweather(data) {
@@ -63,13 +58,13 @@ export function normalizeAccuweather(data) {
     precipitationProbability,
     dewPoint: metricValue(current.DewPoint),
     windSpeed: metricValue(current.Wind?.Speed),
-    windDirection: numberValue(current.Wind?.Direction?.Degrees),
+    windDirection: numberOrNull(current.Wind?.Direction?.Degrees),
     windGust: metricValue(current.WindGust?.Speed),
-    humidity: numberValue(current.RelativeHumidity),
+    humidity: numberOrNull(current.RelativeHumidity),
     pressure: metricValue(current.Pressure),
-    cloudCover: numberValue(current.CloudCover),
+    cloudCover: numberOrNull(current.CloudCover),
     visibility: kilometersToMeters(visibilityKm),
-    uvIndex: numberValue(current.UVIndexFloat ?? current.UVIndex),
+    uvIndex: numberOrNull(current.UVIndexFloat ?? current.UVIndex),
     weatherCode: accuIconToWeatherCode(current.WeatherIcon),
     iconName: current.WeatherText || data?.locationName || null,
     symbolCode: current.WeatherIcon ?? null,

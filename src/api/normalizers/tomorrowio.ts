@@ -1,9 +1,4 @@
-import { kilometersToMeters, metersPerSecondToKmh } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { kilometersToMeters, metersPerSecondToKmh, numberOrNull } from '../../utils/weatherMath.ts';
 
 /**
  * Tomorrow.io weatherCode → WMO.
@@ -42,12 +37,12 @@ export function tomorrowWeatherCodeToWmo(code) {
 
 function precipMmFromValues(values) {
   if (!values) return null;
-  const rain = numberValue(values.rainIntensity);
-  const snow = numberValue(values.snowIntensity);
-  const sleet = numberValue(values.sleetIntensity);
-  const freezing = numberValue(values.freezingRainIntensity);
+  const rain = numberOrNull(values.rainIntensity);
+  const snow = numberOrNull(values.snowIntensity);
+  const sleet = numberOrNull(values.sleetIntensity);
+  const freezing = numberOrNull(values.freezingRainIntensity);
   const parts = [rain, snow, sleet, freezing].filter((v) => v != null);
-  if (!parts.length) return numberValue(values.precipitationIntensity);
+  if (!parts.length) return numberOrNull(values.precipitationIntensity);
   return parts.reduce((sum, v) => sum + v, 0);
 }
 
@@ -72,23 +67,23 @@ export function normalizeTomorrowio(data) {
   const hourly = data?.timelines?.hourly;
   const step = pickCurrentHour(hourly);
   const values = step?.values || {};
-  const visibilityKm = numberValue(values.visibility);
+  const visibilityKm = numberOrNull(values.visibility);
 
   return {
     id: 'tomorrowio',
-    temperature: numberValue(values.temperature),
-    apparentTemperature: numberValue(values.temperatureApparent),
+    temperature: numberOrNull(values.temperature),
+    apparentTemperature: numberOrNull(values.temperatureApparent),
     precipitation: precipMmFromValues(values),
-    precipitationProbability: numberValue(values.precipitationProbability),
-    dewPoint: numberValue(values.dewPoint),
+    precipitationProbability: numberOrNull(values.precipitationProbability),
+    dewPoint: numberOrNull(values.dewPoint),
     windSpeed: metersPerSecondToKmh(values.windSpeed),
-    windDirection: numberValue(values.windDirection),
+    windDirection: numberOrNull(values.windDirection),
     windGust: metersPerSecondToKmh(values.windGust),
-    humidity: numberValue(values.humidity),
-    pressure: numberValue(values.pressureSeaLevel ?? values.pressureSurfaceLevel),
-    cloudCover: numberValue(values.cloudCover),
+    humidity: numberOrNull(values.humidity),
+    pressure: numberOrNull(values.pressureSeaLevel ?? values.pressureSurfaceLevel),
+    cloudCover: numberOrNull(values.cloudCover),
     visibility: kilometersToMeters(visibilityKm),
-    uvIndex: numberValue(values.uvIndex),
+    uvIndex: numberOrNull(values.uvIndex),
     weatherCode: tomorrowWeatherCodeToWmo(values.weatherCode),
     symbolCode: values.weatherCode ?? null,
     raw: data,

@@ -7,6 +7,16 @@ function num(value) {
   return Number.isFinite(n) ? n : null;
 }
 
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -68,7 +78,7 @@ export default async function handler(req, res) {
       station: {
         id: String(stationId),
         name: obs.neighborhood || obs.stationID || String(stationId),
-        distance: null,
+        distance: stationLat !== null && stationLon !== null ? distanceKm(lat, lon, stationLat, stationLon) : null,
         lat: stationLat,
         lon: stationLon,
       },
@@ -77,10 +87,10 @@ export default async function handler(req, res) {
         temperature: num(metric.temp),
         humidity: num(obs.humidity),
         pressure: num(metric.pressure),
-        windSpeed: num(metric.windSpeed),
+        windSpeedKmh: num(metric.windSpeed),
         windDirection: num(obs.winddir),
-        windGust: num(metric.windGust),
-        precipitation: num(metric.precipRate ?? metric.precipTotal),
+        windGustKmh: num(metric.windGust),
+        precipitation: num(metric.precipRate),
       },
       attribution: 'Weather Underground PWS',
       raw: { stationId },

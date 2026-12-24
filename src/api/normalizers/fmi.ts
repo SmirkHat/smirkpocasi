@@ -1,9 +1,4 @@
-import { metersPerSecondToKmh } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { metersPerSecondToKmh, numberOrNull } from '../../utils/weatherMath.ts';
 
 /** FMI WeatherSymbol3 → WMO (rough). */
 export function fmiSymbolToWeatherCode(code) {
@@ -62,17 +57,17 @@ export function normalizeFmi(data) {
 
   return {
     id: 'fmi',
-    temperature: numberValue(step.Temperature),
+    temperature: numberOrNull(step.Temperature),
     apparentTemperature: null,
-    precipitation: numberValue(step.Precipitation1h),
-    precipitationProbability: numberValue(step.PoP),
-    dewPoint: numberValue(step.DewPoint),
+    precipitation: numberOrNull(step.Precipitation1h),
+    precipitationProbability: numberOrNull(step.PoP),
+    dewPoint: numberOrNull(step.DewPoint),
     windSpeed: metersPerSecondToKmh(step.WindSpeedMS),
-    windDirection: numberValue(step.WindDirection),
+    windDirection: numberOrNull(step.WindDirection),
     windGust: metersPerSecondToKmh(step.HourlyMaximumGust),
-    humidity: numberValue(step.Humidity),
-    pressure: numberValue(step.Pressure),
-    cloudCover: numberValue(step.TotalCloudCover),
+    humidity: numberOrNull(step.Humidity),
+    pressure: numberOrNull(step.Pressure),
+    cloudCover: numberOrNull(step.TotalCloudCover),
     visibility: null,
     uvIndex: null,
     weatherCode: fmiSymbolToWeatherCode(step.WeatherSymbol3),

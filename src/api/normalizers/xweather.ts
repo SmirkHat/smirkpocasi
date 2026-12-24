@@ -1,12 +1,4 @@
-import {
-  iconNameToWeatherCode,
-  kilometersToMeters,
-} from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
+import { iconNameToWeatherCode, kilometersToMeters, numberOrNull } from '../../utils/weatherMath.ts';
 
 /** Prefer first non-empty period from conditions or forecast. */
 function pickPeriod(data) {
@@ -35,19 +27,19 @@ export function normalizeXweather(data) {
 
   return {
     id: 'xweather',
-    temperature: numberValue(period.tempC ?? period.avgTempC),
-    apparentTemperature: numberValue(period.feelslikeC ?? period.avgFeelslikeC),
-    precipitation: numberValue(period.precipMM),
-    precipitationProbability: numberValue(period.pop),
-    dewPoint: numberValue(period.dewpointC),
-    windSpeed: numberValue(period.windSpeedKPH),
-    windDirection: numberValue(period.windDirDEG),
-    windGust: numberValue(period.windGustKPH),
-    humidity: numberValue(period.humidity),
-    pressure: numberValue(period.pressureMB),
-    cloudCover: numberValue(period.sky),
+    temperature: numberOrNull(period.tempC ?? period.avgTempC),
+    apparentTemperature: numberOrNull(period.feelslikeC ?? period.avgFeelslikeC),
+    precipitation: numberOrNull(period.precipMM),
+    precipitationProbability: numberOrNull(period.pop),
+    dewPoint: numberOrNull(period.dewpointC),
+    windSpeed: numberOrNull(period.windSpeedKPH),
+    windDirection: numberOrNull(period.windDirDEG),
+    windGust: numberOrNull(period.windGustKPH),
+    humidity: numberOrNull(period.humidity),
+    pressure: numberOrNull(period.pressureMB),
+    cloudCover: numberOrNull(period.sky),
     visibility: kilometersToMeters(period.visibilityKM),
-    uvIndex: numberValue(period.uvi),
+    uvIndex: numberOrNull(period.uvi),
     weatherCode: iconNameToWeatherCode(phrase),
     iconName: phrase,
     symbolCode: period.weatherPrimaryCoded || period.icon || null,

@@ -1,13 +1,8 @@
 import {
   calculateDewPoint,
   iconNameToWeatherCode,
-  kilometersToMeters,
+  numberOrNull,
 } from '../../utils/weatherMath.ts';
-
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
 
 const COMPASS = {
   N: 0,
@@ -85,14 +80,14 @@ export function nwsIconToWeatherCode(iconUrl) {
 }
 
 function fahrenheitToCelsius(value) {
-  const f = numberValue(value);
+  const f = numberOrNull(value);
   return f == null ? null : ((f - 32) * 5) / 9;
 }
 
 function unitValue(obj) {
   if (obj == null) return null;
   if (typeof obj === 'number') return obj;
-  return numberValue(obj.value ?? obj.Value);
+  return numberOrNull(obj.value ?? obj.Value);
 }
 
 export function normalizeNws(data) {
@@ -143,7 +138,7 @@ export function normalizeNws(data) {
     temperature =
       hourly0.temperatureUnit === 'F'
         ? fahrenheitToCelsius(hourly0.temperature)
-        : numberValue(hourly0.temperature);
+        : numberOrNull(hourly0.temperature);
     humidity = unitValue(hourly0.relativeHumidity);
     dewPoint =
       hourly0.dewpoint?.unitCode?.includes('degC')
@@ -169,7 +164,7 @@ export function normalizeNws(data) {
     humidity,
     pressure,
     cloudCover: null,
-    visibility: visibility != null && visibility < 1000 ? visibility : kilometersToMeters(visibility),
+    visibility,
     uvIndex: null,
     weatherCode,
     iconName,

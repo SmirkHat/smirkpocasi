@@ -1,4 +1,4 @@
-import { calculateDewPoint } from '../../utils/weatherMath.ts';
+import { calculateDewPoint, metersPerSecondToKmh, seaLevelPressure } from '../../utils/weatherMath.ts';
 
 export function normalizeCHMI(data) {
   const current = data?.current || {};
@@ -15,11 +15,11 @@ export function normalizeCHMI(data) {
     stationId: data?.station?.id ?? data?.station?.wsi ?? null,
     distanceKm: data?.station?.distance ?? null,
     dewPoint: calculateDewPoint(temperature, humidity),
-    windSpeed: current.windSpeed,
+    windSpeed: metersPerSecondToKmh(current.windSpeed),
     windDirection: current.windDirection,
-    windGust: current.windGust,
+    windGust: metersPerSecondToKmh(current.windGust),
     humidity: current.humidity,
-    pressure: current.pressure,
+    pressure: seaLevelPressure(current.pressure, data?.station?.elevation, temperature),
     cloudCover: null,
     visibility: null,
     uvIndex: null,

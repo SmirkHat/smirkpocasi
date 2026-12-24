@@ -1,19 +1,15 @@
 import {
   iconNameToWeatherCode,
   kilometersToMeters,
+  numberOrNull,
   toLocalDayMinutes,
   weatherComIconCodeToWeatherCode,
 } from '../../utils/weatherMath.ts';
 
-function numberValue(value) {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
 function firstHourly(hourly, key) {
   const values = hourly?.[key];
   if (!Array.isArray(values)) return null;
-  return numberValue(values.find((value) => value !== null && value !== undefined));
+  return numberOrNull(values.find((value) => value !== null && value !== undefined));
 }
 
 /**
@@ -27,20 +23,20 @@ export function normalizeWeatherCom(data) {
 
   return {
     id: 'weathercom',
-    temperature: numberValue(current.temperature),
-    apparentTemperature: numberValue(current.temperatureFeelsLike),
-    precipitation: numberValue(current.precip1Hour),
+    temperature: numberOrNull(current.temperature),
+    apparentTemperature: numberOrNull(current.temperatureFeelsLike),
+    precipitation: numberOrNull(current.precip1Hour),
     precipitationProbability:
-      numberValue(current.precipChance) ?? firstHourly(hourly, 'precipChance'),
-    dewPoint: numberValue(current.temperatureDewPoint),
-    windSpeed: numberValue(current.windSpeed),
-    windDirection: numberValue(current.windDirection),
-    windGust: numberValue(current.windGust),
-    humidity: numberValue(current.relativeHumidity),
-    pressure: numberValue(current.pressureMeanSeaLevel),
-    cloudCover: numberValue(current.cloudCover),
+      numberOrNull(current.precipChance) ?? firstHourly(hourly, 'precipChance'),
+    dewPoint: numberOrNull(current.temperatureDewPoint),
+    windSpeed: numberOrNull(current.windSpeed),
+    windDirection: numberOrNull(current.windDirection),
+    windGust: numberOrNull(current.windGust),
+    humidity: numberOrNull(current.relativeHumidity),
+    pressure: numberOrNull(current.pressureMeanSeaLevel),
+    cloudCover: numberOrNull(current.cloudCover),
     visibility: kilometersToMeters(current.visibility),
-    uvIndex: numberValue(current.uvIndex),
+    uvIndex: numberOrNull(current.uvIndex),
     weatherCode:
       weatherComIconCodeToWeatherCode(current.iconCode) ?? iconNameToWeatherCode(phrase),
     iconName: phrase,

@@ -109,13 +109,15 @@ export default async function handler(req, res) {
         distance: nearest.distance,
         lat: nearest.lat,
         lon: nearest.lon,
+        // Each row is one minute.
+        precipitationIntervalMinutes: 1,
       },
       current: {
         // SHMÚ publishes UTC without a zone marker.
         time: row.minuta && !String(row.minuta).endsWith('Z') ? `${row.minuta}Z` : row.minuta,
         temperature: row.t ?? null,
         humidity: row.vlh_rel ?? null,
-        pressure: row.tlak ?? null,
+        stationPressure: row.tlak ?? null,
         windSpeed: row.vie_pr_rych ?? null,
         windDirection: row.vie_pr_smer ?? null,
         windGust: row.vie_max_rych ?? null,

@@ -1,6 +1,6 @@
-import { calculateDewPoint, metersPerSecondToKmh } from '../../utils/weatherMath.ts';
+import { calculateDewPoint, metersPerSecondToKmh, seaLevelPressure } from '../../utils/weatherMath.ts';
 
-/** Shared normalizer for SHMÚ / GeoSphere / IMGW station observation payloads. */
+/** Shared normalizer for station payloads. National services measure wind in m/s, personal stations in km/h. */
 export function normalizeNeighborStation(data) {
   const current = data?.current || {};
   const temperature = current.temperature ?? null;
@@ -16,11 +16,12 @@ export function normalizeNeighborStation(data) {
     stationId: data?.station?.id ?? null,
     distanceKm: data?.station?.distance ?? null,
     dewPoint: calculateDewPoint(temperature, humidity),
-    windSpeed: metersPerSecondToKmh(current.windSpeed),
+    windSpeed: current.windSpeedKmh ?? metersPerSecondToKmh(current.windSpeed),
     windDirection: current.windDirection ?? null,
-    windGust: metersPerSecondToKmh(current.windGust),
+    windGust: current.windGustKmh ?? metersPerSecondToKmh(current.windGust),
     humidity,
-    pressure: current.pressure ?? null,
+    pressure:
+      current.pressure ?? seaLevelPressure(current.stationPressure, data?.station?.altitude, temperature),
     cloudCover: null,
     visibility: null,
     uvIndex: null,
