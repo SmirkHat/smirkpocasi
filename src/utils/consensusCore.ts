@@ -232,6 +232,7 @@ export function publicSource(provider, value, status) {
     stationId: enriched.stationId ?? null,
     distanceKm: enriched.distanceKm ?? null,
     elevation: enriched.elevation ?? null,
+    stations: enriched.stations ?? [],
     windSpeed: enriched.windSpeed,
     windDirection: enriched.windDirection,
     windGust: enriched.windGust,
@@ -351,15 +352,18 @@ function fieldValue(field, entries) {
   return robustMean(entries);
 }
 
-/** Fresh readings around the place. */
+/** Fresh readings around the place. ČHMÚ sends several stations at once, every other source one. */
 function stationReadings(sources, now) {
-  return sources.flatMap((station) => {
-    if (station.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(station.id)) return [];
-    const distanceKm = numberOrNull(station.distanceKm);
-    const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
-    if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-    if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
-    return [{ station, observedAt: Math.min(observedAt, now) }];
+  return sources.flatMap((source) => {
+    if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
+    const stations = source.stations?.length ? source.stations.map((station) => ({ ...source, ...station })) : [source];
+    return stations.flatMap((station) => {
+      const distanceKm = numberOrNull(station.distanceKm);
+      const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
+      if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
+      if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
+      return [{ station, observedAt: Math.min(observedAt, now) }];
+    });
   });
 }
 
@@ -673,8 +677,8 @@ export function buildCurrentRain(sources, now = Date.now()) {
 
 function serializeFieldEntries(entries) {
   return entries.map(({ source, value, weight }) => ({
-    id: source.id,
-    name: source.name,
+    id: source.stations?.length ? `${source.id}-${source.stationId}` : source.id,
+    name: source.stations?.length ? `ČHMÚ ${source.stationName}` : source.name,
     url: source.url || undefined,
     value,
     weight,

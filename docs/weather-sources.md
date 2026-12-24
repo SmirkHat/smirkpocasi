@@ -197,7 +197,7 @@ These providers need no user API key and are included in the consensus or source
 | Provider | Type | Implementation | Notes |
 | --- | --- | --- | --- |
 | Aladin / ČHMÚ | Model + nowcasting | `/api/aladin`, `src/api/aladin.js` | Proxied because browser CORS was unreliable. |
-| ČHMÚ stations | Observation | `/api/chmi` | OpenData 10-minute station feed; weight 0. |
+| ČHMÚ stations | Observation | `/api/chmi` | Weight 0. Temperature and humidity "now" come from the feed behind ČHMÚ's own station map (`data-provider.chmi.cz/api/data/map/klima/10m/T/<YYYYMMDDHHmm>`, one file per element for the whole country, median age 26 minutes when seen). It is not documented, so the per-station open data stay as the fallback and as the source of rain and wind; they are published once an hour. chmi.cz states CC BY 4.0. |
 | Aviation METAR/TAF | Observation | `/api/aviation` | METAR in consensus; TAF surfaced in attribution. |
 | Brightsky / DWD | Observation | `src/api/brightsky.js` | Border DE stations; weight 0. |
 | SHMÚ | Observation | `/api/shmu` | Slovak AWS near CZ–SK border; weight 0. |

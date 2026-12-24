@@ -1,6 +1,6 @@
 import { aqiMeasurements, aqiStations } from '../../handlers/chmi-aqi'
 import { metarReports, tafReports } from '../../handlers/aviation'
-import { chmiStations } from '../../handlers/chmi'
+import { chmiReadings, chmiStations } from '../../handlers/chmi'
 import { warningsFeed } from '../../handlers/warnings'
 import { radarForecast, radarPicture } from './radarRain'
 
@@ -14,6 +14,7 @@ export function keepNationalDataFresh() {
     aqiStations,
     aqiMeasurements,
     chmiStations,
+    chmiReadings,
     metarReports,
     tafReports,
     radarPicture,

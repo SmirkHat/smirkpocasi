@@ -205,6 +205,24 @@ describe('consensus with stations', () => {
     expect(shown(7)).toBeGreaterThan(8.6)
   })
 
+  it('lets the stations around decide together, closer and similarly high ones more', () => {
+    const station = (stationId: string, temperature: number, distanceKm: number, elevation: number) => ({
+      stationId, stationName: stationId, temperature, dewPoint: null, observedAt, distanceKm, elevation,
+    })
+    const place = { ...models, icon_d2: { ...models.icon_d2, raw: { elevation: 200 } } }
+    const stations = [station('A', 10, 4, 200), station('B', 6, 12, 200), station('C', 3.4, 4, 600)]
+    const result = buildResult(settledFor({ ...place, chmi: { temperature: 10, observedAt, distanceKm: 4, stations } }), NOW)
+    expect(result.observationBlend.temperature.stations).toBe(3)
+    expect(result.consensus.temperature).toBeGreaterThan(8)
+    expect(result.consensus.temperature).toBeLessThan(9)
+    const chips = result.fieldSources.temperature.filter(({ id }: { id: string }) => id.startsWith('chmi'))
+    expect(chips.map(({ id, name, value }: any) => [id, name, value])).toEqual([
+      ['chmi-A', 'ČHMÚ A', 10],
+      ['chmi-B', 'ČHMÚ B', 6],
+      ['chmi-C', 'ČHMÚ C', 3.4],
+    ])
+  })
+
   it('weighs two stations that disagree instead of picking the heavier one', () => {
     const shown = (airport: number) =>
       buildResult(

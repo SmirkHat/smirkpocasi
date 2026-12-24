@@ -145,3 +145,93 @@ describe('/api/chmi', () => {
     expect(rain.evidence[0].distanceKm).toBeLessThan(0.2)
   })
 })
+
+describe('/api/chmi, readings from the station map', () => {
+  const at = (time: string) => `2026-10-30T${time}:00Z`
+  const PLACE = { lat: '49.594', lon: '17.251' }
+  // Six thermometers going north, about 2.2 km apart; the map lists a hundred more so that the file counts as whole.
+  const NEAR = Array.from({ length: 6 }, (_, index) => [`wsi${index}`, `S${index}`, `Stanice ${index}`, 17.251, 49.6 + index * 0.02, 200 + index])
+  const FAR = Array.from({ length: 100 }, (_, index) => [`far${index}`, `X${index}`, `Daleko ${index}`, 12.5, 50.2, 500])
+
+  const mapFile = (value: string, time: string) => ({
+    ok: true,
+    status: 200,
+    json: async () => ({
+      features: [...NEAR, ...FAR].map(([, id]) => ({ properties: { id, value, lastMeasurement: time } })),
+    }),
+  })
+  const missing = { ok: false, status: 404, json: async () => ({}) }
+
+  /** A fresh copy of the handler, because the nationwide files stay in memory. */
+  async function handlerWith(answers: { T?: () => unknown; H?: () => unknown; openData?: () => unknown }) {
+    vi.resetModules()
+    vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date'] })
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('meta1')) return feed([...NEAR, ...FAR])
+      if (url.includes('meta2')) return missing
+      if (url.includes('/10m/T/')) return answers.T?.() ?? missing
+      if (url.includes('/10m/H/')) return answers.H?.() ?? missing
+      return answers.openData?.() ?? missing
+    })
+    const fresh = (await import('./chmi')).default
+    return async () => {
+      let body: any
+      const res = { setHeader() {}, status() { return this }, json(payload: unknown) { body = payload; return this } }
+      await fresh({ query: PLACE }, res)
+      return body
+    }
+  }
+
+  it('sends the five closest thermometers, each with its own time and altitude', async () => {
+    const ask = await handlerWith({ T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')) })
+    const { nearby } = await ask()
+    expect(nearby.map((station: any) => station.id)).toEqual(['S0', 'S1', 'S2', 'S3', 'S4'])
+    expect(nearby[1]).toMatchObject({ temperature: 4.5, humidity: 80, time: at('17:10'), elevation: 201 })
+  })
+
+  it('keeps the station of the open data next to them, with the time of its own readings', async () => {
+    const ask = await handlerWith({
+      T: () => mapFile('4,5', at('17:10')),
+      H: () => mapFile('80', at('17:10')),
+      openData: () => feed([['x', 'T', at('16:50'), 5.1], ['x', 'SRA10M', at('16:50'), 0.2]]),
+    })
+    const { current, nearby } = await ask()
+    expect(current).toMatchObject({ temperature: 5.1, time: at('16:50'), precipitation: 0.2, precipitationTime: at('16:50') })
+    expect(nearby[0]).toMatchObject({ temperature: 4.5, time: at('17:10') })
+  })
+
+  it('answers from the map alone when the open data are down, and says nothing about rain', async () => {
+    const ask = await handlerWith({ T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')) })
+    const { station, current } = await ask()
+    expect(station.name).toBe('Stanice 0')
+    expect(current).toMatchObject({ temperature: 4.5, time: at('17:10') })
+    expect(current.precipitation).toBeUndefined()
+  })
+
+  it('answers from the open data alone when the map is down or shrinks to a few stations', async () => {
+    const openData = () => feed([['x', 'T', at('16:50'), 5.1]])
+    const few = { ok: true, status: 200, json: async () => ({ features: [{ properties: { id: 'S0', value: '40', lastMeasurement: NOW } }] }) }
+    for (const T of [undefined, () => few]) {
+      const { current, nearby } = await (await handlerWith({ T, H: T, openData }))()
+      expect(current.temperature).toBe(5.1)
+      expect(nearby).toEqual([])
+    }
+  })
+
+  it('never pairs a temperature with a humidity from another moment', async () => {
+    let humidityTime = at('17:00')
+    let temperatureTime = at('17:00')
+    const ask = await handlerWith({ T: () => mapFile('4,5', temperatureTime), H: () => mapFile('80', humidityTime) })
+    expect((await ask()).nearby[0]).toMatchObject({ time: at('17:00'), humidity: 80 })
+
+    // Humidity renews first: the last matching pair stays until the temperature follows.
+    humidityTime = at('17:20')
+    vi.setSystemTime(new Date(at('17:25')))
+    expect((await ask()).nearby[0]).toMatchObject({ time: at('17:00'), humidity: 80 })
+
+    // It never does: the pair is given up after half an hour, and the dew point with it.
+    temperatureTime = at('17:10')
+    vi.setSystemTime(new Date(at('17:35')))
+    expect((await ask()).nearby[0]).toMatchObject({ time: at('17:10'), humidity: null })
+  })
+})

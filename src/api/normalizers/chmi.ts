@@ -28,6 +28,16 @@ export function normalizeCHMI(data) {
     visibility: null,
     uvIndex: null,
     weatherCode: null, // No weather codes in raw station measurements
+    stations: (data?.nearby ?? []).map((station) => ({
+      stationId: station.id,
+      stationName: station.name,
+      distanceKm: station.distance,
+      elevation: station.elevation,
+      observedAt: station.time,
+      temperature: station.temperature,
+      dewPoint: calculateDewPoint(station.temperature, station.humidity),
+      humidity: station.humidity,
+    })),
     raw: data
   };
 }
