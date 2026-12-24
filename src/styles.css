@@ -226,7 +226,7 @@
 html {
   min-height: 100%;
   background: var(--app-bg);
-  /* App-like: no double-tap / pinch browser zoom; maps override via Leaflet. */
+  /* No double-tap zoom delay. Pinch zoom stays: small text has to be readable for everyone. */
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
