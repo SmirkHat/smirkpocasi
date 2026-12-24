@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayOutlook, dayRainTotal } from './dayOutlook'
+import { dayOutlook, dayRainTotal, temperatureRange } from './dayOutlook'
 import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 import { isWetHour, rainOutlook, hourlyRainSteps, upcomingHours } from './rainOutlook'
 
@@ -61,6 +61,14 @@ describe('dayOutlook', () => {
     const outlook = dayOutlook(wetMorning, at(-2), ZONE)
     expect(outlook).toMatchObject({ partial: false, tempMax: 8, probability: 95, weatherCode: 63, rainPart: 'ráno' })
     expect(outlook.amount).toBeCloseTo(5.44)
+  })
+
+  it('keeps extremes the day puts between the full hours, while they are still ahead', () => {
+    const corrected = { ...wetMorning, tempMin: 4.6, tempMax: 8.4 }
+    expect(dayOutlook(corrected, at(10), ZONE)).toMatchObject({ tempMin: 4.6, tempMax: 8.4 })
+    expect(dayOutlook(corrected, at(16), ZONE)).toMatchObject({ tempMin: 4.6, tempMax: 5 })
+    expect(temperatureRange([corrected], corrected.hours.slice(10, 16))).toEqual({ min: 4.6, max: 8.4 })
+    expect(temperatureRange([], [])).toEqual({ min: null, max: null })
   })
 
   it('is never less likely to be wet than one of its remaining hours, at any time of day', () => {

@@ -24,8 +24,27 @@ function extremes(values: Array<number | null>) {
   return known.length ? { min: Math.min(...known), max: Math.max(...known) } : { min: null, max: null };
 }
 
-export function temperatureRange(hours: HourlyPoint[]) {
-  return extremes(hours.map((hour) => hour.temperature));
+/**
+ * Lowest and highest temperature within some hours of a day. The day knows its extremes better than the full
+ * hours do, because the real ones fall in between, so it has the word as long as its warmest or coldest hour
+ * is among them.
+ */
+function rangeWithin(day: ForecastDay, hours: HourlyPoint[]) {
+  const whole = extremes(day.hours.map((hour) => hour.temperature));
+  const part = extremes(hours.map((hour) => hour.temperature));
+  return {
+    min: part.min === whole.min ? day.tempMin : part.min,
+    max: part.max === whole.max ? day.tempMax : part.max,
+  };
+}
+
+/** The same rule for a stretch of hours that crosses midnight. */
+export function temperatureRange(days: ForecastDay[], hours: HourlyPoint[]) {
+  const ranges = days.flatMap((day) => {
+    const within = hours.filter((hour) => hour.dayKey === day.key);
+    return within.length ? [rangeWithin(day, within)] : [];
+  });
+  return { min: extremes(ranges.map((range) => range.min)).min, max: extremes(ranges.map((range) => range.max)).max };
 }
 
 function sumMm(hours: HourlyPoint[]) {
@@ -46,7 +65,7 @@ function partOfDay(hour: number) {
  */
 export function dayOutlook(day: ForecastDay, now: number, timeZone: string): DayOutlook {
   const ahead = upcomingHours(day.hours, now, day.hours.length);
-  const { min, max } = temperatureRange(ahead);
+  const { min, max } = rangeWithin(day, ahead);
   const wet = ahead.filter(isWetHour);
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null);
   const codes = ahead.flatMap((hour) => {

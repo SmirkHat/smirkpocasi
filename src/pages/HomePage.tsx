@@ -136,7 +136,7 @@ export default function HomePage() {
   const days = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
-  const range = useMemo(() => temperatureRange(upcomingHours(hours, now)), [hours, now])
+  const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
   const nowcast = useMemo(() => aladinNowcastSteps(consensus?.aladin, now), [consensus?.aladin, now])
   const outlook = useMemo(
     () =>

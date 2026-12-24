@@ -6,15 +6,23 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 export const OUTLOOK_HOURS = 24;
 
-/** Rain gauges resolve 0.1 mm. Averaging twenty models leaves 0.01-0.08 mm in hours where hardly any of them expects rain. */
-const WET_MM_PER_HOUR = 0.1;
-const MIN_WET_PROBABILITY = 30;
-/** Below this the text says "možná". */
-const LIKELY_PROBABILITY = 60;
+/**
+ * Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all. Below it lie
+ * the traces that some model always leaves behind.
+ */
+const WET_MM_PER_HOUR = 0.2;
+/**
+ * The limits are for the chance that a gauge gets wet in one hour. A spell of several hours is likelier than its
+ * best hour, so "možná" ends before 50 %.
+ */
+const MIN_WET_PROBABILITY = 15;
+const LIKELY_PROBABILITY = 40;
+/** Enough to say that it rains right now without a gauge to confirm it. */
+const RAINING_NOW_PROBABILITY = 60;
 /** From here on it no longer says "nejspíš". */
-const CERTAIN_PROBABILITY = 80;
+const CERTAIN_PROBABILITY = 65;
 /** From here on a dry forecast names the probability as well. */
-const NOTABLE_PROBABILITY = 20;
+const NOTABLE_PROBABILITY = 15;
 /** WMO intensity limits for rain. */
 const LIGHT_MM_PER_HOUR = 2.5;
 const HEAVY_MM_PER_HOUR = 7.6;
@@ -269,7 +277,7 @@ function describeDry(steps: RainStep[], hoursAhead: number) {
 /** Without a gauge it takes a confident step, or two wet ones in a row, to say that it rains right now. */
 function stepsSayItRains([current, next]: RainStep[]) {
   if (!isWet(current)) return false;
-  if (current.probability != null) return current.probability >= LIKELY_PROBABILITY;
+  if (current.probability != null) return current.probability >= RAINING_NOW_PROBABILITY;
   return next != null && isWet(next);
 }
 
