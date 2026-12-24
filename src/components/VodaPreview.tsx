@@ -5,6 +5,7 @@ import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components
 import { Skeleton } from '@/components/ui/skeleton'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
+import { floodStateText } from '../utils/floodSummary'
 import { formatDecimal, formatFlow, formatHydroName } from '../utils/formatters'
 import {
   nearestDistanceKm,
@@ -115,12 +116,14 @@ export default function VodaPreview({
             profile.country && profile.country !== 'CZ' ? profile.country : null,
           ],
           value: riverValue(profile),
+          state: floodStateText(profile),
         }))
       : preview.seas.map((spot) => ({
           id: spot.id,
           name: spot.name,
           detail: [spot.region, formatKm(spot.distanceKm)],
           value: formatSeaTemp(spot.temperature),
+          state: null,
         }))
 
   return (
@@ -141,7 +144,10 @@ export default function VodaPreview({
                 <span className="block truncate font-medium">{row.name}</span>
                 <span className="block truncate text-sm text-muted-foreground">{row.detail.filter(Boolean).join(', ')}</span>
               </span>
-              <span className="shrink-0 text-lg font-semibold tabular-nums">{row.value}</span>
+              <span className="shrink-0 text-right">
+                <span className="block text-lg font-semibold tabular-nums">{row.value}</span>
+                {row.state ? <span className="block text-sm text-muted-foreground">{row.state}</span> : null}
+              </span>
             </li>
           ))}
         </ul>

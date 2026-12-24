@@ -70,7 +70,9 @@ export function aqiFill(indexValue, theme) {
   return theme.destructive;
 }
 
+/** An unknown level must not look like the calm blue of a river measured to be fine. */
 export function floodFill(level, theme) {
+  if (level == null) return theme.muted;
   if (level >= 3) return theme.destructive;
   if (level >= 1) return theme.warning;
   return theme.info;

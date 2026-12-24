@@ -6,6 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import HydroLevelsChart, { HydroSparkline } from './charts/HydroLevelsChart'
 import { floodFill, getChartTheme } from './charts/chartTheme'
+import { floodStateText } from '../utils/floodSummary'
 import { formatDecimal, formatHydroName, formatFlow } from '../utils/formatters'
 
 const SPA_COLORS = {
@@ -17,9 +18,9 @@ const SPA_COLORS = {
 
 const SPA_LABELS = {
   0: 'Normál',
-  1: '1. SPA',
-  2: '2. SPA',
-  3: '3. SPA',
+  1: '1. stupeň',
+  2: '2. stupeň',
+  3: '3. stupeň',
 }
 
 function formatTrend(trend) {
@@ -151,6 +152,7 @@ export default function HydroPanel({ data, loading, error, limit, selectedId = n
                     {p.country && p.country !== 'CZ' ? ` · ${p.country}` : ''}
                   </div>
                   <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    {p.floodLevel > 0 ? null : <span>{floodStateText(p)}</span>}
                     {p.flow != null ? <span>{formatFlow(p.flow)} m³/s</span> : null}
                     {p.waterTemperature != null ? (
                       <span>Teplota {formatDecimal(p.waterTemperature)} °C</span>

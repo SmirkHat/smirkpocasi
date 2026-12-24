@@ -3,23 +3,11 @@ import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-le
 import 'leaflet/dist/leaflet.css'
 import { cn } from '@/lib/utils'
 import { floodFill, useChartTheme } from './charts/chartTheme'
+import { hasKnownFloodLevel } from '../utils/floodSummary'
 import { formatHydroName, formatPlaceName } from '../utils/formatters'
 
 const OSM_MAX_NATIVE_ZOOM = 19
 const MAP_MAX_ZOOM = 18
-
-/** Country accent when not in flood (CZ uses floodFill/info). */
-const COUNTRY_COLOR = {
-  SK: null, // theme.success
-  DE: null, // theme.warning
-  FR: '#6366f1',
-  UK: '#c026d3',
-  US: '#0d9488',
-  PL: '#dc2626',
-  IE: '#16a34a',
-  CA: '#ea580c',
-  CH: '#be123c',
-}
 
 function Recenter({ center, zoom, bounds }) {
   const map = useMap()
@@ -62,34 +50,36 @@ function LocationMarker({ position, label, color }) {
   )
 }
 
-function countryAccent(country, theme) {
-  if (country === 'SK') return theme.success
-  if (country === 'DE') return theme.warning
-  if (COUNTRY_COLOR[country]) return COUNTRY_COLOR[country]
-  return theme.info
+function markerStyle(station, theme, selected) {
+  const flooded = station.floodLevel > 0
+  // Colour means the flood state and nothing else. It used to mark countries too, so Germany looked flooded.
+  const state = floodFill(hasKnownFloodLevel(station) ? station.floodLevel : null, theme)
+  return {
+    color: selected ? '#ffffff' : state,
+    weight: selected ? 3 : 1.5,
+    fillColor: state,
+    fillOpacity: flooded ? 0.95 : 0.7,
+    radius: selected ? 9 : flooded ? 7 : 5,
+  }
 }
 
-function markerStyle(station, theme, selected) {
-  const flood = floodFill(station.floodLevel, theme)
-  const accent = countryAccent(station.country, theme)
-  const base =
-    station.country && station.country !== 'CZ'
-      ? {
-          color: accent,
-          weight: selected ? 3 : 2,
-          fillColor: station.floodLevel > 0 ? flood : accent,
-          fillOpacity: station.floodLevel > 0 ? 0.95 : 0.75,
-          radius: selected ? 9 : station.floodLevel > 0 ? 7 : 5,
-        }
-      : {
-          color: selected ? '#ffffff' : flood,
-          weight: selected ? 3 : 1.5,
-          fillColor: flood,
-          fillOpacity: station.floodLevel > 0 ? 0.95 : 0.7,
-          radius: selected ? 9 : station.floodLevel > 0 ? 7 : 5,
-        }
-
-  return base
+function StateLegend({ theme }) {
+  const states = [
+    { label: 'pod povodňovým stupněm', color: floodFill(0, theme) },
+    { label: '1. a 2. stupeň', color: floodFill(1, theme) },
+    { label: '3. stupeň', color: floodFill(3, theme) },
+    { label: 'stupeň neznámý', color: floodFill(null, theme) },
+  ]
+  return (
+    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground" aria-label="Barvy stanic">
+      {states.map(({ label, color }) => (
+        <li key={label} className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full" style={{ background: color }} aria-hidden="true" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 function StationMarker({ station, theme, selected, onSelect }) {
@@ -145,10 +135,11 @@ export default function HydroMap({
     [stations],
   )
 
-  const orderedMarkers = useMemo(() => {
-    const rank = { CZ: 0, DE: 1, SK: 2, PL: 3, FR: 4, UK: 5, IE: 6, CH: 7, US: 8, CA: 9 }
-    return [...markers].sort((a, b) => (rank[a.country] ?? 0) - (rank[b.country] ?? 0))
-  }, [markers])
+  // Drawn last, so on top: a flooded station must not hide under its calm neighbours.
+  const orderedMarkers = useMemo(
+    () => [...markers].sort((a, b) => (a.floodLevel ?? 0) - (b.floodLevel ?? 0)),
+    [markers],
+  )
 
   const bounds = useMemo(() => {
     if (markers.length < 2) return null
@@ -156,52 +147,55 @@ export default function HydroMap({
   }, [markers])
 
   return (
-    <div
-      className={cn(
-        'relative h-80 overflow-hidden rounded-md border border-border bg-[#0b0f14] sm:h-[28rem] lg:h-[36rem]',
-        '[&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md',
-        className,
-      )}
-    >
-      <MapContainer
-        center={center}
-        zoom={6}
-        maxZoom={MAP_MAX_ZOOM}
-        scrollWheelZoom
-        zoomControl={false}
-        attributionControl={false}
-        className="leaflet-map bg-[#0b0f14]"
+    <div>
+      <div
+        className={cn(
+          'relative h-80 overflow-hidden rounded-md border border-border bg-[#0b0f14] sm:h-[28rem] lg:h-[36rem]',
+          '[&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md',
+          className,
+        )}
       >
-        <Recenter center={center} zoom={6} bounds={bounds} />
-        <TileLayer
-          className="osm-dark-tiles"
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          maxNativeZoom={OSM_MAX_NATIVE_ZOOM}
+        <MapContainer
+          center={center}
+          zoom={6}
           maxZoom={MAP_MAX_ZOOM}
-        />
-        {orderedMarkers.map((station) => (
-          <StationMarker
-            key={station.id}
-            station={station}
-            theme={theme}
-            selected={selectedId != null && String(selectedId) === String(station.id)}
-            onSelect={onSelectStation}
+          scrollWheelZoom
+          zoomControl={false}
+          attributionControl={false}
+          className="leaflet-map bg-[#0b0f14]"
+        >
+          <Recenter center={center} zoom={6} bounds={bounds} />
+          <TileLayer
+            className="osm-dark-tiles"
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            maxNativeZoom={OSM_MAX_NATIVE_ZOOM}
+            maxZoom={MAP_MAX_ZOOM}
           />
-        ))}
-        <LocationMarker
-          position={center}
-          color={theme.primary}
-          label={formatPlaceName(location?.name) || location?.name}
-        />
-      </MapContainer>
-      <a
-        className="absolute right-2 bottom-2 z-5 rounded-md bg-background/85 px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
-        href="https://www.openstreetmap.org/copyright"
-        rel="noreferrer"
-        target="_blank"
-      >
-        © OpenStreetMap
-      </a>
+          {orderedMarkers.map((station) => (
+            <StationMarker
+              key={station.id}
+              station={station}
+              theme={theme}
+              selected={selectedId != null && String(selectedId) === String(station.id)}
+              onSelect={onSelectStation}
+            />
+          ))}
+          <LocationMarker
+            position={center}
+            color={theme.primary}
+            label={formatPlaceName(location?.name) || location?.name}
+          />
+        </MapContainer>
+        <a
+          className="absolute right-2 bottom-2 z-5 rounded-md bg-background/85 px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
+          href="https://www.openstreetmap.org/copyright"
+          rel="noreferrer"
+          target="_blank"
+        >
+          © OpenStreetMap
+        </a>
+      </div>
+      <StateLegend theme={theme} />
     </div>
   )
 }
