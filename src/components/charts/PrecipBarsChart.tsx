@@ -27,7 +27,7 @@ export default function PrecipBarsChart({ aladin, limit = 10 }) {
             tickFormatter={(value) => `${Number(value).toFixed(value >= 1 ? 0 : 1)}`}
           />
           <Tooltip
-            content={<ChartTooltip formatter={(value) => `Srážky: ${formatPrecipitation(value)}`} />}
+            content={<ChartTooltip formatter={(value) => `Srážky: ${formatPrecipitation(value)}/h`} />}
           />
           <Bar dataKey="precip" name="precip" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
             {data.map((row) => (
