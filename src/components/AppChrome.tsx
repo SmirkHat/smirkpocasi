@@ -11,11 +11,14 @@ import { usePlaceTheme } from '../hooks/usePlaceTheme'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
 import { backdropThemeFromDominant } from '../utils/imagePalette'
+import { whenIdle } from '../utils/whenIdle'
 import { paletteImageUrl } from '../utils/wikimediaThumb'
 import { InstallPrompt } from './InstallPrompt'
 import { NetworkBanner } from './NetworkBanner'
 import { hapticLight } from '../utils/haptics'
 
+/** Long enough for the weather and the photo to arrive first; an earlier tap loads the picker itself. */
+const PICKER_PRELOAD_DELAY_MS = 4000
 const loadLocationPickerDialog = () => import('./LocationPickerDialog')
 const LocationPickerDialog = lazy(loadLocationPickerDialog)
 
@@ -142,7 +145,6 @@ function PlaceBackdrop({ palette }: { palette?: number[][] | null }) {
       }
     >
       <div className="place-aurora-wash" />
-      <div className="place-aurora-veil" />
       <div className="place-aurora-grain" />
       <div className="place-aurora-fade" />
     </div>
@@ -175,7 +177,8 @@ export function AppPage({
   if (locationPickerOpen && !pickerRequested) setPickerRequested(true)
 
   useEffect(() => {
-    void loadLocationPickerDialog()
+    const timer = setTimeout(() => whenIdle(() => void loadLocationPickerDialog()), PICKER_PRELOAD_DELAY_MS)
+    return () => clearTimeout(timer)
   }, [])
 
   return (

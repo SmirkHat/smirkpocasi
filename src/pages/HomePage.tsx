@@ -9,9 +9,11 @@ import { cn } from '@/lib/utils'
 import { AppPage } from '../components/AppChrome'
 import AirQuality from '../components/AirQuality'
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
+import ForecastExplorer from '../components/ForecastExplorer'
 import { ForecastExplorerSkeleton } from '../components/ForecastExplorerSkeleton'
 import MetricsGrid, { HumidityPrecipTiles, HumidityPrecipTilesSkeleton, MetricsGridSkeleton } from '../components/MetricsGrid'
 import NerdZone from '../components/NerdZone'
+import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
 import WeatherHero, { WeatherHeroSkeleton } from '../components/WeatherHero'
@@ -23,12 +25,9 @@ import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { firstDailyValue } from '../utils/forecast'
 import { daysFromToday } from '../utils/hourlyForecast'
 import { getWeatherInfo } from '../utils/weatherCodes'
+import { whenIdle } from '../utils/whenIdle'
 
-const loadForecastExplorer = () => import('../components/ForecastExplorer')
-const loadNowcastBar = () => import('../components/NowcastBar')
 const loadRadarMap = () => import('../components/RadarMap')
-const ForecastExplorer = lazy(loadForecastExplorer)
-const NowcastBar = lazy(loadNowcastBar)
 const RadarMap = lazy(loadRadarMap)
 
 const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14]" />
@@ -42,8 +41,8 @@ function photoCredit(image) {
   return [credit, license].filter(Boolean).join(' · ')
 }
 
-/** Mounts its children shortly before they scroll into view, so their requests don't compete with the first paint. */
-function WhenNearViewport({ children }: { children: ReactNode }) {
+/** True from shortly before the element scrolls into view, so its requests don't compete with the first paint. */
+function useNearViewport() {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
 
@@ -60,14 +59,21 @@ function WhenNearViewport({ children }: { children: ReactNode }) {
     return () => observer.disconnect()
   }, [])
 
+  return [ref, near] as const
+}
+
+function WhenNearViewport({ children }: { children: ReactNode }) {
+  const [ref, near] = useNearViewport()
   return <div ref={ref} className="min-h-48">{near ? children : null}</div>
 }
 
+/** `location` stays null until the weather is on screen: the map must not slow the first numbers down. */
 function RadarPreviewCard({ location, className }: { location: { lat?: number; lon?: number; name?: string } | null; className?: string }) {
   const navigate = useNavigate()
+  const [ref, near] = useNearViewport()
 
   return (
-    <Card className={cn('flex flex-col overflow-hidden', className)}>
+    <Card ref={ref} className={cn('flex flex-col overflow-hidden', className)}>
       <CardHeader className="pb-0">
         <CardTitle>Radar</CardTitle>
         <CardAction>
@@ -79,7 +85,7 @@ function RadarPreviewCard({ location, className }: { location: { lat?: number; l
       </CardHeader>
       <CardPanel className="pt-3">
         <ClientOnly fallback={RADAR_PLACEHOLDER}>
-          {location ? (
+          {location && near ? (
             <div className="relative aspect-square overflow-hidden rounded-md bg-[#0b0f14] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
               <Suspense fallback={RADAR_PLACEHOLDER}>
                 <RadarMap location={location} />
@@ -124,9 +130,8 @@ export default function HomePage() {
   const todayForecast = forecastDays[0] ?? null
 
   useEffect(() => {
-    void loadForecastExplorer()
-    void loadRadarMap()
-  }, [])
+    if (!showPageSkeleton) whenIdle(() => void loadRadarMap())
+  }, [showPageSkeleton])
 
   const hero = home.loading && !current ? (
     <WeatherHeroSkeleton />
@@ -140,7 +145,7 @@ export default function HomePage() {
       tempMin={todayForecast?.tempMin ?? firstDailyValue(daily, 'temperature_2m_min')}
       image={placeImage}
       credit={photoCredit(placeImage)}
-      offline={home.offline}
+      offlineSince={home.offline ? home.updatedAt : null}
       temperatureSources={fieldSources?.temperature}
     />
   )
@@ -165,26 +170,20 @@ export default function HomePage() {
           {showPageSkeleton ? (
             <ForecastExplorerSkeleton />
           ) : (
-            <Suspense fallback={<ForecastExplorerSkeleton />}>
-              <ForecastExplorer
-                days={forecastDays}
-                timeZone={weatherData?.timezone}
-                seriesNames={forecastSourceNames}
-                sourceMeta={consensus?.sources}
-                showCalculations={showFieldSources && !home.forecast}
-                fallback={home.error ? null : <ForecastExplorerSkeleton />}
-              />
-            </Suspense>
+            <ForecastExplorer
+              days={forecastDays}
+              timeZone={weatherData?.timezone}
+              seriesNames={forecastSourceNames}
+              sourceMeta={consensus?.sources}
+              showCalculations={showFieldSources && !home.forecast}
+              fallback={home.error ? null : <ForecastExplorerSkeleton />}
+            />
           )}
         </section>
 
         <aside className="anim-rise flex flex-col gap-4 lg:col-span-4" aria-label="Radar a krátkodobý výhled srážek" style={{ animationDelay: '50ms' }}>
-          <RadarPreviewCard location={readyLocation} />
-          {consensus.aladin ? (
-            <Suspense fallback={null}>
-              <NowcastBar aladin={consensus.aladin} />
-            </Suspense>
-          ) : null}
+          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation} />
+          {consensus.aladin ? <NowcastBar aladin={consensus.aladin} /> : null}
         </aside>
 
         <aside className="anim-rise flex flex-col gap-3 lg:col-span-4" aria-label="Kvalita ovzduší a srážky" style={{ animationDelay: '70ms' }}>

@@ -54,6 +54,31 @@ export function formatWindDirection(value) {
   return `${direction} ${Math.round(normalized)}°`;
 }
 
+/** Creating a formatter costs many times more than using it, and a chart formats every hour. */
+function reusableFormat(options: Intl.DateTimeFormatOptions) {
+  const formats = new Map<string | undefined, Intl.DateTimeFormat>();
+  return (date: Date, timeZone?: string) => {
+    let format = formats.get(timeZone);
+    if (!format) {
+      format = new Intl.DateTimeFormat('cs-CZ', { ...options, timeZone });
+      formats.set(timeZone, format);
+    }
+    return format.format(date);
+  };
+}
+
+const timeFormat = reusableFormat({ hour: '2-digit', minute: '2-digit' });
+const dayFormat = reusableFormat({ weekday: 'short', day: 'numeric', month: 'numeric' });
+const dateTimeFormat = reusableFormat({ day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+const dateTimeDetailedFormat = reusableFormat({
+  day: 'numeric',
+  month: 'numeric',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
 export function formatTime(value, timeZone = undefined) {
   if (!value && value !== 0) return '—';
   // Consensus stores sunrise/sunset as minutes since midnight.
@@ -65,14 +90,14 @@ export function formatTime(value, timeZone = undefined) {
   }
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', { hour: '2-digit', minute: '2-digit', timeZone }).format(date);
+  return timeFormat(date, timeZone);
 }
 
 export function formatDay(value, timeZone = undefined) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone }).format(date);
+  return dayFormat(date, timeZone);
 }
 
 function parseDate(value) {
@@ -93,12 +118,7 @@ export function formatDateTime(value) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', {
-    day: 'numeric',
-    month: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(date);
+  return dateTimeFormat(date);
 }
 
 /** Full stamp with seconds — for data-freshness footers. */
@@ -106,14 +126,7 @@ export function formatDateTimeDetailed(value) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat('cs-CZ', {
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(date);
+  return dateTimeDetailedFormat(date);
 }
 
 /**

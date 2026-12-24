@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 
 @font-face {
   font-family: "Geist";
@@ -62,7 +62,7 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --animate-skeleton: skeleton 2s -1s infinite linear;
+  --animate-skeleton: skeleton 2s ease-in-out infinite;
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -85,9 +85,11 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+  /* Opacity only: it runs beside the main thread. The moving gradient this replaces restyled and
+     repainted some thirty placeholders on every frame, exactly while the app was starting. */
   @keyframes skeleton {
-  to {
-    background-position: -200% 0;
+  50% {
+    opacity: 0.55;
     }
   }
   @keyframes caret-blink {
@@ -378,27 +380,8 @@ input {
   animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Place-photo aurora: CSS-only color wash + soft veil + grain (no JS animation). */
-@keyframes place-aurora-drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(2.5%, -1.8%, 0) scale(1.04);
-  }
-}
-
-@keyframes place-aurora-drift-alt {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1.02);
-  }
-  50% {
-    transform: translate3d(-2.2%, 2%, 0) scale(1.06);
-  }
-}
-
+/* Place-photo aurora: color wash + grain. Static on purpose: the drift it once had moved no pixel by
+   more than 3/255, but made the phone compose the whole page anew 60 times a second. */
 .place-aurora {
   opacity: 0;
   animation: place-aurora-in 0.7s ease forwards;
@@ -411,7 +394,6 @@ input {
 }
 
 .place-aurora-wash,
-.place-aurora-veil,
 .place-aurora-grain,
 .place-aurora-fade {
   position: absolute;
@@ -427,28 +409,11 @@ input {
     radial-gradient(ellipse 64% 50% at 72% 58%, var(--place-c4) 0%, transparent 52%);
   opacity: 0.18;
   mix-blend-mode: screen;
-  animation: place-aurora-drift 42s ease-in-out infinite;
-}
-
-.place-aurora-veil {
-  inset: -8%;
-  background-color: var(--place-c1);
-  opacity: 0.08;
-  mix-blend-mode: soft-light;
-  -webkit-mask-image: url('https://framerusercontent.com/images/ceBGguIpUU8luwByxuQz79t7To.png');
-  mask-image: url('https://framerusercontent.com/images/ceBGguIpUU8luwByxuQz79t7To.png');
-  -webkit-mask-size: cover;
-  mask-size: cover;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  -webkit-mask-position: center;
-  mask-position: center;
-  animation: place-aurora-drift-alt 54s ease-in-out infinite;
 }
 
 .place-aurora-grain {
-  background-image: url('https://framerusercontent.com/images/g0QcWrxr87K0ufOxIUFBakwYA8.png');
-  background-size: 120px;
+  background-image: url('./assets/grain.png');
+  background-size: 38px;
   background-repeat: repeat;
   opacity: 0.28;
   mix-blend-mode: overlay;
@@ -471,11 +436,6 @@ input {
   .place-aurora {
     animation: none;
     opacity: 1;
-  }
-
-  .place-aurora-wash,
-  .place-aurora-veil {
-    animation: none;
   }
 }
 

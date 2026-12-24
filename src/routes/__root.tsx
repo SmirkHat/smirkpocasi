@@ -13,20 +13,15 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { NotFoundScreen, RouteErrorScreen } from '@/components/StatusScreen'
 import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
-import { getApiBase } from '@/lib/apiBase'
-import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
-import { LOCATION_KEY } from '@/store/weatherStore'
+import { headPrefetchScript } from '@/lib/headPrefetch'
+import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
 import appCss from '../styles.css?url'
 
-/**
- * Starts the home request while the HTML is still parsing, before the app bundle has even
- * downloaded. useHomeBundle picks the response up; any failure just means a normal fetch.
- */
-function homePrefetchScript() {
-  return `try{var l=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));if(location.pathname==='/'&&l&&isFinite(l.lat)&&isFinite(l.lon)){var u=${JSON.stringify(getApiBase())}+'/api/home?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'full':'compact');window.__homePrefetch={url:u,response:fetch(u)}}}catch(e){}`
-}
-
 export const Route = createRootRoute({
+  // The HTML is the same skeleton for everyone, so Vercel can keep it at the edge near the visitor
+  // instead of running a function in the US for it. Its cache is per deployment and ignores errors;
+  // browsers still revalidate, and other hosts ignore this header.
+  headers: () => ({ 'Vercel-CDN-Cache-Control': 'max-age=86400, stale-while-revalidate=604800' }),
   head: () => ({
     links: [
       { rel: 'stylesheet', href: appCss },
@@ -134,15 +129,9 @@ function RootDocument({ children }: { children: ReactNode }) {
     <html lang="cs" className="dark" suppressHydrationWarning>
       <head>
         <HeadContent />
-        <script dangerouslySetInnerHTML={{ __html: homePrefetchScript() }} />
-        {/* Immediate /sw.js registration so PWABuilder (headless) detects the SW before React hydrates. */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: headPrefetchScript() }} />
         {import.meta.env.DEV ? null : (
-          <script
-            dangerouslySetInnerHTML={{
-              __html:
-                "if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('/sw.js')})}",
-            }}
-          />
+          <script type="module" async dangerouslySetInnerHTML={{ __html: serviceWorkerScript() }} />
         )}
       </head>
       <body>

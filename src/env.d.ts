@@ -15,9 +15,12 @@ interface ImportMeta {
   readonly env: ImportMetaEnv
 }
 
+/** A missing slot was never asked for; null means the app already took it. */
+type PrefetchSlots = Partial<Record<'home' | 'geo' | 'image', { url: string; response: Promise<Response>; at: number } | null>>
+
 interface Window {
-  /** Started by the inline head script in __root.tsx; consumed once by useHomeBundle. */
-  __homePrefetch?: { url: string; response: Promise<Response> } | null
+  /** Filled by the inline head script, see src/lib/headPrefetch.ts. */
+  __prefetch?: PrefetchSlots
 }
 
 declare module '*.css?url' {

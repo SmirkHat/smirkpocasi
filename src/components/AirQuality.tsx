@@ -23,7 +23,8 @@ function pollutant(value) {
   return value != null ? `${value} µg/m³` : '—';
 }
 
-export default function AirQuality({ data, loading }: { data?: any; loading?: boolean }) {
+/** The home request already carries air quality, so this only displays it. */
+export default function AirQuality({ data, loading }: { data: any; loading: boolean }) {
   if (loading && !data) {
     return (
       <Card className="flex h-full flex-col" aria-busy="true" aria-label="Načítám kvalitu ovzduší">

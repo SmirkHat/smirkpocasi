@@ -1,7 +1,9 @@
+import { RECOVERY_KEY } from '@/lib/serviceWorkerScript'
+
 /** Hard recovery after stale Vite/TanStack dynamic imports or a bad service worker. */
 export async function hardRecoverApp(reason = 'recover') {
   try {
-    sessionStorage.removeItem('smirkpocasi:chunk-reload')
+    sessionStorage.removeItem(RECOVERY_KEY)
   } catch {
     // ignore
   }

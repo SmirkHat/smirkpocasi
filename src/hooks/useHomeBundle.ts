@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { apiUrl } from '@/lib/apiBase'
-import { pendingSources } from '../utils/consensusCore'
+import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { distanceMeters } from '../utils/locationPolicy'
+import { untilAborted } from '../utils/untilAborted'
+import { whenIdle } from '../utils/whenIdle'
 
 const CACHE_KEY = 'smirkpocasi:last-home:v2'
 const LEGACY_CACHE_KEY = 'smirkpocasi:last-home:v1'
@@ -11,6 +12,8 @@ const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 const PROVISIONAL_RETRY_MS = 2500
+/** The server answers within 8 s. A dead connection must not leave a skeleton, or numbers that quietly grow old. */
+const REQUEST_TIMEOUT_MS = 20 * 1000
 const MAX_RECENT_BUNDLES = 8
 /** GPS refining a position by a few hundred metres is still the same place: no skeleton flash. */
 const SAME_PLACE_M = 2000
@@ -54,11 +57,6 @@ function persistBundle(bundle) {
   }
 }
 
-function whenIdle(task: () => void) {
-  if ('requestIdleCallback' in window) window.requestIdleCallback(task, { timeout: 2000 })
-  else setTimeout(task, 200)
-}
-
 function rememberBundle(key, bundle) {
   recentBundles.delete(key)
   recentBundles.set(key, bundle)
@@ -81,7 +79,7 @@ function isSamePlace(bundle, location) {
 
 const emptyConsensus = () => ({
   consensus: null,
-  sources: pendingSources(),
+  sources: [],
   divergence: 0,
   confidence: 'low',
   aladin: null,
@@ -103,31 +101,24 @@ function withClientMeta(payload, response) {
   }
 }
 
-/** One-shot: the head script's request is only ever valid for the first load after page start. */
-function takePrefetchedResponse(url): Promise<Response> | null {
-  const prefetched = window.__homePrefetch
-  window.__homePrefetch = null
-  return prefetched?.url === url ? prefetched.response : null
+/** Browsers report a lost connection in English and only as "Failed to fetch". */
+function failureMessage(error) {
+  return error instanceof TypeError ? 'Server není dostupný, nejspíš chybí připojení k internetu.' : error.message
 }
 
 async function requestHome(url, signal) {
-  const prefetched = await takePrefetchedResponse(url)?.catch(() => null)
+  const started = takePrefetched('home', url)
+  const prefetched = started && (await untilAborted(started.catch(() => null), signal))
   return prefetched?.ok ? prefetched : fetch(url, { signal })
 }
 
-/** The head script in __root.tsx builds the same URL. */
 async function fetchHomeBundle(location, withSources, signal) {
-  const params = new URLSearchParams({
-    lat: Number(location.lat).toFixed(3),
-    lon: Number(location.lon).toFixed(3),
-    view: withSources ? 'full' : 'compact',
-  })
-  const response = await requestHome(apiUrl(`/api/home?${params}`), signal)
+  const response = await requestHome(homeUrl(location, withSources), signal)
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
   }
-  const payload = await response.json()
+  const payload = await untilAborted(response.json(), signal)
   return withClientMeta(payload, response)
 }
 
@@ -163,6 +154,10 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     clearTimeout(retryRef.current)
     const controller = new AbortController()
     requestRef.current = controller
+    const timeout = setTimeout(
+      () => controller.abort(new DOMException('Server neodpověděl včas.', 'TimeoutError')),
+      REQUEST_TIMEOUT_MS,
+    )
 
     return fetchHomeBundle(target, withSources, controller.signal)
       .then((payload) => {
@@ -174,14 +169,15 @@ export function useHomeBundle(location, { withSources = false } = {}) {
         }
       })
       .catch((fetchError) => {
-        if (controller.signal.aborted || fetchError.name === 'AbortError') return
+        if (requestRef.current !== controller || fetchError.name === 'AbortError') return
         setState({
           key: targetKey,
           bundle: readKnownBundle(targetKey, OFFLINE_MAX_AGE_MS),
           loading: false,
-          error: fetchError.message,
+          error: failureMessage(fetchError),
         })
       })
+      .finally(() => clearTimeout(timeout))
   }, [withSources])
 
   useEffect(() => {

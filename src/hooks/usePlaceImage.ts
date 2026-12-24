@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { apiUrl } from '@/lib/apiBase'
+import { IMAGE_CACHE_KEY } from '@/config/placeImage'
+import { placeImageUrl, takePrefetched } from '@/lib/headPrefetch'
 
-const IMAGE_LOOKUP_VERSION = 'v22';
-const CACHE_KEY = `smirkpocasi:place-image:${IMAGE_LOOKUP_VERSION}`;
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORED_IMAGES = 30;
 
@@ -23,7 +22,7 @@ function cacheKey(location) {
 
 function readStoredImages() {
   try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY)) || {};
+    return JSON.parse(localStorage.getItem(IMAGE_CACHE_KEY)) || {};
   } catch {
     return {};
   }
@@ -44,9 +43,9 @@ function storeImage(key, data) {
     .sort(([, a]: [string, any], [, b]: [string, any]) => b.updatedAt - a.updatedAt)
     .slice(0, MAX_STORED_IMAGES);
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    localStorage.setItem(IMAGE_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
   } catch {
-    localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(IMAGE_CACHE_KEY);
   }
 }
 
@@ -55,7 +54,7 @@ function removeOldImageCaches() {
   oldCachesRemoved = true;
   try {
     Object.keys(localStorage)
-      .filter((key) => key.startsWith('smirkpocasi:place-image:') && key !== CACHE_KEY)
+      .filter((key) => key.startsWith('smirkpocasi:place-image:') && key !== IMAGE_CACHE_KEY)
       .forEach((key) => localStorage.removeItem(key));
   } catch {
     // Cache cleanup is best-effort; a blocked storage should not break weather data.
@@ -63,13 +62,9 @@ function removeOldImageCaches() {
 }
 
 async function fetchImage(key, location) {
-  const params = new URLSearchParams({
-    lat: String(location.lat),
-    lon: String(location.lon),
-    name: location.fullName || location.name || '',
-    version: IMAGE_LOOKUP_VERSION,
-  });
-  const response = await fetch(apiUrl(`/api/place-image?${params}`));
+  const url = placeImageUrl(location);
+  const prefetched = await takePrefetched('image', url)?.catch(() => null);
+  const response = prefetched?.ok ? prefetched : await fetch(url);
   if (!response.ok) throw new Error('Obrázek místa se nepodařilo načíst.');
   const image = await response.json();
   const data = image?.imageUrl ? image : null;

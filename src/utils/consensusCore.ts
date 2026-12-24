@@ -246,19 +246,6 @@ export function publicSource(provider, value, status) {
   };
 }
 
-export function pendingSources() {
-  return PROVIDERS
-    .filter((provider) => provider.enabled)
-    .map((provider) => ({
-      id: provider.id,
-      name: provider.name,
-      type: provider.type,
-      url: resolveProviderUrl(provider),
-      attribution: provider.attribution,
-      status: 'pending'
-    }));
-}
-
 export function locationInCoverage(provider, location) {
   const coverage = provider.coverage;
   if (!coverage) return true;

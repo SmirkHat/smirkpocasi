@@ -465,7 +465,7 @@ export default function NerdZone({
   const panelId = 'nerd-zone-panel';
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border bg-card/48 backdrop-blur-xl backdrop-saturate-150">
+    <div className="overflow-hidden rounded-xl border border-border bg-card/48">
       <Button
         type="button"
         variant="ghost"
