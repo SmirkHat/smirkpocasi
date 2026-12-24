@@ -80,12 +80,13 @@ function Detail({
 }
 
 function AirQualityDetail({ aqi }) {
-  // Two scales: the word comes from the Czech index, the number from the European one.
+  // The word is the class ČHMÚ reports. The number is ours: that class placed on the European scale and
+  // averaged with the CAMS model, so it must not be called the European index itself.
   const label = aqi.label ?? europeanAqiLabel(aqi.aqi) ?? '—';
   const readings = [
     aqi.pm25 == null ? null : `PM2,5 ${formatDecimal(aqi.pm25)} µg/m³`,
     aqi.pm10 == null ? null : `PM10 ${formatDecimal(aqi.pm10)} µg/m³`,
-    aqi.aqi == null ? null : `evropský index EAQI ${aqi.aqi}`,
+    aqi.aqi == null ? null : `náš odhad na evropské stupnici EAQI ${aqi.aqi}`,
   ].filter(Boolean);
 
   return (
