@@ -82,7 +82,7 @@
       "name": "Lokace",
       "short_name": "Lokace",
       "description": "Nastavení místa",
-      "url": "/settings?utm_source=pwa_shortcut",
+      "url": "/?utm_source=pwa_shortcut&utm_content=lokace",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }
   ]

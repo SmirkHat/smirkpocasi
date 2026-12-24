@@ -1,9 +1,20 @@
 import { useEffect } from 'react'
 import { watchShell } from '@/lib/shellHealth'
+import { useUiStore } from '@/store/uiStore'
 import { whenIdle } from '@/utils/whenIdle'
 
 /** Client-only extras. SW registration lives in __root.tsx head (PWABuilder-visible). */
 export function PwaRegister() {
+  const openLocationPicker = useUiStore((state) => state.openLocationPicker)
+
+  useEffect(() => {
+    // The "Lokace" shortcut of the installed app. Named utm_*, because the worker ignores those
+    // parameters and can open the page from its cache.
+    if (new URLSearchParams(window.location.search).get('utm_content') !== 'lokace') return
+    window.history.replaceState(window.history.state, '', window.location.pathname)
+    openLocationPicker()
+  }, [openLocationPicker])
+
   useEffect(() => {
     // After the load event: that is when the head script registers the worker.
     const start = () => whenIdle(() => void watchShell())
