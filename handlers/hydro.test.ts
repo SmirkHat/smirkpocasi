@@ -108,6 +108,52 @@ describe('Czech flood levels', () => {
   })
 })
 
+describe('river level forecast', () => {
+  const row = (dt: string, value: number) => ({ dt, value })
+  const stationFile = (heights: number[], flows: number[]) => {
+    const ahead = (values: number[]) => values.map((value, day) => row(`2026-12-${25 + day}T06:00:00Z`, value))
+    return {
+      objList: [
+        {
+          tsList: [
+            { tsConID: 'H', tsData: [row('2026-12-24T22:10:00Z', 340)] },
+            { tsConID: 'Q', tsData: [row('2026-12-24T22:10:00Z', 1.5)] },
+            { tsConID: 'H_F', tsData: [row('2026-12-24T12:00:00Z', 338), ...ahead(heights)] },
+            { tsConID: 'Q_F', tsData: [row('2026-12-24T12:00:00Z', 1.4), ...ahead(flows)] },
+          ],
+        },
+      ],
+    }
+  }
+  const bakovWith = async (file: unknown, gauge = GAUGES[0]) => {
+    const requested: string[] = []
+    const payload = await hydroAt(50.48, 14.93, (url) => {
+      requested.push(url)
+      if (url.includes('meta1.json')) return { data: { data: { values: [gauge] } } }
+      return url.includes('/now/data/') ? file : undefined
+    })
+    return { forecast: payload.profiles[0].forecast, requested }
+  }
+
+  it('comes from the file with the measurements, with the flood level it reaches', async () => {
+    const { forecast, requested } = await bakovWith(stationFile([420, 515, 470], [90, 180, 140]))
+    expect(forecast).toMatchObject({ issuedAt: '2026-12-24T12:00:00Z', peak: { t: '2026-12-26T06:00:00Z', v: 515 }, floodLevel: 2 })
+    expect(requested.filter((url) => url.includes('opendata.chmi.cz/hydrology/now/data'))).toHaveLength(1)
+  })
+
+  it('is judged by flow where the gauge is', async () => {
+    const byFlow = [...GAUGES[0]]
+    byFlow[6] = 'Q'
+    expect((await bakovWith(stationFile([345, 350, 345], [90, 160, 140]), byFlow)).forecast.floodLevel).toBe(1)
+  })
+
+  it('is missing, and nothing else, for a gauge without one', async () => {
+    const file = stationFile([], [])
+    file.objList[0].tsList = file.objList[0].tsList.slice(0, 2)
+    expect((await bakovWith(file)).forecast).toBeNull()
+  })
+})
+
 describe('foreign gauges', () => {
   it('drops readings that are hours old or not in centimetres, and claims no flood stage', async () => {
     const stations = [

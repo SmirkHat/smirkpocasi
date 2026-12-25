@@ -1,5 +1,6 @@
 import { parsePragueTime } from '../src/utils/weatherMath';
 import { parseCoordinates } from './coordinates';
+import { heightForecast, highestAhead } from './riverForecast';
 import {
   fetchEaMapStations,
   fetchEaNearby,
@@ -257,14 +258,21 @@ async function loadStationFile(objID) {
   return response.json();
 }
 
+/** The highest flood level counts, whether the gauge is judged by height or by flow. */
+function officialForecast(station, rowsOf, height, time) {
+  const forecast = heightForecast(rowsOf('H_F'), { time, height }, station.spaLimits);
+  if (!forecast) return null;
+  const { floodLevel } = officialFloodState(station, forecast.peak.v, highestAhead(rowsOf('Q_F'))?.v);
+  return { ...forecast, floodLevel };
+}
+
 async function fetchOpenDataStation(station) {
   try {
     const { objID } = station;
     const json = await sharedRun(`hydro-${objID}`, station, () => loadStationFile(objID), expiresAfter(STATION_TTL));
     const series = json.objList?.[0]?.tsList || [];
-    const heightSeries = series.find((s) => s.tsConID === 'H')?.tsData || [];
-    const flowSeries = series.find((s) => s.tsConID === 'Q')?.tsData || [];
-    const tempSeries = series.find((s) => s.tsConID === 'TH')?.tsData || [];
+    const rowsOf = (id) => series.find((s) => s.tsConID === id)?.tsData || [];
+    const [heightSeries, flowSeries, tempSeries] = ['H', 'Q', 'TH'].map(rowsOf);
     if (!heightSeries.length && !flowSeries.length && !tempSeries.length) return null;
 
     const latestHeight = heightSeries[heightSeries.length - 1];
@@ -287,6 +295,7 @@ async function fetchOpenDataStation(station) {
       time,
       ...officialFloodState(station, height, flow),
       history: mapHeightHistory(heightSeries),
+      forecast: officialForecast(station, rowsOf, height, latestHeight?.dt ?? null),
       source: 'opendata',
       attribution: 'ČHMÚ OpenData HPPS',
       country: 'CZ',
