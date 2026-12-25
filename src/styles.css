@@ -399,6 +399,34 @@ input {
   }
 }
 
+/* In the middle of the screen where the browser cannot place it by its button. */
+.source-popover {
+  flex-direction: column;
+  width: min(20rem, calc(100vw - 2rem));
+  max-height: min(24rem, calc(100dvh - 2rem));
+  margin: auto;
+  padding: --spacing(3) --spacing(3.5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
+
+  &:popover-open {
+    display: flex;
+  }
+
+  /* Under the button or above it, wherever there is more room, and never past the edge of the screen. */
+  @supports (position-area: bottom) {
+    margin: --spacing(1) --spacing(4);
+    max-height: min(24rem, calc(100% - --spacing(4)));
+    position-area: bottom span-all;
+    justify-self: anchor-center;
+    position-try-fallbacks: flip-block;
+    position-try-order: most-height;
+  }
+}
+
 /* Stagger reveal pro sekce feedu — zpoždění se řídí přes [animation-delay:*] utility. */
 @keyframes rise {
   from {

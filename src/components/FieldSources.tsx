@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { cn } from '@/lib/utils'
 
 export type FieldSourceEntry = {
@@ -9,24 +9,23 @@ export type FieldSourceEntry = {
   weight?: number
 }
 
-function sourceFaviconUrl(url?: string | null) {
-  if (!url) return null
+const SHOWN_ICONS = 3
+
+function sourceHost(url?: string | null) {
   try {
-    const host = new URL(url).hostname
-    if (!host) return null
-    return `https://icons.duckduckgo.com/ip3/${host}.ico`
+    return url ? new URL(url).hostname : null
   } catch {
     return null
   }
 }
 
-function SourceFavicon({ url, name }: { url?: string | null; name: string }) {
+function SourceFavicon({ url, name, className }: { url?: string | null; name: string; className?: string }) {
   const [failed, setFailed] = useState(false)
-  const src = sourceFaviconUrl(url)
-  if (!src || failed) {
+  const host = sourceHost(url)
+  if (!host || failed) {
     return (
       <span
-        className="inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm bg-muted text-[0.5rem] font-bold text-muted-foreground"
+        className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[0.5rem] font-bold text-muted-foreground', className)}
         aria-hidden="true"
       >
         {(name || '?').slice(0, 1).toUpperCase()}
@@ -36,59 +35,112 @@ function SourceFavicon({ url, name }: { url?: string | null; name: string }) {
 
   return (
     <img
-      src={src}
+      src={`https://icons.duckduckgo.com/ip3/${host}.ico`}
       alt=""
-      width={14}
-      height={14}
+      width={16}
+      height={16}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      className="size-3.5 shrink-0 rounded-sm"
+      className={cn('size-4 shrink-0 rounded-full bg-background', className)}
       onError={() => setFailed(true)}
     />
   )
 }
 
-function formatEntryTitle(entry: FieldSourceEntry, formatValue?: (value: number) => string) {
-  const raw = entry.value
-  if (raw == null || !Number.isFinite(Number(raw))) return entry.name
-  const formatted = formatValue ? formatValue(Number(raw)) : String(raw)
-  return `${entry.name}: ${formatted}`
+export function sourceCount(count: number) {
+  return `${count} ${count === 1 ? 'zdroj' : count < 5 ? 'zdroje' : 'zdrojů'}`
 }
 
-/** Tiny provider chips for a consensus field (nerd breakdown mode). */
+/** One entry of each website, so that fifteen models from Open-Meteo do not show the same icon three times. */
+export function iconEntries(sources: FieldSourceEntry[]) {
+  const byHost = new Map(sources.map((entry) => [sourceHost(entry.url) ?? entry.id, entry]))
+  return [...byHost.values()].slice(0, SHOWN_ICONS)
+}
+
+const hasValue = (entry: FieldSourceEntry) => entry.value != null && Number.isFinite(Number(entry.value))
+
+/** From the highest value down: the odd ones out are then at the ends. */
+export function byValue(sources: FieldSourceEntry[]) {
+  return [...sources].sort((a, b) => Number(hasValue(b)) - Number(hasValue(a)) || Number(b.value) - Number(a.value) || a.name.localeCompare(b.name, 'cs'))
+}
+
+function SourceList({ sources, formatValue }: { sources: FieldSourceEntry[]; formatValue: (value: number) => string }) {
+  return (
+    <ul className="-mr-2 min-h-0 divide-y divide-border/60 overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+      {byValue(sources).map((entry) => (
+        <li key={entry.id} className="flex items-center gap-2.5 py-1.5 text-sm">
+          <SourceFavicon name={entry.name} url={entry.url} />
+          <span className="min-w-0 flex-1 break-words">{entry.name}</span>
+          {hasValue(entry) ? <span className="shrink-0 font-semibold tabular-nums">{formatValue(Number(entry.value))}</span> : null}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/**
+ * How many sources stand behind a value; one tap lists them with what each of them says. The list is the browser's own
+ * popover: it closes on Escape or a tap elsewhere, moves nothing on the page and needs no library.
+ */
 export function FieldSources({
+  label,
   sources,
-  formatValue,
+  formatValue = String,
   className,
 }: {
+  label: string
   sources?: FieldSourceEntry[] | null
   formatValue?: (value: number) => string
   className?: string
 }) {
+  const id = useId()
+  const [open, setOpen] = useState(false)
   if (!sources?.length) return null
 
-  const summary = sources.map((entry) => formatEntryTitle(entry, formatValue)).join(' · ')
-
+  const anchor = `--${id.replace(/[^a-z0-9]/gi, '')}`
   return (
-    <ul
-      className={cn('mt-1 flex max-w-full flex-wrap items-center gap-1', className)}
-      aria-label={`Zdroje: ${summary}`}
-      title={summary}
-    >
-      {sources.map((entry) => {
-        const label = formatEntryTitle(entry, formatValue)
-        return (
-          <li key={entry.id} className="min-w-0" title={label} aria-label={label}>
-            <span className="inline-flex items-center gap-0.5 rounded-sm border border-border/60 bg-background/50 px-1 py-0.5">
-              <SourceFavicon name={entry.name} url={entry.url} />
-              <span className="max-w-16 truncate text-[0.625rem] leading-none text-muted-foreground">
-                {entry.name}
-              </span>
-            </span>
-          </li>
-        )
-      })}
-    </ul>
+    <>
+      <button
+        type="button"
+        popoverTarget={id}
+        aria-haspopup="dialog"
+        className={cn(
+          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none transition-colors hover:bg-foreground/7 hover:text-foreground active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
+          className,
+        )}
+        style={{ anchorName: anchor } as CSSProperties}
+      >
+        <span className="flex -space-x-1" aria-hidden="true">
+          {iconEntries(sources).map((entry) => (
+            <SourceFavicon key={entry.id} name={entry.name} url={entry.url} className="ring-2 ring-card" />
+          ))}
+        </span>
+        {/* The page's own rule for buttons sets their font size, so the small one has to sit inside. */}
+        <span className="text-xs">
+          {sourceCount(sources.length)}
+          <span className="sr-only">, {label}</span>
+        </span>
+      </button>
+      <div
+        id={id}
+        popover="auto"
+        role="dialog"
+        aria-label={`${label}: ${sourceCount(sources.length)}`}
+        className="source-popover"
+        style={{ positionAnchor: anchor } as CSSProperties}
+        onToggle={(event) => setOpen(event.newState === 'open')}
+      >
+        {open ? (
+          <>
+            <p className="flex items-baseline justify-between gap-3 pb-1.5">
+              <span className="font-semibold">{label}</span>
+              <span className="text-xs text-muted-foreground">{sourceCount(sources.length)}</span>
+            </p>
+            <SourceList sources={sources} formatValue={formatValue} />
+          </>
+        ) : null}
+      </div>
+    </>
   )
 }

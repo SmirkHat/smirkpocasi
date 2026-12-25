@@ -184,9 +184,9 @@ export function HeroError({ message, onRetry }: { message: string; onRetry: () =
 function SourceRow({ label, sources }: { label: string; sources?: FieldSourceEntry[] | null }) {
   if (!sources?.length) return null;
   return (
-    <div className="mt-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <FieldSources formatValue={formatTemperature} sources={sources} />
+    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+      {label}
+      <FieldSources label={label} formatValue={formatTemperature} sources={sources} />
     </div>
   );
 }
@@ -253,8 +253,12 @@ export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources
     <div className={PANEL_CLASS}>
       {outlook ? <RainLine outlook={outlook} /> : null}
       {children}
-      <SourceRow label="Zdroje teploty" sources={temperatureSources} />
-      <SourceRow label="Zdroje pocitové teploty" sources={feelsLikeSources} />
+      {temperatureSources?.length || feelsLikeSources?.length ? (
+        <div className="mt-2 flex flex-wrap gap-x-6">
+          <SourceRow label="Teplota" sources={temperatureSources} />
+          <SourceRow label="Pocitová teplota" sources={feelsLikeSources} />
+        </div>
+      ) : null}
     </div>
   );
 }
