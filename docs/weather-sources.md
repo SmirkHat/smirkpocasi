@@ -100,7 +100,7 @@ The ForecastWatch table from the Živě.cz article ranks global forecast provide
 | Source | Data | Free tier | CORS | Notes |
 | --- | --- | --- | --- | --- |
 | WeatherAPI.com | Forecast, astronomy, marine, geolocation | Large free tier reported | Yes | Good optional self-host integration; users report it is easy to use. |
-| Visual Crossing | Forecast and historical timeline | No free tier currently | Yes | Strong history/timeline product, but not suitable for default or optional free setup. |
+| Visual Crossing | Forecast and historical timeline | 1,000 records a day, one 15-day forecast counts as one | Yes | Free plan again (checked 25 December 2026). The terms allow storing, commercial use and showing results calculated from the data, with a visible credit and link. Raw values must not be available through an API, so it would have to stay out of `/api/home`. Needs a key from the owner. Accuracy unknown, no archive: benchmark first. |
 | Windy.com Point Forecast | Forecast model data | Testing key only for development; production is paid | Server-side recommended | Not suitable as a default consensus source. The testing tier intentionally returns modified/shuffled data, and the professional tier is paid. |
 | Windy.com Map Forecast | Map layers | Testing tier, paid production | Browser SDK | Better for a map/radar experience than raw consensus data. |
 | The Weather Channel / The Weather Company | Forecast, radar, alerts | Commercial | Unknown | Rank 2 in the ForecastWatch table. Strong but proprietary/enterprise. |
@@ -273,5 +273,5 @@ The app normalizes provider output and fills safe missing fields where the sourc
 | Počasí.cz / Seznam `wapi` | Undocumented/internal API. Technically easy to consume, but not safe as a default source until Seznam’s usage terms and attribution requirements are confirmed. |
 | Tomorrow.io | Strict free limits and mixed accuracy reports. |
 | Weatherbit | Better saved for AQI scope; not a top forecast source in benchmark. |
-| Visual Crossing | No current free tier. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
+| Visual Crossing | Needs a key and its accuracy is unknown. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
 | Meteomatics, Meteoblue, Oikolab, GribStream | Powerful but better suited for paid/server-side ingestion features. |
