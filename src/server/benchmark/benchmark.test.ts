@@ -294,6 +294,18 @@ describe('slovak stations in the report', () => {
   })
 })
 
+describe('candidate sources in the report', () => {
+  it('ranks a forecast, but not the edges of a range', () => {
+    const scoreCell = (source: string): ScoreCell => ({
+      dataset: 'live', month: '2026-12', station: '11518', source, field: 'temperature', bucket: 3, ...emptyCounts(), n: 10, sumAbs: 10,
+    })
+    const db = openBenchmarkDb(':memory:')
+    saveScores(db, new Map(['mosmix', 'claef_p10', 'claef_p50', 'claef_p90'].map((source) => [source, scoreCell(source)])))
+    const { sources } = benchmarkReport(db, { dataset: 'live', field: 'temperature', station: null, month: null })
+    expect(sources.map(({ name }) => name).sort()).toEqual(['DWD MOSMIX', 'GeoSphere C-LAEF ansámbl, střed'])
+  })
+})
+
 describe('sources the page does not merge', () => {
   const ownSeries = (provider: { id: string; name: string; weight: number }, raw: unknown) => {
     const verified = seriesToVerify(provider, { raw })

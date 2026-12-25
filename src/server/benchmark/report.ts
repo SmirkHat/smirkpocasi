@@ -1,5 +1,5 @@
 import { PROVIDERS } from '../../config/providers'
-import { CANDIDATE_SOURCES } from './candidates'
+import { CANDIDATE_SOURCES, isRangeEdge } from './candidates'
 import {
   DERIVED_SOURCE_NAMES,
   HORIZON_GROUPS,
@@ -152,6 +152,7 @@ export function benchmarkReport(
   const reference = scoped.filter((cell) => cell.source === SOURCE_CONSENSUS_OPEN)
   const bySource = new Map<string, ScoreCell[]>()
   for (const cell of scoped) {
+    if (isRangeEdge(cell.source)) continue
     const list = bySource.get(cell.source) ?? []
     list.push(cell)
     bySource.set(cell.source, list)
