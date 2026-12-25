@@ -199,6 +199,7 @@ export default function HomePage() {
             image={placeImage}
             credit={photoCredit(placeImage)}
             now={now}
+            clear={weatherCode != null && weatherCode <= 2}
             state={showPageSkeleton ? 'loading' : nothingLoaded ? 'failed' : 'ready'}
             staleSince={home.offline ? home.updatedAt : null}
             current={

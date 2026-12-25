@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import { HeroLandscape } from './HeroLandscape';
 import { NextHoursSkeleton } from './NextHours';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
@@ -36,6 +37,21 @@ function CreditLine({ image, credit }) {
 function darkness({ lat, lon }: { lat?: number; lon?: number }, now: number) {
   if (lat == null || lon == null) return 0;
   return Math.min(1, Math.max(0, (2 - sunElevation(now, lat, lon)) / 9));
+}
+
+type HeroImage = { imageUrl?: string; pageUrl?: string; fileUrl?: string } | null;
+
+/** The photo; a drawn landscape where the place has none; plain dark while that is not known yet. */
+function HeroPicture({ image, credit, location, now, clear }: {
+  image?: HeroImage
+  credit?: string | null
+  location?: { lat?: number; lon?: number } | null
+  now: number
+  clear: boolean
+}) {
+  const night = darkness(location ?? {}, now);
+  if (image?.imageUrl) return <HeroPhoto key={image.imageUrl} image={image} credit={credit} night={night} />;
+  return image === null ? <HeroLandscape clear={clear} night={night} /> : null;
 }
 
 /** Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. */
@@ -279,12 +295,15 @@ export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources
  * component for every state of the page: a hero of its own for each would take the place name away in the moment when
  * the closing dialog gives the keyboard focus back to it.
  */
-export default function WeatherHero({ location, image, credit, now, state, staleSince = null, current, children }: {
+export default function WeatherHero({ location, image, credit, now, clear, state, staleSince = null, current, children }: {
   /** Null until the saved place has been read. */
   location?: any
-  image?: any
+  /** Null when the place has none, undefined until that is known. */
+  image?: HeroImage
   credit?: string | null
   now: number
+  /** The sky of the landscape that stands in for a missing photo. */
+  clear: boolean
   state: 'loading' | 'failed' | 'ready'
   /** Set when the last request failed and these are saved numbers. */
   staleSince?: string | null
@@ -300,9 +319,9 @@ export default function WeatherHero({ location, image, credit, now, state, stale
   return (
     <HeroFrame aria-busy={isLoading || undefined} aria-label={isLoading ? 'Načítání aktuálního počasí' : `Počasí pro ${placeName}`}>
       <div className={PHOTO_CLASS}>
-        {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} night={darkness(location ?? {}, now)} /> : null}
+        <HeroPicture image={image} credit={credit} location={location} now={now} clear={clear} />
         <div className={PHOTO_TEXT_CLASS}>
-          <div className={SCRIM_CLASS} aria-hidden="true" />
+          {image === undefined ? null : <div className={SCRIM_CLASS} aria-hidden="true" />}
           {location ? (
             <PlaceName placeName={placeName}>
               {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
