@@ -7,7 +7,7 @@ const MINUTE_MS = 60 * 1000;
 /** Temperature changes every 20 minutes and comes out 41 minutes after the measurement. */
 const TEMPERATURE_STEP_MS = 20 * MINUTE_MS;
 const TEMPERATURE_DELAY_MS = 41 * MINUTE_MS;
-/** Some thermometers have been silent for months, but stay in the file with their last value. */
+/** Some sensors have been silent for months, but stay in the file with their last value. */
 const MAX_AGE_MS = 90 * MINUTE_MS;
 const NEARBY_THERMOMETERS = 3;
 const NEARBY_DISTANCE_KM = 50;
@@ -35,11 +35,27 @@ function utcTime(value) {
   return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
 
+function isRecent(time) {
+  return time !== null && Date.now() - Date.parse(time) <= MAX_AGE_MS;
+}
+
 /** "SZKLARSKA PORĘBA" → "Szklarska Poręba", "ŚWIERADÓW-ZDRÓJ II" → "Świeradów-Zdrój II". */
 function readableName(name) {
   return name.trim().toLowerCase()
     .replace(/(?<=^|[\s-])\p{L}/gu, (letter) => letter.toUpperCase())
     .replace(/(?<=\s)Ii+$/, (numeral) => numeral.toUpperCase());
+}
+
+/** One sensor of a station can fail alone: Tarnów sent the humidity of June with the temperature of December. */
+const OTHER_VALUES = {
+  humidity: 'wilgotnosc_wzgledna',
+  windSpeed: 'wiatr_srednia_predkosc',
+  windDirection: 'wiatr_kierunek',
+  windGust: 'wiatr_poryw_10min',
+};
+
+function recentValues(others) {
+  return Object.fromEntries(others.map(({ name, value, time }) => [name, isRecent(time) ? value : null]));
 }
 
 function readStation(row) {
@@ -51,10 +67,7 @@ function readStation(row) {
     altitude: num(row.wysokosc_npm),
     time: utcTime(row.temperatura_powietrza_data),
     temperature: num(row.temperatura_powietrza),
-    humidity: num(row.wilgotnosc_wzgledna),
-    windSpeed: num(row.wiatr_srednia_predkosc),
-    windDirection: num(row.wiatr_kierunek),
-    windGust: num(row.wiatr_poryw_10min),
+    others: Object.entries(OTHER_VALUES).map(([name, key]) => ({ name, value: num(row[key]), time: utcTime(row[`${key}_data`]) })),
   };
   // Without its altitude the frost of a summit would pass for the air in the valley.
   return [station.lat, station.lon, station.altitude, station.time, station.temperature].includes(null) ? [] : [station];
@@ -91,8 +104,8 @@ export default async function handler(req, res) {
   try {
     const { stations } = await polishStations.current();
     const measured = stations
-      .filter(({ time }) => Date.now() - Date.parse(time) <= MAX_AGE_MS)
-      .map((station) => ({ ...station, distance: distanceKm(lat, lon, station.lat, station.lon) }))
+      .filter(({ time }) => isRecent(time))
+      .map(({ others, ...station }) => ({ ...station, ...recentValues(others), distance: distanceKm(lat, lon, station.lat, station.lon) }))
       .sort((a, b) => a.distance - b.distance);
     const nearest = measured[0];
     if (!nearest) throw new Error('Žádná IMGW stanice s daty.');
