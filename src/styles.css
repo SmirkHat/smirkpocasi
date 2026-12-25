@@ -471,4 +471,17 @@ input {
   html {
     @apply font-sans;
   }
+  /* A touch screen has no hover, so a press used to show nothing until something happened. It answers at once
+     and fades out. */
+  button,
+  a[href],
+  [role="tab"] {
+    transition: opacity 0.15s;
+  }
+  button:active:not(:disabled),
+  a[href]:active,
+  [role="tab"]:active {
+    opacity: 0.65;
+    transition: none;
+  }
 }
