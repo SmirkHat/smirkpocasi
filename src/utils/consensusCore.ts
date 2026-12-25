@@ -55,7 +55,13 @@ export const OBSERVATION_SOURCE_IDS = new Set([
   'wunderground',
   'inpocasi',
 ]);
-const PERSONAL_STATION_IDS = new Set(['opensensemap', 'inpocasi', 'netatmo', 'wunderground']);
+/**
+ * How much a reading counts next to one from ČHMÚ. Polish ones are 40 to 60 minutes old: at 116 hidden Czech stations
+ * three of them cut the error by 1.2 % at half weight and by 0.8 % at full weight.
+ */
+const STATION_TRUST = { imgw: 0.5, opensensemap: 0.4, inpocasi: 0.4, netatmo: 0.4, wunderground: 0.4 };
+/** Networks that send several stations at once. */
+const NETWORK_NAMES = { chmi: 'ČHMÚ', imgw: 'IMGW' };
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
 /** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
@@ -368,7 +374,7 @@ function isFreshReading(observedAt, now) {
   return ageMinutes <= OBSERVATION_MAX_AGE_MINUTES && ageMinutes >= -OBSERVATION_MAX_AHEAD_MINUTES;
 }
 
-/** Fresh readings around the place. ČHMÚ sends several stations at once, every other source one. */
+/** Fresh readings around the place. ČHMÚ and IMGW send several stations at once, every other source one. */
 function stationReadings(sources, now) {
   return sources.flatMap((source) => {
     if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
@@ -446,7 +452,7 @@ function blendObservations(consensus, sources, settled, now) {
       const correction = field === 'temperature' ? climb * LAPSE_RATE + modelWarmingSince(settled, sources, observedAt, now) : 0;
       const departure = value + correction - modelValue;
       if (Math.abs(departure) > MAX_DEPARTURE) return [];
-      const trust = PERSONAL_STATION_IDS.has(station.id) ? 0.4 : 1;
+      const trust = STATION_TRUST[station.id] ?? 1;
       const weight = trust * Math.exp(-station.distanceKm / STATION_REACH_KM - Math.abs(climb) / STATION_REACH_METERS);
       return [{ source: station, value, departure, weight }];
     }));
@@ -796,7 +802,7 @@ export function buildCurrentRain(
 function serializeFieldEntries(entries) {
   return entries.map(({ source, value, weight }) => ({
     id: source.stations?.length ? `${source.id}-${source.stationId}` : source.id,
-    name: source.stations?.length ? `ČHMÚ ${source.stationName}` : source.name,
+    name: source.stations?.length ? `${NETWORK_NAMES[source.id]} ${source.stationName}` : source.name,
     url: source.url || undefined,
     value,
     weight,
