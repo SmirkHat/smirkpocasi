@@ -269,6 +269,8 @@ export default function HomePage() {
                 fieldSources={fieldSources}
                 sunrise={sunrise}
                 sunset={sunset}
+                timeZone={timeZone}
+                now={now}
               />
             )}
           </section>
@@ -291,6 +293,8 @@ export default function HomePage() {
             showFieldSources={showFieldSources}
             onShowFieldSourcesChange={setShowFieldSources}
             fieldSourcesError={showFieldSources && home.forecast ? home.error : null}
+            timeZone={timeZone}
+            now={now}
           />
         </div>
       )}

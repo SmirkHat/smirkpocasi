@@ -26,6 +26,7 @@ import {
   formatWindDirection
 } from '../utils/formatters';
 import { getWeatherInfo } from '../utils/weatherCodes';
+import { pragueMinutesInZone } from '../utils/weatherMath';
 
 const observationSourceIds = new Set([
   'opensensemap',
@@ -475,6 +476,8 @@ export default function NerdZone({
   showFieldSources = false,
   onShowFieldSourcesChange,
   fieldSourcesError = null,
+  timeZone,
+  now,
 }: {
   consensus?: any
   updatedAt?: string | null
@@ -484,9 +487,16 @@ export default function NerdZone({
   onShowFieldSourcesChange?: (enabled: boolean) => void
   /** Set when the switch is on but the answer with the sources did not come. */
   fieldSourcesError?: string | null
+  timeZone: string
+  now: number
 }) {
   const [open, setOpen] = useState(false);
-  const rows = getApiRows(consensus);
+  const onLocalClock = (minutes) => (typeof minutes === 'number' ? pragueMinutesInZone(minutes, timeZone, now) : minutes);
+  const rows = getApiRows(consensus).map((source) => ({
+    ...source,
+    sunrise: onLocalClock(source.sunrise),
+    sunset: onLocalClock(source.sunset),
+  }));
   const okCount = rows.filter((source) => source.status === 'ok').length;
   const includedCount = rows.filter((source) => source.included).length;
   const unavailableCount = rows.filter((source) => source.status !== 'ok' && source.status !== 'pending').length;
