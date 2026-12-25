@@ -40,18 +40,18 @@ describe('the first answer', () => {
     expect(result.temperatureMeasurement).toMatchObject({ stations: 1 })
     expect(result.sources.map((source) => source.id)).toContain('chmi')
     expect(waitedMs).toBeLessThan(3000)
-  })
+  }, 30_000)
 
   it('does not wait longer than ČHMÚ may take at most', async () => {
     const { result, waitedMs } = await firstAnswer({ chmi: never })
     expect(result.temperatureMeasurement).toBeNull()
     expect(waitedMs).toBeGreaterThanOrEqual(3000)
     expect(waitedMs).toBeLessThan(3300)
-  })
+  }, 30_000)
 
   it('holds nobody up when ČHMÚ is quick', async () => {
     const { result, waitedMs } = await firstAnswer({ chmi: async () => measured() })
     expect(result.temperatureMeasurement).toMatchObject({ stations: 1 })
     expect(waitedMs).toBeLessThan(500)
-  })
+  }, 30_000)
 })

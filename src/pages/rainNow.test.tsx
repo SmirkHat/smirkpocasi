@@ -1,0 +1,52 @@
+import { renderToString } from 'react-dom/server'
+import { afterEach, expect, it, vi } from 'vitest'
+import { runLegacyJson } from '../server/runLegacyHandler'
+import { MIDNIGHT, PRAHA, upstreams } from '../server/upstreams.testing'
+import HomePage from './HomePage'
+
+const home = vi.hoisted(() => ({ current: null as any }))
+vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }) => children,
+  ClientOnly: ({ fallback }) => fallback,
+  useNavigate: () => () => undefined,
+  useRouterState: () => '/',
+  useLocation: () => ({ pathname: '/' }),
+}))
+
+/** 10:52 in Praha. */
+const NOW = MIDNIGHT + (10 * 60 + 52) * 60_000
+
+afterEach(() => vi.useRealTimers())
+
+/** What visitors get while the radar shows rain and every model promises the same chance of it. */
+async function answersWith(promised: number, wetRadar = true) {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.stubGlobal('fetch', upstreams({ now: NOW, wetRadar, chance: () => promised }))
+  vi.resetModules()
+  const { default: handler } = await import('../../handlers/home')
+  const ask = (view: string) => runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>
+  return [await ask('compact'), await ask('full')].map((bundle) => {
+    home.current = { ...bundle, loading: false, error: null, offline: false }
+    const { currentRain, consensus } = bundle.consensus
+    return { state: currentRain.state, chance: consensus.precipitationProbability, code: consensus.weatherCode, page: renderToString(<HomePage />) }
+  })
+}
+
+// The page promises less than its sources, because they promise too much. 50 % from every model becomes 29 %.
+it('compares the chance with 40 % on the scale the page shows', async () => {
+  for (const { state, chance, code, page } of await answersWith(50)) {
+    expect(chance).toBeLessThan(40)
+    expect({ state, code }).toEqual({ state: 'unknown', code: 3 })
+    expect(page).not.toContain('Prší')
+  }
+  for (const { state, chance, code, page } of await answersWith(70)) {
+    expect(chance).toBeGreaterThan(40)
+    expect({ state, code }).toEqual({ state: 'raining', code: 61 })
+    expect(page).toContain('Prší')
+  }
+}, 30_000)
+
+it('believes a dry radar whatever the models promise', async () => {
+  for (const { state, code } of await answersWith(95, false)) expect({ state, code }).toEqual({ state: 'not-raining', code: 3 })
+}, 30_000)
