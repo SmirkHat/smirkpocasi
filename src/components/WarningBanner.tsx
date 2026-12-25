@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { HiChevronDown, HiExclamationTriangle } from 'react-icons/hi2';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
+import { warningStart } from '../utils/warningStart';
 
 /**
  * Names and colours of the levels as ČHMÚ publishes them. Its CAP feed sends yellow as Moderate.
@@ -25,6 +26,10 @@ const SEVERITY_ORDER = ['Extreme', 'Severe', 'Moderate', 'Minor', 'Unknown'];
 function severityRank(warning) {
   const rank = SEVERITY_ORDER.indexOf(warning.severity);
   return rank < 0 ? SEVERITY_ORDER.length : rank;
+}
+
+function startOf(warning) {
+  return Date.parse(warning.onset) || 0;
 }
 
 /** "Region (town1, town2, …)" → keep region + a few towns when the list is long. */
@@ -101,15 +106,19 @@ function MissingWarnings() {
 }
 
 /** One line above everything else, however many warnings there are; the details open under it. */
-export default function WarningBanner({ warnings, attribution, isMissing = false }) {
+export default function WarningBanner({ warnings, attribution, now, isMissing = false }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   if (!warnings?.length) return isMissing ? <MissingWarnings /> : null;
 
-  const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b));
+  const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b) || startOf(a) - startOf(b));
   const [worst] = sorted;
   const level = warningLevel(worst);
-  const title = sorted.length === 1 ? `Výstraha: ${warningName(worst)}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${sorted.map(warningName).join(', ')}`;
+  const names = sorted.map((warning) => {
+    const start = warningStart(warning.onset, now);
+    return start ? `${warningName(warning)} (${start})` : warningName(warning);
+  });
+  const title = sorted.length === 1 ? `Výstraha: ${names[0]}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${names.join(', ')}`;
 
   return (
     <section aria-label="Výstrahy ČHMÚ" className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">

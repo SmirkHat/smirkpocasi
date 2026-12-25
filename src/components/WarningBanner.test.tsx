@@ -2,10 +2,12 @@ import { renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import WarningBanner from './WarningBanner'
 
+const NOW = Date.parse('2026-12-24T18:00:00+01:00')
+
 const wind = { id: 'wind', headline: 'Silný vítr', severity: 'Moderate', areas: [] }
 
 function banner(props: { warnings: Array<typeof wind>; isMissing?: boolean }) {
-  const html = renderToString(<WarningBanner attribution={null} {...props} />)
+  const html = renderToString(<WarningBanner now={NOW} attribution={null} {...props} />)
   return { html, text: html.replace(/<[^>]*>/g, '') }
 }
 

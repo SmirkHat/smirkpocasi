@@ -19,7 +19,10 @@ const FEED = `<alert>
   ${info('Silný vítr', [['Ústecký kraj (Chomutov, Kadaň, Podbořany)', [4203, 4204, 4210]]])}
   ${info('Smogová situace', [['Aglomerace Praha', [1100]]])}
   ${info('Vydatný déšť', [['Středočeský kraj', [2109, 2114]]])}
-  ${info('Silné bouřky', [['Hlavní město Praha', [1100]]], { onset: '2026-12-24T15:00:00+01:00', expires: '2026-12-24T20:00:00+01:00' })}
+  ${info('Silné bouřky', [['Hlavní město Praha', [1100]]], { onset: '2026-12-25T03:00:00+01:00', expires: '2026-12-25T09:00:00+01:00' })}
+  ${info('Silné sněžení', [['Hlavní město Praha', [1100]]], { onset: '2026-12-26T09:00:00+01:00', expires: '2026-12-26T20:00:00+01:00' })}
+  ${info('Ledovka', [['Hlavní město Praha', [1100]]], { onset: '2026-12-26T06:00:00+01:00', expires: '2026-12-26T12:00:00+01:00' })}
+  ${info('Námraza', [['Hlavní město Praha', [1100]]], { onset: '2026-12-24T01:00:00+01:00', expires: '2026-12-24T07:00:00+01:00' })}
 </alert>`
 
 async function eventsAt(lat: number, lon: number) {
@@ -60,7 +63,11 @@ describe('warnings for a place', () => {
   })
 
   it('shows smog warnings, whose areas are not named after a region', async () => {
-    expect(await eventsAt(50.075, 14.438)).toEqual(['Smogová situace'])
+    expect(await eventsAt(50.075, 14.438)).toContain('Smogová situace')
+  })
+
+  it('announces what starts within 48 hours and drops what is over', async () => {
+    expect(await eventsAt(50.075, 14.438)).toEqual(['Smogová situace', 'Silné bouřky', 'Ledovka'])
   })
 
   it('shows nothing abroad', async () => {

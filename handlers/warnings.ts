@@ -3,6 +3,12 @@ import { orpCodeAt } from './orpAreas';
 
 const CAP_URL = 'https://vystrahy-cr.chmi.cz/data/XOCZ50_OKPR.xml';
 
+/**
+ * The page marks a warning that is not in force yet with its start. In nine files from days with warnings, 28 % of
+ * those still to come began more than 24 hours after they were issued, "Silná ledovka" among them, and none after 48.
+ */
+const AHEAD_MS = 48 * 60 * 60 * 1000;
+
 const SEVERITY_RANK = { Extreme: 4, Severe: 3, Moderate: 2, Minor: 1, Unknown: 0 };
 
 function textOf(block, tag) {
@@ -24,11 +30,10 @@ function parseCapTime(value) {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** Keep only warnings whose validity window covers "now" (same idea as the CHMI map current slice). */
-function isCurrentlyValid(warning, now) {
+function isValidNowOrSoon(warning, now) {
   const onsetMs = parseCapTime(warning.onset);
   const expiresMs = parseCapTime(warning.expires);
-  if (onsetMs != null && onsetMs > now) return false;
+  if (onsetMs != null && onsetMs > now + AHEAD_MS) return false;
   if (expiresMs != null && expiresMs <= now) return false;
   return true;
 }
@@ -100,7 +105,7 @@ export default async function handler(req, res) {
     const orpCode = Number.isFinite(lat) && Number.isFinite(lon) ? orpCodeAt(lat, lon) : null;
     const now = Date.now();
     const warnings = all
-      .filter((warning) => isCurrentlyValid(warning, now))
+      .filter((warning) => isValidNowOrSoon(warning, now))
       .map((warning) => ({
         ...warning,
         areas: warning.areas.filter((area) => area.orpCodes.includes(orpCode)).map((area) => area.name)
