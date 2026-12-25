@@ -7,6 +7,7 @@ import { openMeteoCurrentUntil } from '../src/api/normalizers/openmeteo'
 import { currentUntil } from '../src/api/normalizers/currentUntil'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
+import { fallenRainAt } from '../src/server/fallenRain'
 import { radarRainAhead } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
@@ -258,7 +259,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
   }
   const isCzech = inCzechia(lat, lon)
 
-  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, { patient, waitedMs }),
@@ -267,6 +268,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     optional(openWeatherMapPollution(location, query), 'OWM pollution'),
     // Without it the page reads rain from the hourly forecast, so a radar outage does not make the bundle partial.
     radarRainAhead(lat, lon),
+    isCzech ? fallenRainAt(lat, lon) : null,
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
@@ -282,6 +284,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
     consensus,
     radarRain,
+    fallenRain,
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,

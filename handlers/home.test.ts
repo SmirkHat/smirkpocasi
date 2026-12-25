@@ -6,6 +6,7 @@ const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
 const warningsHandler = vi.hoisted(() => vi.fn())
 const radar = vi.hoisted(() => vi.fn())
+const fallen = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -16,6 +17,7 @@ vi.mock('../src/server/runLegacyHandler', () => ({
   runLegacyJson: weather,
 }))
 vi.mock('../src/server/radarRain', () => ({ radarRainAhead: radar }))
+vi.mock('../src/server/fallenRain', () => ({ fallenRainAt: fallen }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
 vi.mock('./warnings', () => ({ default: warningsHandler }))
@@ -136,6 +138,17 @@ describe('/api/home memory cache', () => {
     expect(without.body.radarRain).toBeNull()
     expect(without.headers['X-Home-Cache']).toBe('MISS')
     expect((await call(handler, 49.77)).headers['X-Home-Cache']).toBe('HIT')
+  })
+
+  it('carries what has fallen in Czechia, and does not ask for it elsewhere', async () => {
+    const rain = { until: '2027-01-15T07:00:00.000Z', hourlyMm: Array(24).fill(0.14) }
+    build.mockResolvedValue(consensus(10))
+    fallen.mockResolvedValue(rain)
+    const handler = await freshHandler()
+    expect((await call(handler, 49.78, 'compact')).body.fallenRain).toEqual(rain)
+    fallen.mockClear()
+    expect((await call(handler, 48.1, 'compact', 17.1)).body.fallenRain).toBeNull()
+    expect(fallen).not.toHaveBeenCalled()
   })
 
   it('still sends the Aladin rain strip to installed apps, which ask without a view', async () => {

@@ -3,6 +3,7 @@ import { metarReports, tafReports } from '../../handlers/aviation'
 import { chmiReadings, chmiStations } from '../../handlers/chmi'
 import { chmiRadarFrames } from '../../handlers/chmi-radar'
 import { warningsFeed } from '../../handlers/warnings'
+import { lastHoursOfRain } from './fallenRain'
 import { radarForecast, radarPicture } from './radarRain'
 
 /**
@@ -21,6 +22,7 @@ export function keepNationalDataFresh() {
     radarPicture,
     radarForecast,
     chmiRadarFrames,
+    lastHoursOfRain,
   ]
   for (const dataset of datasets) dataset.refreshAhead()
 }

@@ -53,6 +53,8 @@ it('asks for every scheduled file once, whenever the health check comes', async 
   // An hour has 12 radar pictures with a forecast each, and 6 new readings in each of the two station files.
   expect(count('/maxz/')).toBeLessThanOrEqual(13)
   expect(count('/fct_maxz/')).toBeLessThanOrEqual(13)
+  // The rain sums of 24 hours, and then one.
+  expect(count('/merge1h/')).toBe(25)
   expect(count('/10m/T/')).toBeLessThanOrEqual(8)
   expect(count('/10m/H/')).toBeLessThanOrEqual(8)
   expect(asked.filter(({ status }) => status === 404)).toEqual([])

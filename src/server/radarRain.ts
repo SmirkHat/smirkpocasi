@@ -1,5 +1,5 @@
 import { ECHO_FEATURES, STEP_MINUTES, echoLogOdds, type RadarRain } from '../utils/rainNowcast'
-import { createDataset } from './dataset'
+import { createDataset, withoutLongWait } from './dataset'
 import { FORECAST_LEADS_MIN, PICTURE_INTERVAL_MS, forecastFile, nextPictureAt, observationFile, radarImageFile } from './radarFiles'
 import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, isOnMap, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
 import { echoMotion } from './radarMotion'
@@ -7,8 +7,6 @@ import { echoMotion } from './radarMotion'
 const MINUTE_MS = 60_000
 /** ČHMÚ publishes a picture within about a minute, so one older than this means an outage. */
 const MAX_PICTURE_AGE_MS = 20 * MINUTE_MS
-/** Radar only improves the page. Without a picture in memory a visitor waits no longer than for the other sources. */
-const MAX_WAIT_MS = 1000
 
 // 8 dBZ. Against 255 gauges in December 2026 a ten-minute-old picture with this rule was right in 77 % of the rain it
 // reported and found 74 % of all rain.
@@ -61,17 +59,6 @@ export const radarForecast = createDataset({
   keepOnErrorMs: MAX_PICTURE_AGE_MS,
   load: loadForecast,
 })
-
-/** What a dataset has within the time a visitor may wait, or null. Never rejects. */
-async function withoutLongWait<T>(value: Promise<T>) {
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const patience = new Promise<null>((resolve) => {
-    timer = setTimeout(resolve, MAX_WAIT_MS, null)
-  })
-  const result = await Promise.race([value.catch(() => null), patience])
-  clearTimeout(timer)
-  return result
-}
 
 function isYoung(picture: RadarPicture) {
   return Date.now() - picture.observedAt <= MAX_PICTURE_AGE_MS

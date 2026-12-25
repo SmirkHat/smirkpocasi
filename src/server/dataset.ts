@@ -6,6 +6,8 @@ const NEWER_COPY_WAIT_MS = 300
 const RETRY_AFTER_FAILURE_MS = 45 * 1000
 const REFRESH_AHEAD_SHARE = 0.6
 const ASK_FOR_LATE_FILE_MS = 60 * 1000
+/** For data that only improve the page: without a copy in memory a visitor waits no longer than for the other sources. */
+const MAX_WAIT_MS = 1000
 
 type Download<T> = { startedAt: number; promise: Promise<T> }
 
@@ -17,6 +19,17 @@ function isWithin(startedAt: number, ms: number) {
 
 function after(ms: number) {
   return new Promise<null>((resolve) => setTimeout(resolve, ms, null))
+}
+
+/** What a dataset has within the time a visitor may wait, or null. Never rejects. */
+export async function withoutLongWait<T>(value: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const patience = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, MAX_WAIT_MS, null)
+  })
+  const result = await Promise.race([value.catch(() => null), patience])
+  clearTimeout(timer)
+  return result
 }
 
 /**
