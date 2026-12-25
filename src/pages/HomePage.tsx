@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { HiArrowsPointingOut } from 'react-icons/hi2'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
@@ -9,12 +9,14 @@ import CurrentDetails, { CurrentDetailsSkeleton } from '../components/CurrentDet
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
 import ForecastExplorer from '../components/ForecastExplorer'
 import { ForecastExplorerSkeleton } from '../components/ForecastExplorerSkeleton'
+import { LazyPart } from '../components/LazyPart'
 import NerdZone from '../components/NerdZone'
 import NextHours from '../components/NextHours'
 import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
 import WeatherHero, { WeatherHeroError, WeatherHeroSkeleton } from '../components/WeatherHero'
+import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNow } from '../hooks/useNow'
 import { usePlaceImage } from '../hooks/usePlaceImage'
@@ -34,7 +36,6 @@ import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
-const RadarMap = lazy(loadRadarMap)
 
 const RADAR_PLACEHOLDER = <div className="aspect-square animate-pulse rounded-md bg-[#0b0f14] sm:aspect-[4/3]" />
 
@@ -91,9 +92,19 @@ function RadarPreviewCard({ location, children }: { location: { lat?: number; lo
       <CardPanel className="px-4 sm:px-6">
         <ClientOnly fallback={RADAR_PLACEHOLDER}>
           {location && near ? (
-            <Suspense fallback={RADAR_PLACEHOLDER}>
-              <RadarMap location={location} />
-            </Suspense>
+            <LazyPart
+              load={loadRadarMap}
+              props={{ location }}
+              loading={RADAR_PLACEHOLDER}
+              failure={(retry) => (
+                <div className="flex aspect-square flex-col items-center justify-center gap-3 rounded-md bg-[#0b0f14] p-4 text-center text-sm text-muted-foreground sm:aspect-[4/3]">
+                  <p>Radar se nepodařilo načíst.</p>
+                  <Button type="button" variant="outline" size="sm" onClick={retry}>
+                    Zkusit znovu
+                  </Button>
+                </div>
+              )}
+            />
           ) : (
             RADAR_PLACEHOLDER
           )}
@@ -123,6 +134,11 @@ export default function HomePage() {
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const showPageSkeleton = home.loading && !home.weather
   const nothingLoaded = Boolean(home.error && !home.weather)
+  // Once shown, the map stays: a refresh after a longer pause must not reset its zoom and frame.
+  const [mapAllowed, setMapAllowed] = useState(false)
+  if (!showPageSkeleton && !mapAllowed) setMapAllowed(true)
+  // The hero comes first, everything under it one paint later.
+  const showDetailsSkeleton = !useAfterPaint(!showPageSkeleton)
 
   const timeZone = weatherData?.timezone || DEFAULT_TIME_ZONE
   const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
@@ -160,7 +176,7 @@ export default function HomePage() {
   })
 
   useEffect(() => {
-    if (!showPageSkeleton) whenIdle(() => void loadRadarMap())
+    if (!showPageSkeleton) whenIdle(() => loadRadarMap().catch(() => {}))
   }, [showPageSkeleton])
 
   return (
@@ -202,7 +218,7 @@ export default function HomePage() {
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         {nothingLoaded ? null : (
           <section className="lg:col-span-7" aria-label="Předpověď na týden">
-            {showPageSkeleton ? (
+            {showDetailsSkeleton ? (
               <ForecastExplorerSkeleton />
             ) : (
               <ForecastExplorer
@@ -218,14 +234,14 @@ export default function HomePage() {
         )}
 
         <section className="lg:col-span-5" aria-label="Radar">
-          <RadarPreviewCard location={showPageSkeleton ? null : readyLocation}>
+          <RadarPreviewCard location={mapAllowed ? readyLocation : null}>
             <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && outlook.nowMmPerHour !== null} timeZone={timeZone} />
           </RadarPreviewCard>
         </section>
 
         {nothingLoaded ? null : (
           <section className="lg:col-span-7" aria-label="Aktuální podmínky">
-            {showPageSkeleton ? (
+            {showDetailsSkeleton ? (
               <CurrentDetailsSkeleton />
             ) : (
               <CurrentDetails
@@ -249,7 +265,7 @@ export default function HomePage() {
         </section>
       </div>
 
-      {showPageSkeleton || nothingLoaded ? null : (
+      {showDetailsSkeleton || nothingLoaded ? null : (
         <div className="mt-4">
           <NerdZone
             consensus={consensus}

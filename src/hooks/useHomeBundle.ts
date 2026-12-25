@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
-import { distanceMeters } from '../utils/locationPolicy'
+import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
 import { nextRequest } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
@@ -15,42 +15,27 @@ const REFRESH_INTERVAL_MS = 5 * 60 * 1000
 /** The server answers within 8 s. A dead connection must not leave a skeleton, or numbers that quietly grow old. */
 const REQUEST_TIMEOUT_MS = 20 * 1000
 const MAX_RECENT_BUNDLES = 8
-/** GPS refining a position by a few hundred metres is still the same place: no skeleton flash. */
-const SAME_PLACE_M = 2000
-
 type HomeState = { key: string | null; bundle: any; loading: boolean; error: string | null }
 
 const IDLE_STATE: HomeState = { key: null, bundle: null, loading: true, error: null }
 const recentBundles = new Map<string, any>()
 
-function locationKey(location) {
-  if (location?.lat == null || location?.lon == null) return null
-  return `${Number(location.lat).toFixed(3)},${Number(location.lon).toFixed(3)}`
-}
-
-function bundleAge(bundle) {
-  const updatedAt = Date.parse(bundle?.updatedAt)
-  return Number.isFinite(updatedAt) ? Date.now() - updatedAt : Infinity
-}
-
-function readStoredBundle(key) {
-  if (typeof window === 'undefined') return null
+function readStoredBundle() {
   try {
-    const stored = JSON.parse(localStorage.getItem(CACHE_KEY) as string)
-    return stored?.consensus && locationKey({ lat: stored.requestLat, lon: stored.requestLon }) === key ? stored : null
+    return JSON.parse(localStorage.getItem(CACHE_KEY) as string)
   } catch {
     return null
   }
 }
 
-function readKnownBundle(key, maxAgeMs) {
-  const bundle = recentBundles.get(key) ?? readStoredBundle(key)
-  return bundle && bundleAge(bundle) < maxAgeMs ? bundle : null
+function readKnownBundle(location, maxAgeMs) {
+  if (typeof window === 'undefined') return null
+  return pickBundle([...recentBundles.values(), readStoredBundle()], location, maxAgeMs)
 }
 
 /** The place's time zone, if its weather has been loaded on this device; undefined means the device's own. */
 export function knownTimeZone(location): string | undefined {
-  return readKnownBundle(locationKey(location), Infinity)?.weather?.timezone
+  return readKnownBundle(location, Infinity)?.weather?.timezone
 }
 
 function persistBundle(bundle) {
@@ -69,17 +54,10 @@ function rememberBundle(key, bundle) {
   whenIdle(() => persistBundle(bundle))
 }
 
-function needsRevalidation(bundle, key, withSources) {
+function needsRevalidation(bundle, location, withSources) {
   if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing) return true
   if (withSources && bundle.forecast) return true
-  const sameCell = locationKey({ lat: bundle.requestLat, lon: bundle.requestLon }) === key
-  return !sameCell || bundleAge(bundle) >= SKIP_REVALIDATE_MS
-}
-
-function isSamePlace(bundle, location) {
-  if (bundle?.requestLat == null || bundle?.requestLon == null) return false
-  if (location?.lat == null || location?.lon == null) return false
-  return distanceMeters({ lat: bundle.requestLat, lon: bundle.requestLon }, location) < SAME_PLACE_M
+  return !isSameCell(bundle, location) || bundleAge(bundle) >= SKIP_REVALIDATE_MS
 }
 
 const emptyConsensus = () => ({
@@ -92,19 +70,6 @@ const emptyConsensus = () => ({
   currentRain: null,
   precipitationGroups: null,
 })
-
-function withClientMeta(payload, response) {
-  const receivedAt = new Date().toISOString()
-  const serverHttpDate = response?.headers?.get?.('Date') || null
-  return {
-    ...payload,
-    clientMeta: {
-      receivedAt,
-      serverHttpDate,
-      serverUpdatedAt: payload?.updatedAt || serverHttpDate || receivedAt,
-    },
-  }
-}
 
 /** Browsers report a lost connection in English and only as "Failed to fetch". */
 function failureMessage(error) {
@@ -124,7 +89,7 @@ async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
     throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
   }
   const payload = await untilAborted(response.json(), signal)
-  return withClientMeta(payload, response)
+  return withClientMeta(payload, response.headers)
 }
 
 /**
@@ -141,7 +106,8 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const requestRef = useRef<AbortController | null>(null)
   const retryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
-  const instant = useMemo(() => (key ? readKnownBundle(key, INSTANT_MAX_AGE_MS) : null), [key])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the position the bundle is for
+  const instant = useMemo(() => (key ? readKnownBundle(location, INSTANT_MAX_AGE_MS) : null), [key])
 
   // Derived while rendering, not in an effect: a bundle for another place must not survive one frame.
   const visible: HomeState =
@@ -159,10 +125,11 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     clearTimeout(retryRef.current)
     const controller = new AbortController()
     requestRef.current = controller
-    const timeout = setTimeout(
-      () => controller.abort(new DOMException('Server neodpověděl včas.', 'TimeoutError')),
-      REQUEST_TIMEOUT_MS,
-    )
+    let timedOut = false
+    const timeout = setTimeout(() => {
+      timedOut = true
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
 
     return fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
       .then((payload) => {
@@ -177,12 +144,13 @@ export function useHomeBundle(location, { withSources = false } = {}) {
         }
       })
       .catch((fetchError) => {
-        if (requestRef.current !== controller || fetchError.name === 'AbortError') return
+        // The name of the error says nothing: browsers disagree on what an aborted request rejects with.
+        if (requestRef.current !== controller) return
         setState({
           key: targetKey,
-          bundle: readKnownBundle(targetKey, OFFLINE_MAX_AGE_MS),
+          bundle: readKnownBundle(target, OFFLINE_MAX_AGE_MS),
           loading: false,
-          error: failureMessage(fetchError),
+          error: timedOut ? 'Server neodpověděl včas.' : failureMessage(fetchError),
         })
       })
       .finally(() => clearTimeout(timeout))
@@ -191,9 +159,11 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   useEffect(() => {
     if (!key) return undefined
     setState({ ...visibleRef.current, key })
-    if (needsRevalidation(visibleRef.current.bundle, key, withSources)) void load(locationRef.current)
+    if (needsRevalidation(visibleRef.current.bundle, locationRef.current, withSources)) void load(locationRef.current)
     return () => {
-      requestRef.current?.abort()
+      const request = requestRef.current
+      requestRef.current = null
+      request?.abort()
       clearTimeout(retryRef.current)
     }
   }, [key, load, withSources])

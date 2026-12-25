@@ -51,6 +51,8 @@ describe('CORS with an allow list', () => {
     expect(plain['Access-Control-Allow-Origin']).toBeUndefined()
     const allowed = corsHeaders(new Request('https://api.test/api/x', { headers: { Origin: 'https://ui.test' } }))
     expect(allowed['Access-Control-Allow-Origin']).toBe('https://ui.test')
+    // Without it the app cannot tell how old an answer is when the device clock is wrong.
+    expect(allowed['Access-Control-Expose-Headers']).toBe('Date, Age')
   })
 
   it('does not let a handler open its answer to every site', async () => {

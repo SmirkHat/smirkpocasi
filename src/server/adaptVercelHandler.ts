@@ -38,6 +38,8 @@ export function corsHeaders(request: Request): Record<string, string> {
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Accept',
+    // The app measures the age of an answer by them: the device's own clock may be wrong.
+    'Access-Control-Expose-Headers': 'Date, Age',
   }
   const allowed = allowedCorsOrigins()
   const origin = request.headers.get('Origin')

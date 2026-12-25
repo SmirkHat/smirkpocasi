@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { CloudSun, Droplets, Radar } from 'lucide-react'
 import { HiArrowLeft } from 'react-icons/hi2'
@@ -14,13 +14,13 @@ import { backdropThemeFromDominant } from '../utils/imagePalette'
 import { whenIdle } from '../utils/whenIdle'
 import { paletteImageUrl } from '../utils/wikimediaThumb'
 import { InstallPrompt } from './InstallPrompt'
+import { LazyPart } from './LazyPart'
 import { NetworkBanner } from './NetworkBanner'
 import { hapticLight } from '../utils/haptics'
 
 /** Long enough for the weather and the photo to arrive first; an earlier tap loads the picker itself. */
 const PICKER_PRELOAD_DELAY_MS = 4000
 const loadLocationPickerDialog = () => import('./LocationPickerDialog')
-const LocationPickerDialog = lazy(loadLocationPickerDialog)
 
 const pageNavItems = [
   { path: '/', label: 'Počasí', Icon: CloudSun },
@@ -178,7 +178,7 @@ export function AppPage({
   if (locationPickerOpen && !pickerRequested) setPickerRequested(true)
 
   useEffect(() => {
-    const timer = setTimeout(() => whenIdle(() => void loadLocationPickerDialog()), PICKER_PRELOAD_DELAY_MS)
+    const timer = setTimeout(() => whenIdle(() => loadLocationPickerDialog().catch(() => {})), PICKER_PRELOAD_DELAY_MS)
     return () => clearTimeout(timer)
   }, [])
 
@@ -223,9 +223,29 @@ export function AppPage({
         <BottomNav />
       </div>
       {pickerRequested ? (
-        <Suspense fallback={null}>
-          <LocationPickerDialog open={locationPickerOpen} onOpenChange={setLocationPickerOpen} />
-        </Suspense>
+        <LazyPart
+          load={loadLocationPickerDialog}
+          props={{ open: locationPickerOpen, onOpenChange: setLocationPickerOpen }}
+          loading={null}
+          failure={(retry) =>
+            locationPickerOpen ? (
+              <div
+                role="alert"
+                className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-popover p-4 text-sm shadow-lg"
+              >
+                <span>Výběr místa se nepodařilo načíst.</span>
+                <span className="flex gap-2">
+                  <Button type="button" size="sm" onClick={retry}>
+                    Zkusit znovu
+                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setLocationPickerOpen(false)}>
+                    Zavřít
+                  </Button>
+                </span>
+              </div>
+            ) : null
+          }
+        />
       ) : null}
     </div>
   )

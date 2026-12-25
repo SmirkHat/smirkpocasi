@@ -29,7 +29,13 @@ export default defineConfig({
     tailwindcss(),
     tanstackStart(),
     nitro({
-      routeRules: { '/**': { headers: SECURITY_HEADERS } },
+      routeRules: {
+        '/**': { headers: SECURITY_HEADERS },
+        // Without a stored copy the browser cannot ask "changed since?". Nitro would answer that by file
+        // time, and a rollback to an older build has older files, so it would never reach anyone.
+        '/sw.js': { headers: { 'Cache-Control': 'no-store' } },
+        '/sw-update.js': { headers: { 'Cache-Control': 'no-store' } },
+      },
       // Without a region Vercel renders pages for Czech visitors in Washington. Other hosts ignore this.
       vercel: { functions: { regions: ['fra1'] } },
     }),
@@ -60,7 +66,7 @@ export default defineConfig({
             // The pages render the same skeleton for everyone, so the app opens without waiting for the
             // server, and offline too. They change with every build because they link its files.
             const revision = createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 16)
-            const pages = ['/', '/radar', '/hydro'].map((url) => ({ url, revision, size: 0 }))
+            const pages = ['/', '/radar', '/hydro', '/benchmark'].map((url) => ({ url, revision, size: 0 }))
             return { manifest: [...entries, ...pages], warnings: [] }
           },
         ],
