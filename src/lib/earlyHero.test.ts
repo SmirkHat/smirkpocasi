@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCATION_KEY } from '@/store/weatherStore'
 import { formatDegrees, formatPlaceName } from '@/utils/formatters'
-import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS, bundleAge, pickBundle, withClientMeta } from '@/utils/homeBundles'
+import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS, bundleAge, locationKey, pickBundle, withClientMeta } from '@/utils/homeBundles'
 import { networkEstimate } from '@/utils/locationPolicy'
-import { EARLY_HERO } from './earlyHero'
+import { EARLY_HERO, PLACE_THEME_KEY } from './earlyHero'
 import { earlyHomeAnswer, headPrefetchScript, homeUrl } from './headPrefetch'
 
 const MINUTE = 60 * 1000
@@ -30,19 +30,23 @@ type Visit = {
   stored?: unknown
   answer?: object | 'never' | 'broken' | number
   geo?: object
+  theme?: string
   /** The slots are parsed only after the script has started. */
   slotsLater?: boolean
 }
 
 /** Runs the real head script and returns what stands in the slots of the skeleton. */
-async function open({ place = PRAHA, stored, answer = 'never', geo, slotsLater = false }: Visit) {
+async function open({ place = PRAHA, stored, answer = 'never', geo, theme, slotsLater = false }: Visit) {
   const storage: Record<string, string> = {
     ...(place && { [LOCATION_KEY]: JSON.stringify(place) }),
     ...(stored !== undefined && { [HOME_CACHE_KEY]: typeof stored === 'string' ? stored : JSON.stringify(stored) }),
+    ...(theme && { [PLACE_THEME_KEY]: theme }),
   }
+  const colors: Record<string, string> = {}
   const slots = Object.fromEntries(Object.values(EARLY_HERO).map((id) => [id, { textContent: '' }]))
   let parsed = !slotsLater
   const page = {
+    documentElement: { style: { setProperty: (name: string, value: string) => (colors[name] = value) } },
     getElementById: (id: string) => (parsed ? (slots[id] ?? null) : null),
     get readyState() {
       return parsed ? 'interactive' : 'loading'
@@ -66,7 +70,7 @@ async function open({ place = PRAHA, stored, answer = 'never', geo, slotsLater =
   if (slotsLater) await new Promise((resolve) => setTimeout(resolve, 5))
   parsed = true
   await new Promise((resolve) => setTimeout(resolve, 10))
-  return { place: slots[EARLY_HERO.place].textContent, temperature: slots[EARLY_HERO.temperature].textContent, note: slots[EARLY_HERO.note].textContent }
+  return { place: slots[EARLY_HERO.place].textContent, temperature: slots[EARLY_HERO.temperature].textContent, note: slots[EARLY_HERO.note].textContent, colors }
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -99,14 +103,14 @@ describe('the place and temperature written before React starts', () => {
 
   it('shows the place alone while the answer is on its way, and when it fails', async () => {
     for (const answer of ['never', 'broken', 502] as const) {
-      expect(await open({ answer })).toEqual({ place: 'Praha', temperature: '', note: '' })
+      expect(await open({ answer })).toEqual({ place: 'Praha', temperature: '', note: '', colors: {} })
     }
   })
 
   it('names an estimated place like the page does, and says that it is only approximate', async () => {
     const visit = await open({ place: null, geo: { ...PRAHA, accuracy: 'ip' }, answer: answerFor(6) })
-    expect(visit).toEqual({ place: networkEstimate(PRAHA, 'Prague', 'ip').name, temperature: '6°', note: 'Přibližná poloha' })
-    expect(await open({ place: null, geo: { ...PRAHA, accuracy: 'country' } })).toEqual({ place: '', temperature: '', note: '' })
+    expect(visit).toMatchObject({ place: networkEstimate(PRAHA, 'Prague', 'ip').name, temperature: '6°', note: 'Přibližná poloha' })
+    expect(await open({ place: null, geo: { ...PRAHA, accuracy: 'country' } })).toMatchObject({ place: '', temperature: '', note: '' })
   })
 })
 
@@ -142,6 +146,16 @@ describe('stored weather before React starts', () => {
   it('gives way to the fresh answer', async () => {
     const visit = await open({ stored: receivedAgo(answerFor(6), MINUTE), answer: answerFor(9) })
     expect(visit.temperature).toBe('9°')
+  })
+})
+
+describe('colours of the place', () => {
+  const theme = JSON.stringify({ place: locationKey(PRAHA), colors: { '--primary': '#c96f5f' } })
+
+  it('are set for the place they were taken from, and survive a broken entry', async () => {
+    expect((await open({ theme })).colors).toEqual({ '--primary': '#c96f5f' })
+    expect((await open({ theme, place: FAR_AWAY })).colors).toEqual({})
+    expect(await open({ theme: '{broken', answer: answerFor(6) })).toMatchObject({ temperature: '6°', colors: {} })
   })
 })
 

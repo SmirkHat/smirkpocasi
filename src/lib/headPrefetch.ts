@@ -99,6 +99,7 @@ load(list.host+newest.path+'/${RADAR_TILE_SIZE}/${RADAR_MAX_NATIVE_ZOOM}/'+i+'/'
 }).catch(()=>{})};
 const saved=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));
 const known=saved&&isFinite(saved.lat)&&isFinite(saved.lon);
+if(known)try{showColors(saved)}catch{}
 if(location.pathname==='/radar')return radar(known?saved:${JSON.stringify({ lat: DEFAULT_LOCATION.lat, lon: DEFAULT_LOCATION.lon })});
 if(location.pathname!=='/')return;
 if(known)return place(saved);

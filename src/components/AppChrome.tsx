@@ -173,9 +173,10 @@ export function AppPage({
   const hydrated = useWeatherStore((state) => state.hydrated)
   const location = useWeatherStore((state) => state.location)
   // Before hydration the store still holds the default city, not the user's place.
-  const placeImage = usePlaceImage(hydrated ? location : null)
+  const readyLocation = hydrated ? location : null
+  const placeImage = usePlaceImage(readyLocation)
   const palette = useImagePalette(paletteImageUrl(placeImage), { count: 4 })
-  usePlaceTheme(palette?.[0] ?? null)
+  usePlaceTheme(palette?.[0] ?? null, readyLocation)
   const locationPickerOpen = useUiStore((state) => state.locationPickerOpen)
   const setLocationPickerOpen = useUiStore((state) => state.setLocationPickerOpen)
   const [pickerRequested, setPickerRequested] = useState(false)
