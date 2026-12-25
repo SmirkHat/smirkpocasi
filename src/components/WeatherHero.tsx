@@ -32,9 +32,16 @@ function CreditLine({ image, credit }) {
   );
 }
 
-/** Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. */
+/** Photos that have faded in already, on this or another page. */
+const seenPhotos = new Set<string>();
+
+/**
+ * Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. A photo that was
+ * on screen a moment ago is there at once, because each return to the page starts it anew.
+ */
 function HeroPhoto({ image, credit }) {
-  const [loaded, setLoaded] = useState(false);
+  const [wasSeen] = useState(() => seenPhotos.has(image.imageUrl));
+  const [loaded, setLoaded] = useState(wasSeen);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const { src, srcSet } = heroImageSources(image);
@@ -43,6 +50,9 @@ function HeroPhoto({ image, credit }) {
   useEffect(() => {
     if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) setLoaded(true);
   }, []);
+  useEffect(() => {
+    if (loaded) seenPhotos.add(image.imageUrl);
+  }, [loaded, image.imageUrl]);
 
   return (
     <>
@@ -53,7 +63,7 @@ function HeroPhoto({ image, credit }) {
         srcSet={thumbnailFailed ? undefined : srcSet}
         src={src}
         alt=""
-        decoding="async"
+        decoding={wasSeen ? 'sync' : 'async'}
         fetchPriority="high"
         onLoad={() => setLoaded(true)}
         onError={() => setThumbnailFailed(true)}
