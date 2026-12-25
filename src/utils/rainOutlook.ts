@@ -54,6 +54,8 @@ export type RainStep = {
   probability: number | null;
   /** The probability is for a whole hour although the step is only the rest of one. */
   restOfHour?: boolean;
+  /** Chance for the whole hour around a shorter step: the number the page shows for it elsewhere. */
+  hourProbability?: number | null;
   temperature?: number | null;
   weatherCode?: number | null;
 };
@@ -175,6 +177,7 @@ export function joinRainSteps(near: RainStep[], hourly: RainStep[]): RainStep[] 
       ...step,
       temperature: step.temperature ?? hour?.temperature,
       weatherCode: step.weatherCode ?? hour?.weatherCode,
+      hourProbability: hour?.probability,
     };
   });
   const before = hourly.filter((step) => stepEnd(step) <= nearStart);
@@ -306,7 +309,7 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
 function describeDry(steps: RainStep[], hoursAhead: number) {
   const cold = steps.some((step) => step.temperature != null && step.temperature <= COLD_ENOUGH_FOR_SNOW);
   const without = cold ? 'beze srážek' : 'bez deště';
-  const highest = maxProbability(steps);
+  const highest = maxProbability(steps.map((step) => ({ ...step, probability: step.hourProbability ?? step.probability })));
   const span = hoursAhead < 5 ? `Další ${hoursAhead} hodiny` : `Dalších ${hoursAhead} hodin`;
   if (highest != null && highest >= NOTABLE_PROBABILITY) {
     return `${span} nejspíš ${without}, pravděpodobnost nejvýš ${Math.round(highest)} %.`;

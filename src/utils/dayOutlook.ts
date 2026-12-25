@@ -2,6 +2,7 @@ import type { ForecastDay, HourlyPoint } from './hourlyForecast';
 import { hourOfDay } from './formatters';
 import { dayWeatherCode } from './hourlyForecast';
 import { hasWetAmount, hourWeatherCode, isWetCode, isWetHour, upcomingHours } from './rainOutlook';
+import { weatherCodeConsensus } from './robustAggregate';
 
 /** Rain spread over more of the day than this is not tied to one part of it. */
 const MAX_WET_HOURS_FOR_PART = 8;
@@ -71,8 +72,12 @@ function partOfDay(hour: number) {
 export function dayOutlook(day: ForecastDay, now: number, timeZone: string): DayOutlook {
   const ahead = upcomingHours(day.hours, now, day.hours.length);
   const { min, max } = rangeWithin(day, ahead);
-  const weatherCode =
-    dayWeatherCode(ahead.map((hour) => ({ ...hour, weatherCode: hourWeatherCode(hour, hasWetAmount(hour)) })), timeZone) ?? day.weatherCode;
+  const codeOf = (hour: HourlyPoint) => hourWeatherCode(hour, hasWetAmount(hour));
+  const ruleCode = dayWeatherCode(ahead.map((hour) => ({ ...hour, weatherCode: codeOf(hour) })), timeZone) ?? day.weatherCode;
+  // The rule decides whether the day is wet. What falls is decided by the millimetres, or a night with 8 mm of rain
+  // and a few hours of drizzle after it would be called drizzle.
+  const rainCode = weatherCodeConsensus(ahead.filter(hasWetAmount).map((hour) => ({ value: codeOf(hour)!, weight: hour.precipMm! })));
+  const weatherCode = isWetCode(ruleCode) ? (rainCode ?? ruleCode) : ruleCode;
   // Beside a wet icon every wet hour counts, beside a dry one only rain that is likely enough to mention.
   const wet = ahead.filter(isWetCode(weatherCode) ? hasWetAmount : isWetHour);
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null);

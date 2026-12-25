@@ -207,6 +207,12 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(start(90)).toMatch(/^Kolem 8:40 začne pršet/)
   })
 
+  it('names the highest chance of an hour, as the strip under it does', () => {
+    // Praha on 25 December 2026: 53 % in the strip, but "nejvýš 51 %" above it.
+    const steps = joinRainSteps(nowcast(Array(10).fill(0), 9), hours({ 1: { mm: 0.1, probability: 53 }, 2: { mm: 0.1, probability: 51 } }))
+    expect(text(steps)).toBe('Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 53 %.')
+  })
+
   it('judges the rest of an hour behind the short steps by the limits of an hour', () => {
     // 25 % for a whole hour is worth a mention, 25 % for ten minutes is not.
     const steps = joinRainSteps(nowcast([0, 0, 0, 0, 0], 2), hours(spell(1, [1, 1], { probability: 25 })))

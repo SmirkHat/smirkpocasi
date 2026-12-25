@@ -60,7 +60,7 @@ describe('dayOutlook', () => {
 
   it('describes the whole day before it starts', () => {
     const outlook = dayOutlook(wetMorning, at(-2), ZONE)
-    expect(outlook).toMatchObject({ partial: false, tempMax: 8, probability: 95, weatherCode: 61, rainPart: 'ráno' })
+    expect(outlook).toMatchObject({ partial: false, tempMax: 8, probability: 95, weatherCode: 63, rainPart: 'ráno' })
     expect(outlook.amount).toBeCloseTo(5.44)
   })
 
@@ -84,7 +84,7 @@ describe('dayOutlook', () => {
     for (let hour = 0; hour < 24; hour += 1) {
       const now = at(hour, 40)
       const outlook = dayOutlook(wetMorning, now, ZONE)
-      expect(outlook.weatherCode).toBe(hour < 8 ? 61 : 3)
+      expect(outlook.weatherCode).toBe(hour < 7 ? 63 : hour < 8 ? 61 : 3)
       if (outlook.weatherCode! >= 51) expect(outlook.amount).toBeGreaterThanOrEqual(1)
       const sentence = rainOutlook({ steps: hourlyRainSteps(wetMorning.hours), currentRain: { state: 'not-raining' }, now })
       if (sentence?.wet) expect(outlook.amount).not.toBeNull()
@@ -109,7 +109,8 @@ describe('the icon, the words and the amount of a day', () => {
   it('shows 1.7 mm for Praha although hardly any hour is likely to be wet', () => {
     const praha = rainyFrom(13, [[0.24, 8, 71], [0.24, 8, 71], [0.24, 9, 71], [0.3, 9, 51], [0.3, 9, 51], [0.3, 10, 51], [0, 10, 3], [0, 10, 3], [0, 10, 3], [0, 10, 3], [0.1, 10, 3]])
     const outlook = whole(praha)
-    expect(outlook).toMatchObject({ weatherCode: 71, briefRainCode: null, rainPart: 'odpoledne', probability: 10 })
+    // At 5 °C it is drizzle rather than snow, and more of the water falls as drizzle.
+    expect(outlook).toMatchObject({ weatherCode: 51, briefRainCode: null, rainPart: 'odpoledne', probability: 10 })
     expect(outlook.amount).toBeCloseTo(1.72)
   })
 
@@ -138,6 +139,13 @@ describe('the icon, the words and the amount of a day', () => {
     const evening = rainyFrom(8, [[3, 90, 61], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0.4, 40, 61]])
     expect(dayOutlook(evening, at(7), ZONE).weatherCode).toBe(61)
     expect(dayOutlook(evening, at(12), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: 61, rainPart: 'večer', amount: 0.4 })
+  })
+
+  it('names a wet day after what most of the water falls as', () => {
+    // České Budějovice on 25 December 2026: 7.6 of 11 mm as rain before dawn, then drizzle.
+    const day = rainyFrom(0, [...Array(6).fill([1.27, 90, 61]), ...Array(3).fill([0.4, 60, 51]), ...Array(2).fill([1.05, 60, 53])])
+    expect(whole(day).weatherCode).toBe(61)
+    expect(dayOutlook(day, at(8), ZONE).weatherCode).toBe(53)
   })
 
   it('draws snow in a frost, whatever code the models send', () => {

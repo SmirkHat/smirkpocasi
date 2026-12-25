@@ -220,7 +220,7 @@ export default function HomePage() {
 
         <section className="lg:col-span-5" aria-label="Radar">
           <RadarPreviewCard location={showPageSkeleton ? null : readyLocation}>
-            <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} timeZone={timeZone} />
+            <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && outlook.nowMmPerHour !== null} timeZone={timeZone} />
           </RadarPreviewCard>
         </section>
 
