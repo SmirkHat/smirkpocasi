@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onFakeClock } from './fakeClock.testing'
 import { MIDNIGHT, chmiOpenData, upstreams } from './upstreams.testing'
+// Loads the whole server before the first test starts, so that a busy machine does not use up the time limit of that test.
+import './fetchProvidersServer'
 
 const MINUTE = 60_000
 const NOW = MIDNIGHT + (10 * 60 + 52) * MINUTE
@@ -18,12 +21,8 @@ async function firstAnswer({ chmi, slowModels = false }: { chmi: () => Promise<R
   })
   vi.resetModules()
   const { buildServerConsensus } = await import('./fetchProvidersServer')
-  let result: Awaited<ReturnType<typeof buildServerConsensus>> | null = null
-  void buildServerConsensus({ lat: 50.075, lon: 14.438 }).then((value) => {
-    result = value
-  })
-  while (!result && Date.now() < NOW + 10_000) await vi.advanceTimersByTimeAsync(50)
-  return { result: result!, waitedMs: Date.now() - NOW }
+  const { value: result, tookMs: waitedMs } = await onFakeClock(buildServerConsensus({ lat: 50.075, lon: 14.438 }))
+  return { result, waitedMs }
 }
 
 afterEach(() => {
@@ -40,7 +39,7 @@ describe('the first answer', () => {
     expect(result.temperatureMeasurement).toMatchObject({ stations: 1 })
     expect(result.sources.map((source) => source.id)).toContain('chmi')
     expect(waitedMs).toBeLessThan(3000)
-  }, 30_000)
+  })
 
   it('does not wait longer than ČHMÚ may take at most', async () => {
     const { result, waitedMs } = await firstAnswer({ chmi: never })
@@ -49,11 +48,11 @@ describe('the first answer', () => {
     expect(result).toMatchObject({ partial: true, stationsMissing: true })
     expect(waitedMs).toBeGreaterThanOrEqual(3000)
     expect(waitedMs).toBeLessThan(3300)
-  }, 30_000)
+  })
 
   it('holds nobody up when ČHMÚ is quick', async () => {
     const { result, waitedMs } = await firstAnswer({ chmi: async () => measured() })
     expect(result.temperatureMeasurement).toMatchObject({ stations: 1 })
     expect(waitedMs).toBeLessThan(500)
-  }, 30_000)
+  })
 })

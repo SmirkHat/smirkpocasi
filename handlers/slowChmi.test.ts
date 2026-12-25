@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { homeUrl } from '../src/lib/headPrefetch'
+import { onFakeClock } from '../src/server/fakeClock.testing'
 import { MIDNIGHT, chmiMap, chmiOpenData, upstreams } from '../src/server/upstreams.testing'
 import { nextRequest } from '../src/utils/nextRequest'
+// Loads the whole server before the first test starts, so that a busy machine does not use up the time limit of that test.
+import './home'
 
 const SECOND = 1000
 const START = MIDNIGHT + (10 * 60 + 52) * 60 * SECOND
@@ -36,14 +39,12 @@ async function startServer(delay: () => Delay, delayOfOpenData = delay) {
   return async function ask(isFollowUp: boolean, place = { lat: 50.075, lon: 14.438 }): Promise<{ body: any; shown: Shown }> {
     const query = Object.fromEntries(new URL(homeUrl(place, false, isFollowUp), 'http://local').searchParams)
     const headers: Record<string, string> = {}
-    let body: any
-    const res = {
-      setHeader: (name: string, value: string) => (headers[name] = value),
-      status: () => res,
-      json: (payload: unknown) => (body = payload),
-    }
-    void handler({ method: 'GET', query }, res)
-    while (!body) await vi.advanceTimersByTimeAsync(100)
+    const { value: body } = await onFakeClock(
+      new Promise<any>((resolve, reject) => {
+        const res = { setHeader: (name: string, value: string) => (headers[name] = value), status: () => res, json: resolve }
+        Promise.resolve(handler({ method: 'GET', query }, res)).catch(reject)
+      }),
+    )
     const { consensus, partial, stationsMissing } = body
     return { body, shown: { at: elapsed(), stations: consensus.temperatureMeasurement?.stations ?? null, partial, missing: stationsMissing, cacheControl: headers['Cache-Control'] } }
   }

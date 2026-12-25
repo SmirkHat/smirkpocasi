@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
+import { onFakeClock } from '../server/fakeClock.testing'
 import { runLegacyJson } from '../server/runLegacyHandler'
 import { MIDNIGHT, PRAHA, upstreams } from '../server/upstreams.testing'
 import HomePage from './HomePage'
@@ -21,11 +22,11 @@ afterEach(() => vi.useRealTimers())
 
 /** What visitors get while the radar shows rain and every model promises the same chance of it. */
 async function answersWith(promised: number, wetRadar = true) {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.useFakeTimers({ now: NOW })
   vi.stubGlobal('fetch', upstreams({ now: NOW, wetRadar, chance: () => promised }))
   vi.resetModules()
   const { default: handler } = await import('../../handlers/home')
-  const ask = (view: string) => runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>
+  const ask = async (view: string) => (await onFakeClock(runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>)).value
   return [await ask('compact'), await ask('full')].map((bundle) => {
     home.current = { ...bundle, loading: false, error: null, offline: false }
     const { currentRain, consensus } = bundle.consensus
@@ -45,8 +46,8 @@ it('compares the chance with 40 % on the scale the page shows', async () => {
     expect({ state, code }).toEqual({ state: 'raining', code: 61 })
     expect(page).toContain('Prší')
   }
-}, 30_000)
+})
 
 it('believes a dry radar whatever the models promise', async () => {
   for (const { state, code } of await answersWith(95, false)) expect({ state, code }).toEqual({ state: 'not-raining', code: 3 })
-}, 30_000)
+})

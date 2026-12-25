@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { onFakeClock } from '../server/fakeClock.testing'
 import { runLegacyJson } from '../server/runLegacyHandler'
 import { MIDNIGHT, PRAHA, type World, hourAt, upstreams } from '../server/upstreams.testing'
 import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
@@ -39,7 +40,7 @@ async function answerWithRainAt(rainHour: number, world: Partial<World> = {}) {
   })
   vi.resetModules()
   const { default: handler } = await import('../../handlers/home')
-  const ask = (view: string) => runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>
+  const ask = async (view: string) => (await onFakeClock(runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>)).value
   const [compact, full] = [await ask('compact'), await ask('full')]
   expect([...asked]).toEqual(expect.arrayContaining(['api.open-meteo.com', 'ensemble-api.open-meteo.com', 'aladinonline.oblacno.cz', 'api.met.no']))
   return { compact, full }
@@ -59,7 +60,7 @@ function readings(allDays: ForecastDay[]) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.useFakeTimers({ now: NOW })
 })
 
 describe('rain in one hour, from the sources to the page', () => {
@@ -87,7 +88,7 @@ describe('rain in one hour, from the sources to the page', () => {
       expect(html).toContain(sentence)
       expect(html).toContain(day === 0 ? 'Srážky dnes</dt><dd class="mt-0.5"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
     }
-  }, 30_000)
+  })
 })
 
 describe('rain within the next two hours, with the radar', () => {
@@ -117,5 +118,5 @@ describe('rain within the next two hours, with the radar', () => {
       expect(texts).toContain('(mm/h, radar ČHMÚ a modely)')
       expect(html).not.toContain('Aladin')
     }
-  }, 30_000)
+  })
 })

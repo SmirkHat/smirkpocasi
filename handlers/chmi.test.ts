@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from './chmi'
 import { normalizeCHMI } from '../src/api/normalizers/chmi'
 import { PROVIDERS } from '../src/config/providers'
+import { onFakeClock } from '../src/server/fakeClock.testing'
 import { buildResult } from '../src/utils/consensusCore'
 
 const NOW = '2026-10-30T17:20:00Z'
@@ -195,7 +196,7 @@ describe('/api/chmi, readings from the station map', () => {
   /** A fresh copy of the handler, because the nationwide files stay in memory. */
   async function handlerWith(answers: { T?: () => unknown; H?: () => unknown; openData?: () => unknown }) {
     vi.resetModules()
-    vi.useFakeTimers({ now: new Date(NOW), toFake: ['Date'] })
+    vi.useFakeTimers({ now: new Date(NOW) })
     vi.stubGlobal('fetch', async (url: string) => {
       if (url.includes('meta1')) return feed([...NEAR, ...FAR])
       if (url.includes('meta2')) return missing
@@ -242,9 +243,9 @@ describe('/api/chmi, readings from the station map', () => {
     const ask = await handlerWith({
       T: () => mapFile(4.5, at('17:10')), H: () => mapFile(80, at('17:10')), openData: () => new Promise(() => undefined),
     })
-    const startedAt = performance.now()
-    expect((await ask()).nearby).toHaveLength(5)
-    expect(performance.now() - startedAt).toBeLessThan(2500)
+    const { value, tookMs } = await onFakeClock(ask())
+    expect(value.nearby).toHaveLength(5)
+    expect(tookMs).toBeLessThanOrEqual(2000)
   })
 
   it('says that it has no station within reach, which is not a failure', async () => {
@@ -288,7 +289,7 @@ describe('/api/chmi, readings from the station map', () => {
     ['hangs', () => new Promise(() => undefined)],
   ])('keeps the temperatures of the map when the humidity file %s', async (_, H) => {
     const ask = await handlerWith({ T: () => mapFile(4.5, at('17:10')), H })
-    const { nearby } = await ask()
+    const { nearby } = (await onFakeClock(ask())).value
     expect(nearby).toHaveLength(5)
     expect(nearby[0]).toMatchObject({ temperature: 4.5, time: at('17:10'), humidity: null })
   })

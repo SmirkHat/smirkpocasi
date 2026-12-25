@@ -1,4 +1,5 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { onFakeClock } from '../src/server/fakeClock.testing'
 
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
@@ -45,9 +46,9 @@ function call(handler: any, lat: number, view = 'full', lon = 16.6): Promise<Ans
 }
 
 // A later microtask is enough: the mocked upstreams answer at once.
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+const settle = () => vi.advanceTimersByTimeAsync(0)
 const later = <T,>(value: T, ms: number) => new Promise<T>((resolve) => setTimeout(resolve, ms, value))
-const goTo = (ms: number) => vi.mocked(Date.now).mockReturnValue(START + ms)
+const goTo = (ms: number) => vi.setSystemTime(START + ms)
 
 function consensus(temperature: number, partial = false) {
   return { consensus: { temperature }, sources: [], forecastSeries: [], partial }
@@ -58,20 +59,15 @@ async function freshHandler() {
   return (await import('./home')).default
 }
 
-// The first import transforms the whole module graph, which takes seconds on a busy machine.
-beforeAll(async () => {
-  await freshHandler()
-}, 60_000)
-
 beforeEach(() => {
   build.mockReset()
   weather.mockReset().mockResolvedValue({})
   radar.mockReset().mockResolvedValue(null)
-  vi.spyOn(Date, 'now').mockReturnValue(START)
+  vi.useFakeTimers({ now: START })
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 describe('/api/home memory cache', () => {
@@ -79,7 +75,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()
     expect((await call(handler, 49.1)).headers['X-Home-Cache']).toBe('MISS')
-    vi.mocked(Date.now).mockReturnValue(START + 60 * SECOND)
+    goTo(60 * SECOND)
     const second = await call(handler, 49.1)
     expect(second.headers['X-Home-Cache']).toBe('HIT')
     expect(second.body.stale).toBeUndefined()
@@ -91,7 +87,7 @@ describe('/api/home memory cache', () => {
     const handler = await freshHandler()
     await call(handler, 49.2)
 
-    vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
+    goTo(120 * SECOND)
     const stale = await call(handler, 49.2)
     expect(stale.headers['X-Home-Cache']).toBe('STALE')
     expect(stale.headers['Cache-Control']).toBe('no-store')
@@ -110,7 +106,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()
     expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=90, stale-while-revalidate=210')
-    vi.mocked(Date.now).mockReturnValue(START + 60 * SECOND)
+    goTo(60 * SECOND)
     expect((await call(handler, 49.7)).headers['Cache-Control']).toBe('public, s-maxage=30, stale-while-revalidate=210')
   })
 
@@ -124,7 +120,7 @@ describe('/api/home memory cache', () => {
     expect(whole.headers['X-Home-Cache']).toBe('HIT')
     expect(whole.body.forecast).toBeUndefined()
     expect(whole.body.consensus.forecastSeries).toEqual([])
-    vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
+    goTo(120 * SECOND)
     expect((await call(handler, 49.75, 'compact')).body).toMatchObject({ stale: true, forecast: { days: [] } })
   })
 
@@ -145,7 +141,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()
     await call(handler, 49.3)
-    vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
+    goTo(120 * SECOND)
     await Promise.all([call(handler, 49.3), call(handler, 49.3), call(handler, 49.3)])
     await settle()
     expect(build).toHaveBeenCalledTimes(2)
@@ -155,7 +151,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValueOnce(consensus(10)).mockResolvedValueOnce(consensus(12))
     const handler = await freshHandler()
     await call(handler, 49.4)
-    vi.mocked(Date.now).mockReturnValue(START + 301 * SECOND)
+    goTo(301 * SECOND)
     const answer = await call(handler, 49.4)
     expect(answer.headers['X-Home-Cache']).toBe('MISS')
     expect(answer.body.consensus.consensus.temperature).toBe(12)
@@ -176,7 +172,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValueOnce(consensus(10)).mockRejectedValueOnce(new Error('upstream down'))
     const handler = await freshHandler()
     await call(handler, 49.6)
-    vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
+    goTo(120 * SECOND)
     await call(handler, 49.6)
     await settle()
     const again = await call(handler, 49.6)
@@ -188,7 +184,7 @@ describe('/api/home memory cache', () => {
     build.mockResolvedValueOnce(consensus(10)).mockRejectedValue(new Error('upstream down'))
     const handler = await freshHandler()
     await call(handler, 49.8)
-    vi.mocked(Date.now).mockReturnValue(START + 3 * 60 * 60 * SECOND)
+    goTo(3 * 60 * 60 * SECOND)
     const answer = await call(handler, 49.8)
     expect(answer.status).toBe(502)
     expect(answer.body.weather).toBeUndefined()
@@ -236,22 +232,21 @@ describe('/api/home follow-up requests', () => {
     const handler = await freshHandler()
     await call(handler, 49.1)
 
-    slowSource(20)
+    slowSource(2 * SECOND)
     goTo(240 * SECOND)
     expect((await call(handler, 49.1)).headers['X-Home-Cache']).toBe('STALE')
-    await later(null, 40)
-    goTo(242.5 * SECOND)
+    await vi.advanceTimersByTimeAsync(2.5 * SECOND)
     const followUp = await call(handler, 49.1)
     expect(followUp.headers['X-Home-Cache']).toBe('HIT')
     expect(followUp.body.consensus.consensus.temperature).toBe(12)
   })
 
   it('lets the follow-up of a provisional answer wait for sources that are still on their way', async () => {
-    slowSource(60)
+    slowSource(3 * SECOND)
     const handler = await freshHandler()
     expect((await call(handler, 49.2)).headers['X-Home-Cache']).toBe('PARTIAL')
-    goTo(2.5 * SECOND)
-    const followUp = await call(handler, 49.2)
+    await vi.advanceTimersByTimeAsync(2.5 * SECOND)
+    const { value: followUp } = await onFakeClock(call(handler, 49.2))
     expect(followUp.headers['X-Home-Cache']).toBe('MISS')
     expect(followUp.body).toMatchObject({ partial: false, consensus: { consensus: { temperature: 12 } } })
   })
@@ -261,9 +256,9 @@ describe('/api/home follow-up requests', () => {
     const handler = await freshHandler()
     await call(handler, 49.3)
     goTo(0.5 * SECOND)
-    const startedAt = performance.now()
-    expect((await call(handler, 49.3)).headers['X-Home-Cache']).toBe('PARTIAL')
-    expect(performance.now() - startedAt).toBeLessThan(500)
+    const { value: other, tookMs } = await onFakeClock(call(handler, 49.3))
+    expect(other.headers['X-Home-Cache']).toBe('PARTIAL')
+    expect(tookMs).toBeLessThan(500)
   })
 })
 

@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { onFakeClock } from '../server/fakeClock.testing'
 import { runLegacyJson } from '../server/runLegacyHandler'
 import { MIDNIGHT, PRAHA, type World, chmiMap, chmiOpenData, upstreams } from '../server/upstreams.testing'
 import HomePage from './HomePage'
@@ -41,11 +42,11 @@ const down = () => new Response('', { status: 502 })
 const silence = () => new Promise<Response>(() => undefined)
 
 async function pageWith(world: Partial<World>) {
-  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  vi.useFakeTimers({ now: NOW })
   vi.stubGlobal('fetch', upstreams({ now: NOW, temperature: models, ...world }))
   vi.resetModules()
   const { default: handler } = await import('../../handlers/home')
-  const bundle = (await runLegacyJson(handler as any, { ...PRAHA, view: 'compact' })) as any
+  const { value: bundle } = await onFakeClock(runLegacyJson(handler as any, { ...PRAHA, view: 'compact' }) as Promise<any>)
   home.current = { ...bundle, loading: false, error: null, offline: false }
   const page = renderToString(<HomePage />).replaceAll('<!-- -->', '')
   return {
@@ -83,5 +84,5 @@ describe('the current temperature on the page', () => {
     expect(shown.firstHour).toBeCloseTo(shown.temperature, 5)
     expect(shown.hero).toBe(String(Math.round(shown.temperature)))
     expect(shown.strip).toBe(shown.hero)
-  }, 30_000)
+  })
 })

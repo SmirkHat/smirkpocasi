@@ -6,7 +6,9 @@ export default defineConfig({
   plugins: [viteTsConfigPaths({ projects: ['./tsconfig.json'] })],
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'handlers/**/*.test.ts'],
-    // The first test of a file also loads its modules, which takes over 5 s on a busy machine.
-    testTimeout: 20_000,
+    // No test waits for real time, so this only ends one that hangs. The first test of a file also loads the modules of
+    // the whole server: 3 s on a free machine, 18 s on one core shared with four busy processes.
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
   },
 })

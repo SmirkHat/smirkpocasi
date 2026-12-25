@@ -208,7 +208,7 @@ describe('radar and gauges together', () => {
                 if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : temperature <= 2 && (promised ?? 0) < 38 ? 'unknown' : 'maybe-raining')
                 else if (temperature > 2) expect(shown.state, label).toBe('not-raining')
               }
-  }, 20_000)
+  })
 })
 
 describe('a wet radar picture around a full hour', () => {
