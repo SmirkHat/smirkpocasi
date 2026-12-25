@@ -38,6 +38,12 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW })
   requests.mockReset()
   level = () => 0
+  // The real one runs on a clock that no test can move.
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    const controller = new AbortController()
+    setTimeout(() => controller.abort(new Error('timeout')), ms)
+    return controller.signal
+  })
   vi.stubGlobal('fetch', async (url: string) => {
     requests(url)
     const value = Date.now() < endOf(url) + 20 * MINUTE ? null : level(endOf(url))
@@ -48,6 +54,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 it('reads what fell at the place in each of the last 24 hours', async () => {
@@ -68,6 +75,57 @@ it('says which hour is missing, and nothing where the radar does not see', async
 
   level = () => GREY_INDEX
   expect(await (await server()).fallenRainAt(PRAHA.lat, PRAHA.lon)).toBeNull()
+})
+
+/** A server that takes the request and never answers. */
+const hanging = (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))
+
+it.each<[string, (signal: AbortSignal) => Response | Promise<Response>]>([
+  ['a web page in place of the picture', () => new Response('<html>Údržba</html>')],
+  ['an error', () => new Response(null, { status: 503 })],
+  ['no answer', hanging],
+])('has the other hours when one file is %s, and gets it later', async (_, badAnswer) => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  level = () => 1
+  const open = globalThis.fetch
+  const isBad = (url: string) => endOf(url) === hour(-5)
+  vi.stubGlobal('fetch', async (url: string, { signal }: { signal: AbortSignal }) => {
+    if (!isBad(url)) return open(url)
+    requests(url)
+    return badAnswer(signal)
+  })
+  const { fallenRainAt, lastHoursOfRain } = await server()
+  const loaded = lastHoursOfRain.current()
+  loaded.catch(() => undefined)
+  await vi.advanceTimersByTimeAsync(9000)
+  await loaded
+  const missingHours = async () =>
+    (await fallenRainAt(PRAHA.lat, PRAHA.lon))!.hourlyMm.flatMap((mm, index) => (mm === null ? [index - 23] : []))
+  expect(await missingHours()).toEqual([-5])
+
+  requests.mockClear()
+  const minutes = async (count: number) => {
+    for (let minute = 0; minute < count; minute += 1) {
+      lastHoursOfRain.refreshAhead()
+      await vi.advanceTimersByTimeAsync(MINUTE)
+    }
+  }
+  await minutes(20)
+  // Often enough to notice, without hammering a file that stays broken.
+  expect(askedHours().every((offset) => offset === -5)).toBe(true)
+  expect(askedHours().length).toBeGreaterThanOrEqual(3)
+  expect(askedHours().length).toBeLessThanOrEqual(5)
+  vi.stubGlobal('fetch', open)
+  await minutes(6)
+  expect(await missingHours()).toEqual([])
+})
+
+it('ends with the hour before when the newest file is broken', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const open = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string) => (endOf(url) === hour(0) ? new Response('<html>') : open(url)))
+  const { fallenRainAt } = await server()
+  expect((await fallenRainAt(PRAHA.lat, PRAHA.lon))!.until).toBe('2026-12-25T08:00:00.000Z')
 })
 
 it('downloads one file an hour once it has the last 24', async () => {
@@ -98,18 +156,20 @@ it('keeps the last sums while ČHMÚ is late, and drops them after four hours', 
 })
 
 it('goes on where a slow start stopped', async () => {
-  const slow = vi.fn(() => new Promise<never>(() => undefined))
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const open = globalThis.fetch
-  vi.stubGlobal('fetch', (url: string) => (endOf(url) < hour(-11) ? slow() : open(url)))
-  const { fallenRainAt } = await server()
+  vi.stubGlobal('fetch', (url: string, { signal }: { signal: AbortSignal }) => (endOf(url) < hour(-11) ? hanging(signal) : open(url)))
+  const { fallenRainAt, lastHoursOfRain } = await server()
   const first = fallenRainAt(PRAHA.lat, PRAHA.lon)
   await vi.advanceTimersByTimeAsync(1000)
   expect(await first).toBeNull()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(6 * MINUTE)
   vi.stubGlobal('fetch', open)
   requests.mockClear()
-  expect((await fallenRainAt(PRAHA.lat, PRAHA.lon))!.hourlyMm).toHaveLength(24)
-  expect(askedHours().every((offset) => offset < -11)).toBe(true)
+  lastHoursOfRain.refreshAhead()
+  await vi.advanceTimersByTimeAsync(1000)
+  expect((await fallenRainAt(PRAHA.lat, PRAHA.lon))!.hourlyMm).toEqual(Array(24).fill(0))
+  expect(askedHours().sort((a, b) => b - a)).toEqual(Array.from({ length: 12 }, (_, index) => -12 - index))
 })
 
 it('agrees with real gauges in its unit, its hour and its place', async () => {
