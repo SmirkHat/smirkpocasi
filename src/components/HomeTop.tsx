@@ -6,7 +6,7 @@ import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy'
 import type { FieldSourceEntry } from './FieldSources'
 import NextHours from './NextHours'
 import WarningBanner, { MissingWarnings } from './WarningBanner'
-import WeatherHero from './WeatherHero'
+import WeatherHero, { type HeroPhoto } from './WeatherHero'
 
 type Place = { name?: string; lat?: number; lon?: number; source?: string; accuracyMeters?: number } | null
 
@@ -32,7 +32,7 @@ function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNod
  * The part of the page people come for: the weather of now and the next 24 hours. The script that draws the page before
  * the app has loaded uses it too, so it holds nothing that needs the app.
  */
-export function HomeTop({ stage, place, home, view, now, isLocating = false, onPickPlace, onRetry, error = null, temperatureSources, feelsLikeSources }: {
+export function HomeTop({ stage, place, home, view, now, isLocating = false, onPickPlace, onRetry, error = null, photo = null, temperatureSources, feelsLikeSources }: {
   stage: HomeStage
   /** Null until it is known where the visitor is. */
   place: Place
@@ -43,6 +43,7 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
   onPickPlace?: () => void
   onRetry?: () => Promise<unknown>
   error?: string | null
+  photo?: HeroPhoto
   temperatureSources?: FieldSourceEntry[] | null
   feelsLikeSources?: FieldSourceEntry[] | null
 }): ReactNode {
@@ -60,6 +61,7 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
         outlook={view.outlook}
         quietLines={view.quietLines}
         warnings={<WarningBanner attribution={home.warningsAttribution} warnings={view.warnings} now={now} />}
+        photo={photo}
         temperatureSources={temperatureSources}
         feelsLikeSources={feelsLikeSources}
       />

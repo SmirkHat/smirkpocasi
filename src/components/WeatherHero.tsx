@@ -4,8 +4,60 @@ import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
+import { photoCredit } from '../utils/photoCredit';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
+import { PHOTO_SIZES, photoSources } from '../utils/wikimediaThumb';
+
+export type HeroPhoto = {
+  imageUrl?: string | null
+  pageUrl?: string | null
+  fileUrl?: string | null
+  author?: string | null
+  title?: string | null
+  license?: string | null
+  source?: string | null
+  width?: number
+} | null;
+
+/** Blends a real photo of the place into the flat sky colour so text stays crisp at every temperature. */
+function HeroBackdrop({ photo }: { photo?: HeroPhoto }) {
+  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
+  const [thumbnailFailedUrl, setThumbnailFailedUrl] = useState<string | null>(null);
+  if (!photo?.imageUrl) return null;
+  const { src, srcSet } = photoSources(photo);
+  const loaded = loadedUrl === src;
+  const credit = photoCredit(photo);
+
+  return (
+    <>
+      <img
+        key={src}
+        sizes={PHOTO_SIZES}
+        srcSet={thumbnailFailedUrl === src ? undefined : srcSet}
+        src={src}
+        alt=""
+        aria-hidden="true"
+        decoding="async"
+        onLoad={() => setLoadedUrl(src)}
+        onError={() => {
+          if (thumbnailFailedUrl !== src) setThumbnailFailedUrl(src);
+        }}
+        className={loaded ? 'pointer-events-none absolute inset-0 z-0 size-full object-cover object-center opacity-35 mix-blend-luminosity' : 'pointer-events-none absolute inset-0 z-0 size-full opacity-0'}
+      />
+      {loaded && credit ? (
+        <a
+          href={photo.pageUrl || photo.fileUrl || undefined}
+          rel="noreferrer"
+          target="_blank"
+          className="absolute top-2.5 right-3 z-2 max-w-[55%] truncate text-[0.6875rem] leading-tight text-(--sky-ink)/75 underline underline-offset-2 hover:text-(--sky-ink) lg:top-auto lg:right-4 lg:bottom-2 lg:max-w-[40%] lg:text-xs"
+        >
+          Foto: {credit}
+        </a>
+      ) : null}
+    </>
+  );
+}
 
 const TEMPERATURE_CLASS =
   '-ml-[0.045em] text-[clamp(6.5rem,28vw,9rem)] font-semibold leading-[0.9] tracking-[-0.04em] tabular-nums';
@@ -83,6 +135,7 @@ export default function WeatherHero({
   outlook,
   quietLines = [],
   warnings = null,
+  photo = null,
   temperatureSources = null,
   feelsLikeSources = null,
 }: {
@@ -111,6 +164,7 @@ export default function WeatherHero({
   quietLines?: QuietLine[]
   /** The first thing under the current weather. */
   warnings?: ReactNode
+  photo?: HeroPhoto
   temperatureSources?: FieldSourceEntry[] | null
   feelsLikeSources?: FieldSourceEntry[] | null
 }) {
@@ -121,9 +175,10 @@ export default function WeatherHero({
     <section
       aria-label={placeName ? `Počasí pro ${placeName}` : 'Počasí'}
       aria-busy={isWaiting || undefined}
-      className="on-sky -mt-[env(safe-area-inset-top)] bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink)"
+      className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink)"
     >
-      <div className="mx-auto w-full max-w-6xl px-4 pt-3 pb-5 sm:px-6 lg:px-8 lg:pt-4 lg:pb-8">
+      <HeroBackdrop photo={photo} />
+      <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-5 sm:px-6 lg:px-8 lg:pt-4 lg:pb-8">
         <p className="min-h-5 text-sm font-medium" aria-live="polite">{note}</p>
         <h1 className="mt-1 text-[clamp(1.5rem,6vw,2.25rem)] leading-tight font-bold tracking-tight">
           <button

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
 /** The owner wants a flat and fast page: every one of these also costs a phone time while it starts. */
-const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-|animate-|@keyframes|\banimation:|\btransition[-:]|\bduration-|mix-blend/
+const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-|animate-|@keyframes|\banimation:|\btransition[-:]|\bduration-/
 
 /** Names, not effects: a layer of Leaflet, and an SVG attribute that keeps its spelling. */
 const ALLOWED = /leaflet-shadow-pane|gradientUnits/

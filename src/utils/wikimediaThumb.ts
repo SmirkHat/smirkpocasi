@@ -4,8 +4,8 @@ const WIKIMEDIA_FILE =
 // Wikimedia only renders thumbnails at its standard steps; other widths are refused.
 const PHOTO_WIDTHS = [500, 960, 1280]
 
-/** Phones have three pixels per point, but nobody sees more than two of them in a photo. */
-export const PHOTO_SIZES = '(min-width: 1152px) 443px, (max-width: 640px) 70vw, 100vw'
+/** Full-width hero background: let browsers pick a step that fits the viewport without fetching raw originals. */
+export const PHOTO_SIZES = '100vw'
 
 type PlaceImage = { imageUrl?: string | null; width?: number }
 

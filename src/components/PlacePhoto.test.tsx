@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { photoCredit } from './PlacePhoto'
+import { photoCredit } from '../utils/photoCredit'
 
 describe('photo credit', () => {
   it('strips Wikimedia boilerplate while keeping author and license', () => {

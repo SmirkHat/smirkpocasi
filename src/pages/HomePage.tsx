@@ -15,7 +15,6 @@ import { InstallPrompt } from '../components/InstallPrompt'
 import { LazyPart } from '../components/LazyPart'
 import NerdZone from '../components/NerdZone'
 import NowcastBar from '../components/NowcastBar'
-import { PlacePhoto } from '../components/PlacePhoto'
 import VodaPreview from '../components/VodaPreview'
 import { YesterdayLine } from '../components/YesterdayLine'
 import { COLUMN_CLASS, HOME_GRID_CLASS } from '../components/homeLayout'
@@ -23,6 +22,7 @@ import { EARLY_PAGE_ID } from '../early/earlyPageId'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
+import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useSkyColors } from '../hooks/useSkyColors'
 import { useUiStore } from '../store/uiStore'
@@ -80,6 +80,7 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
 function Weather({ location }: { location: any }) {
   const { enabled: showFieldSources, setEnabled: setShowFieldSources } = useShowFieldSources()
   const { stage, error, refresh, ...home } = useHomeBundle(location, { withSources: showFieldSources })
+  const photo = usePlaceImage(location)
   const now = useNow()
   const locating = useWeatherStore((state) => state.locating)
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
@@ -122,6 +123,7 @@ function Weather({ location }: { location: any }) {
         onPickPlace={openLocationPicker}
         onRetry={refresh}
         error={error}
+        photo={photo}
         temperatureSources={fieldSources?.temperature}
         feelsLikeSources={view.feelsLike == null ? null : fieldSources?.apparentTemperature}
       />
@@ -171,9 +173,6 @@ function Weather({ location }: { location: any }) {
           <section className="order-4 min-w-0" aria-label="Voda">
             <VodaPreview location={location} now={now} isAllowed={hasAnswer || hasFailed || stage === 'rough'} />
           </section>
-          <div className="order-5 min-w-0">
-            <PlacePhoto location={location} />
-          </div>
         </div>
       </div>
 

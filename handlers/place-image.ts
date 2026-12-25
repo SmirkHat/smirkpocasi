@@ -93,8 +93,14 @@ function hasPhotoExtension(value) {
 
 function hasBadPhotoToken(value) {
   const text = normalizeText(value);
-  return /(coat[_ -]?of[_ -]?arms|wappen|(?:^|[_ -])herb(?:[_ -.]|$)|(?:^|[_ -])flag(?:[_ -.]|$)|vlajka|locator|location[_ -]?map|(?:^|[_ .-])map(?:[_ .-]|$)|mapa|(?:^|[_ -])seal(?:[_ -.]|$)|(?:^|[_ -])logo(?:[_ -.]|$)|montage|montaz|collage|kolaz|mosaic|mozaik|(?:red|blue|green)[_ -]?pog|pog\.png|map[_ -]?pin|map[_ -]?marker|(?:^|[_ -])pin(?:[_ -.]|$)|pointer|pictogram|(?:^|[_ -])symbol(?:[_ -.]|$)|(?:^|[_ -])icon(?:[_ -.]|$)|(?:^|[_ -])badge(?:[_ -.]|$)|(?:^|[_ -])button(?:[_ -.]|$)|commons[_ -]?logo|(?:^|[_ -])(?:film|movie|cinema|kino)(?:[_ -.]|$)|film[_ -]?poster|movie[_ -]?poster|theatrical[_ -]?poster|dvd[_ -]?cover|blu[_ -]?ray|bluray|cover[_ -]?art|box[_ -]?art|affiche|(?:^|[_ -])plakat(?:[_ -.]|$)|screenshot|screencap|screen[_ -]?capture|trailer|promotional[_ -]?still|movie[_ -]?still|film[_ -]?still|lobby[_ -]?card)/u.test(text);
+  return /(coat[_ -]?of[_ -]?arms|wappen|(?:^|[_ -])herb(?:[_ -.]|$)|(?:^|[_ -])flag(?:[_ -.]|$)|vlajka|locator|location[_ -]?map|(?:^|[_ .-])map(?:[_ .-]|$)|mapa|(?:^|[_ -])seal(?:[_ -.]|$)|(?:^|[_ -])logo(?:[_ -.]|$)|montage|montaz|collage|kolaz|mosaic|mozaik|(?:red|blue|green)[_ -]?pog|pog\.png|map[_ -]?pin|map[_ -]?marker|(?:^|[_ -])pin(?:[_ -.]|$)|pointer|pictogram|(?:^|[_ -])symbol(?:[_ -.]|$)|(?:^|[_ -])icon(?:[_ -.]|$)|(?:^|[_ -])badge(?:[_ -.]|$)|(?:^|[_ -])button(?:[_ -.]|$)|commons[_ -]?logo|plaque|pametni[_ -]?deska|floor[_ -]?plan|pudorys|diagram|schematic|flowchart|chart[_ -]|postcard|pohlednice|engraving|rytina|lithograph|drawing|kresba|painting|malba|watercolor|stamp|znamka|(?:^|[_ -])coin(?:[_ -.]|$)|mince|manuscript|certificate|ticket|grave|cemetery|hrbitov|tombstone|nahrobek|(?:^|[_ -])(?:film|movie|cinema|kino)(?:[_ -.]|$)|film[_ -]?poster|movie[_ -]?poster|theatrical[_ -]?poster|dvd[_ -]?cover|blu[_ -]?ray|bluray|cover[_ -]?art|box[_ -]?art|affiche|(?:^|[_ -])plakat(?:[_ -.]|$)|screenshot|screencap|screen[_ -]?capture|trailer|promotional[_ -]?still|movie[_ -]?still|film[_ -]?still|lobby[_ -]?card)/u.test(text);
 }
+
+/** Scenic terms that indicate a wide, recognizable outdoor view of a place. */
+const SCENIC_TOKENS = /\b(panoram|skyline|cityscape|aerial|bird.?s.?eye|view of|pohled|vyhled|namesti|square|sunset|zapad|sunrise|vychod|golden hour|dusk|twilight|old town|stare mesto|centrum|castle|hrad|zamek|chateau|river|reka|vltava|labe|bridge|most|lake|jezero|mountain|hora|valley|udoli|landscape|krajina|coast|harbor|harbour|port|pristav|cathedral|katedrala)\b/u;
+
+/** Softly penalized subjects: still allowed when nothing better exists, never preferred over a real cityscape. */
+const UNSCENIC_TOKENS = /\b(interior|interier|inside|indoor|statue|socha|bust|memorial|monument|pomnik|construction|staveniste|scaffold|leseni|demolition|parking|parkoviste|bus stop|zastavka|road sign|cedule|traffic sign|supermarket|black and white|monochrome|cernobil|sepia|archive|historical photo|historicka|18\d\d|19[0-8]\d)\b/u;
 
 /** Parentheticals that mean a creative work, not a geographic place. */
 function isMediaOrWorkDisambiguator(value) {
@@ -477,31 +483,37 @@ async function listArticlePhotos(host, title) {
   });
   const data = await fetchJson(`https://${host}/w/api.php?${params}`);
   return Object.values<any>(data.query?.pages || {})
-    .map((page) => ({
-      title: stripFilePrefix(page.title),
-      width: page.imageinfo?.[0]?.width || 0,
-      height: page.imageinfo?.[0]?.height || 0,
-      mime: page.imageinfo?.[0]?.mime || ''
-    }))
+    .map((page) => {
+      const width = page.imageinfo?.[0]?.width || 0;
+      const height = page.imageinfo?.[0]?.height || 0;
+      const ratio = height > 0 ? width / height : 0;
+      const landscape = ratio >= 1.2 && ratio <= 3.0 ? 1 : ratio >= 1.0 ? 0.5 : 0;
+      return {
+        title: stripFilePrefix(page.title),
+        width,
+        height,
+        mime: page.imageinfo?.[0]?.mime || '',
+        landscape,
+      };
+    })
     .filter((item) => item.title && isLikelyPhoto(item.title))
     .filter((item) => !item.mime || item.mime.startsWith('image/'))
     .filter((item) => Math.max(item.width, item.height) >= MIN_IMAGE_EDGE_PX)
-    .sort((a, b) => (b.width * b.height) - (a.width * a.height));
+    .sort((a, b) => (b.landscape - a.landscape) || ((b.width * b.height) - (a.width * a.height)));
 }
 
-/** Prefer Wikidata main image (P18), then pageimage, then largest usable article photo. */
-async function resolveArticlePhoto(project, page) {
-  if (page.wikibaseItem) {
-    const p18 = await fetchWikidataP18(page.wikibaseItem).catch(() => null);
-    if (p18 && isLikelyPhoto(p18)) return p18;
-  }
-
-  if (page.pageimage && isLikelyPhoto(page.pageimage)) {
-    return stripFilePrefix(page.pageimage);
-  }
-
-  const photos = await listArticlePhotos(project.host, page.title).catch(() => []);
-  return photos[0]?.title || null;
+/** Gather P18, article pageimage and top wide photos so the scorer can pick the nicest real shot. */
+async function resolveArticlePhotos(project, page) {
+  const [p18, articlePhotos] = await Promise.all([
+    page.wikibaseItem ? fetchWikidataP18(page.wikibaseItem).catch(() => null) : Promise.resolve(null),
+    listArticlePhotos(project.host, page.title).catch(() => []),
+  ]);
+  const filenames = [
+    p18 && isLikelyPhoto(p18) ? stripFilePrefix(p18) : null,
+    page.pageimage && isLikelyPhoto(page.pageimage) ? stripFilePrefix(page.pageimage) : null,
+    ...articlePhotos.slice(0, 5).map((item) => item.title),
+  ].filter(Boolean);
+  return [...new Set(filenames)];
 }
 
 function imageMetadata(filePage) {
@@ -509,6 +521,7 @@ function imageMetadata(filePage) {
   const meta = image.extmetadata || {};
   const categories = cleanText(meta.Categories?.value);
   const description = cleanText(meta.ImageDescription?.value || meta.ObjectName?.value);
+  const assessments = cleanText(meta.Assessments?.value).toLowerCase();
   const title = stripFilePrefix(filePage?.title);
 
   return {
@@ -522,6 +535,7 @@ function imageMetadata(filePage) {
     timestamp: image.timestamp || null,
     categories,
     description,
+    assessments,
     title: title || null,
   };
 }
@@ -536,19 +550,61 @@ function isUsablePlacePhoto(image) {
   });
 }
 
-async function fetchCommonsMetadata(filename) {
+async function fetchCommonsMetadataBatch(filenames) {
+  const unique = [...new Set(filenames.map(stripFilePrefix).filter(Boolean))].slice(0, 12);
+  if (!unique.length) return [];
   const params = new URLSearchParams({
     action: 'query',
     format: 'json',
     prop: 'imageinfo',
-    titles: `File:${stripFilePrefix(filename)}`,
+    titles: unique.map((name) => `File:${name}`).join('|'),
     iiprop: 'url|extmetadata|size|timestamp',
     iiurlwidth: String(THUMB_WIDTH),
     origin: '*'
   });
   const data = await fetchJson(`${COMMONS_API_URL}?${params}`);
-  const filePage = Object.values<any>(data.query?.pages || {})[0];
-  return imageMetadata(filePage);
+  return Object.values<any>(data.query?.pages || {})
+    .filter((page) => page && page.pageid > 0 && !Object.hasOwn(page, 'missing'))
+    .map(imageMetadata);
+}
+
+/** Search Wikimedia Commons directly for wide scenic shots (often uncovers Featured/Quality pictures). */
+async function searchCommonsScenic(lat, lon, name) {
+  const title = titleCandidate(name);
+  if (!title) return [];
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    generator: 'search',
+    gsrnamespace: '6',
+    gsrlimit: '10',
+    gsrsearch: `"${title}" (panorama OR cityscape OR view OR pohled OR náměstí) filetype:bitmap`,
+    prop: 'coordinates|imageinfo',
+    colimit: '20',
+    iiprop: 'url|extmetadata|size|timestamp',
+    iiurlwidth: String(THUMB_WIDTH),
+    origin: '*'
+  });
+  const data = await fetchJson(`${COMMONS_API_URL}?${params}`);
+  const normalizedTitle = normalizeText(title);
+  return Object.values<any>(data.query?.pages || {})
+    .filter((page) => isLikelyPhoto(page.title))
+    .map((page) => {
+      const meta = imageMetadata(page);
+      const distance = pageCoordinateDistance(page, lat, lon);
+      return {
+        ...meta,
+        source: 'Wikimedia Commons',
+        fileTitle: meta.title,
+        title,
+        pageUrl: meta.fileUrl,
+        distanceMeters: distance,
+        titleMatch: normalizeText([meta.title, meta.categories, meta.description].filter(Boolean).join(' ')).includes(normalizedTitle),
+      };
+    })
+    .filter((item) => item.imageUrl && item.titleMatch)
+    .filter((item) => item.distanceMeters == null || item.distanceMeters <= TITLE_MAX_DISTANCE_METERS)
+    .filter((item) => Math.max(item.width, item.height) >= MIN_IMAGE_EDGE_PX);
 }
 
 async function searchCommons(lat, lon) {
@@ -586,25 +642,40 @@ async function searchCommons(lat, lon) {
 function imageScore(image, locationName) {
   let score = 0;
 
-  if (image.titleMatch) score += 80;
+  if (image.titleMatch) score += 70;
+
+  // Wikimedia Commons peer-reviewed quality tiers are the strongest signal for gorgeous real photos.
+  const assessments = String(image.assessments || '').toLowerCase();
+  if (assessments.includes('featured')) score += 65;
+  else if (assessments.includes('quality')) score += 45;
+  else if (assessments.includes('valued')) score += 25;
 
   if (image.width > 0 && image.height > 0) {
     const ratio = image.width / image.height;
-    if (ratio >= 1.5) score += 30;
-    else if (ratio >= 1.2) score += 15;
-    else if (ratio >= 0.9) score += 5;
+    if (ratio >= 1.5 && ratio <= 2.5) score += 40;
+    else if ((ratio >= 1.2 && ratio < 1.5) || (ratio > 2.5 && ratio <= 3.2)) score += 20;
+    else if (ratio > 3.5) score -= 25;
+    else if (ratio < 0.95) score -= 45;
+
+    if (image.width >= 1600) score += 25;
+    else if (image.width >= 1200) score += 15;
+    else if (image.width < 900) score -= 25;
   }
+
+  const descriptor = normalizeText([image.fileTitle, image.title, image.categories, image.description].filter(Boolean).join(' '));
+  if (SCENIC_TOKENS.test(descriptor)) score += 20;
+  if (UNSCENIC_TOKENS.test(descriptor)) score -= 35;
 
   if (image.timestamp) {
     const ageDays = (Date.now() - new Date(image.timestamp).getTime()) / (1000 * 60 * 60 * 24);
-    if (ageDays < 365) score += 25;
-    else if (ageDays < 1095) score += 15;
+    if (ageDays < 365) score += 20;
+    else if (ageDays < 1095) score += 12;
     else if (ageDays < 3650) score += 5;
   }
 
   if (image.distanceMeters != null) {
-    if (image.distanceMeters < 500) score += 20;
-    else if (image.distanceMeters < 2000) score += 12;
+    if (image.distanceMeters < 500) score += 15;
+    else if (image.distanceMeters < 2000) score += 10;
     else if (image.distanceMeters < 8000) score += 4;
   }
 
@@ -616,10 +687,13 @@ function imageScore(image, locationName) {
     else if (normalizedTitle.includes(normalizedName) || normalizedName.includes(normalizedTitle)) score += 8;
   }
 
+  if (image.author) score += 5;
+
   if (image.source) {
     const source = String(image.source).toLowerCase();
-    if (source.includes('wikipedia')) score += 10;
-    else if (source.includes('wikivoyage')) score += 5;
+    if (source.includes('wikipedia')) score += 8;
+    else if (source.includes('commons')) score += 6;
+    else if (source.includes('wikivoyage')) score += 4;
   }
 
   return score;
@@ -631,39 +705,48 @@ function selectBestImage(candidates, locationName) {
     .sort((a, b) => imageScore(b, locationName) - imageScore(a, locationName))[0] || null;
 }
 
-async function pushWikiCandidate(candidates, page, filename) {
-  if (!filename || !isLikelyPhoto(filename)) return;
-  if (isNonPlaceArticleTitle(page?.title)) return;
-  const image = await fetchCommonsMetadata(filename).catch(() => null);
-  if (!image?.imageUrl || !isUsablePlacePhoto(image)) return;
-  if (Math.max(image.width, image.height) > 0 && Math.max(image.width, image.height) < MIN_IMAGE_EDGE_PX) {
-    return;
+async function pushWikiCandidates(candidates, page, filenames) {
+  if (!filenames?.length || isNonPlaceArticleTitle(page?.title)) return;
+  const images = await fetchCommonsMetadataBatch(filenames).catch(() => []);
+  for (const image of images) {
+    if (!image?.imageUrl || !isUsablePlacePhoto(image)) continue;
+    if (Math.max(image.width, image.height) > 0 && Math.max(image.width, image.height) < MIN_IMAGE_EDGE_PX) continue;
+    candidates.push({
+      ...image,
+      source: page.source,
+      title: page.title,
+      fileTitle: image.title,
+      pageUrl: page.pageUrl || image.fileUrl,
+      distanceMeters: page.distanceMeters,
+      titleMatch: Boolean(page.titleMatch),
+    });
   }
-
-  candidates.push({
-    ...image,
-    source: page.source,
-    title: page.title,
-    fileTitle: image.title,
-    pageUrl: page.pageUrl || image.fileUrl,
-    distanceMeters: page.distanceMeters,
-    titleMatch: Boolean(page.titleMatch),
-  });
 }
 
-/** Named places: only article title match (Wikidata P18 / page photo). No nearby POI fishing. */
+/** Named places: rank P18 + pageimage + article gallery + Commons scenic search together. */
 async function wikimediaTitleImage(lat, lon, name) {
-  const perProject = await Promise.all(WIKIMEDIA_PROJECTS.map(async (project) => {
-    const found = [];
-    const page = await searchWikimediaTitlePage(project, lat, lon, name).catch(() => null);
-    if (!page) return found;
+  const [perProject, scenic] = await Promise.all([
+    Promise.all(WIKIMEDIA_PROJECTS.map(async (project) => {
+      const found = [];
+      const page = await searchWikimediaTitlePage(project, lat, lon, name).catch(() => null);
+      if (!page) return found;
 
-    const filename = await resolveArticlePhoto(project, page).catch(() => null);
-    await pushWikiCandidate(found, page, filename);
-    return found;
-  }));
+      const filenames = await resolveArticlePhotos(project, page).catch(() => []);
+      await pushWikiCandidates(found, page, filenames);
+      return found;
+    })),
+    searchCommonsScenic(lat, lon, name).catch(() => []),
+  ]);
 
-  return selectBestImage(perProject.flat(), name);
+  const seen = new Set();
+  const candidates = [...perProject.flat(), ...scenic].filter((item) => {
+    const key = item.imageUrl;
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return selectBestImage(candidates, name);
 }
 
 /** GPS pin: nearest Wikimedia / Commons photos around coordinates. */
@@ -672,7 +755,7 @@ async function wikimediaNearbyImage(lat, lon, name) {
     Promise.all(WIKIMEDIA_PROJECTS.map(async (project) => {
       const found = [];
       const page = await searchWikimediaNearby(project, lat, lon).catch(() => null);
-      if (page) await pushWikiCandidate(found, page, page.filename);
+      if (page?.filename) await pushWikiCandidates(found, page, [page.filename]);
       return found;
     })),
     searchCommons(lat, lon).catch(() => null),
