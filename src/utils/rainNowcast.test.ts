@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { echoLogOdds, rainNowcast } from './rainNowcast'
+import { chanceOverSteps, echoLogOdds, rainNowcast } from './rainNowcast'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -80,5 +80,31 @@ describe('rainNowcast', () => {
     expect(rainNowcast(null, forecast, NOW)).toEqual([])
     expect(rainNowcast(undefined, forecast, NOW)).toEqual([])
     expect(rainNowcast(radar(twelve(RAIN)), forecast, OBSERVED + 26 * MINUTE)).toEqual([])
+  })
+})
+
+describe('chanceOverSteps', () => {
+  const steps = (...probabilities: (number | null)[]) => probabilities.map((probability) => ({ probability }))
+
+  it('gives a whole hour the chance that gauges confirmed, not that of its best ten minutes', () => {
+    // Measured for whole hours by their highest step: 22 % -> 43 %, 37 % -> 59 %, 52 % -> 71 %, 71 % -> 83 %.
+    for (const [highest, measured] of [[22, 43], [37, 59], [52, 71], [71, 83]]) {
+      expect(Math.abs(chanceOverSteps(steps(5, 10, highest, 10, 5, 0)) - measured)).toBeLessThan(4)
+    }
+  })
+
+  it('rises with the number of steps left in the hour', () => {
+    const chances = [1, 2, 3, 4, 5, 6].map((count) => chanceOverSteps(steps(...Array(count).fill(40))))
+    expect(chances).toEqual([...chances].sort((a, b) => a - b))
+    expect(chances[0]).toBeLessThan(40)
+    expect(chances[1]).toBeCloseTo(41, 0)
+    expect(chances[5]).toBeCloseTo(61.5, 1)
+  })
+
+  it('keeps certainty either way and reads a missing chance as none', () => {
+    expect(chanceOverSteps(steps(0, 0, 0))).toBe(0)
+    expect(chanceOverSteps(steps(100, 100))).toBe(100)
+    expect(chanceOverSteps(steps(null, 30, null))).toBe(chanceOverSteps(steps(0, 30, 0)))
+    expect(chanceOverSteps([])).toBe(0)
   })
 })
