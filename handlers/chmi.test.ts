@@ -267,6 +267,17 @@ describe('/api/chmi, readings from the station map', () => {
     expect(nearby[0]).toMatchObject({ temperature: 4.5, time: at('17:10'), humidity: null })
   })
 
+  it('does not take readings from the future', async () => {
+    const ask = await handlerWith({
+      T: () => mapFile(4.5, at('18:10')),
+      H: () => mapFile(80, at('18:10')),
+      openData: () => feed([['x', 'T', at('16:50'), 5.1]]),
+    })
+    const { current, nearby } = await ask()
+    expect(current).toMatchObject({ temperature: 5.1, time: at('16:50') })
+    expect(nearby).toEqual([])
+  })
+
   it('believes the map when the weather has just turned', async () => {
     const ask = await handlerWith({
       T: () => mapFile(17, at('17:10')),

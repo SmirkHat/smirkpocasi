@@ -18,6 +18,8 @@ const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
 const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
 const MAP_STEP_MS = 10 * 60 * 1000;
+/** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
+const MAX_CLOCK_DIFFERENCE_MS = 5 * 60 * 1000;
 const MAP_TTL_MS = 4 * 60 * 1000;
 const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
@@ -138,7 +140,8 @@ async function loadMapElement(element, signal) {
     const readings: MapElement = new Map();
     for (const { properties } of (await response.json()).features || []) {
       const value = Number(String(properties.value ?? '').replace(',', '.') || NaN);
-      if (Number.isFinite(value) && timestampMs(properties.lastMeasurement) !== null) {
+      const measuredAt = timestampMs(properties.lastMeasurement);
+      if (Number.isFinite(value) && measuredAt !== null && measuredAt <= Date.now() + MAX_CLOCK_DIFFERENCE_MS) {
         readings.set(properties.id, { value, time: properties.lastMeasurement });
       }
     }

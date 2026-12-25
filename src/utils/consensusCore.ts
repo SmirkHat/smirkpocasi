@@ -58,6 +58,8 @@ export const OBSERVATION_SOURCE_IDS = new Set([
 const PERSONAL_STATION_IDS = new Set(['opensensemap', 'inpocasi', 'netatmo', 'wunderground']);
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
+/** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
+const OBSERVATION_MAX_AHEAD_MINUTES = 5;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
 /**
  * How far a reading reaches, and how much the models count next to it. Fitted on 98 hidden ČHMÚ stations in four
@@ -367,7 +369,8 @@ function stationReadings(sources, now) {
       const distanceKm = numberOrNull(station.distanceKm);
       const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
       if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-      if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
+      const ageMinutes = (now - observedAt) / 60000;
+      if (ageMinutes > OBSERVATION_MAX_AGE_MINUTES || ageMinutes < -OBSERVATION_MAX_AHEAD_MINUTES) return [];
       return [{ station, observedAt: Math.min(observedAt, now) }];
     });
   });
@@ -468,12 +471,12 @@ function sunTimesSource(sources) {
 }
 
 /** What the page may say about the measurements behind the temperature; null when it comes from models alone. */
-function measurementSummary(entries) {
+function measurementSummary(entries, now) {
   if (!entries?.length) return null;
   return {
     stations: entries.length,
     nearestKm: Math.min(...entries.map((entry) => entry.source.distanceKm)),
-    newestAt: new Date(Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt)))).toISOString(),
+    newestAt: new Date(Math.min(now, Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt))))).toISOString(),
   };
 }
 
@@ -611,7 +614,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
   return {
     consensus,
     // Undefined when only stations answered: the value is measured, but not refined by a measurement.
-    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries) : undefined,
+    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries, now) : undefined,
     currentRain,
     precipitationGroups,
     sources: includedSources,

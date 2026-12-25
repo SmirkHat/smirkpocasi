@@ -182,16 +182,23 @@ describe('consensus with stations', () => {
     expect(result.observationBlend.temperature.stations).toBe(1)
   })
 
-  it('ignores a station whose reading cannot be the same air, or is stale or far away', () => {
+  it('ignores a station whose reading cannot be the same air, or is stale, far away or from the future', () => {
     for (const station of [
       { temperature: 0, humidity: 70, observedAt, distanceKm: 3 },
       { temperature: 10, humidity: 70, observedAt: new Date(NOW - 5 * 3600 * 1000).toISOString(), distanceKm: 3 },
       { temperature: 10, humidity: 70, observedAt, distanceKm: 120 },
+      { temperature: 10, humidity: 70, observedAt: new Date(NOW + 43 * 60 * 1000).toISOString(), distanceKm: 3 },
     ]) {
       const result = buildResult(settledFor({ ...models, chmi: station }), NOW)
       expect(result.temperatureMeasurement).toBeNull()
       expect(result.consensus.temperature).toBeCloseTo(8)
     }
+  })
+
+  it('accepts a clock a few minutes fast, but never names a time that has not come', () => {
+    const early = new Date(NOW + 3 * 60 * 1000).toISOString()
+    const result = buildResult(settledFor({ ...models, chmi: { temperature: 10, observedAt: early, distanceKm: 3 } }), NOW)
+    expect(result.temperatureMeasurement?.newestAt).toBe(new Date(NOW).toISOString())
   })
 
   it('compares an older reading with what the models said at its time', () => {
