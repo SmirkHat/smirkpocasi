@@ -9,9 +9,9 @@ import { warningStart } from '../utils/warningStart';
  * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
  */
 const LEVELS = {
-  Extreme: { name: 'extrémní stupeň', text: 'text-level-3', box: 'border-level-3/70 bg-level-3/12' },
-  Severe: { name: 'vysoký stupeň', text: 'text-level-2', box: 'border-level-2/60 bg-level-2/10' },
-  Moderate: { name: 'nízký stupeň', text: 'text-level-1', box: 'border-level-1/40 bg-level-1/7' },
+  Extreme: { name: 'extrémní stupeň nebezpečí', text: 'text-level-3', box: 'border-level-3/70 bg-level-3/12' },
+  Severe: { name: 'vysoký stupeň nebezpečí', text: 'text-level-2', box: 'border-level-2/60 bg-level-2/10' },
+  Moderate: { name: 'nízký stupeň nebezpečí', text: 'text-level-1', box: 'border-level-1/40 bg-level-1/7' },
 };
 const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
 /** Notices below the lowest level have none. */
@@ -46,19 +46,6 @@ function warningName(warning) {
   return warning.headline || warning.event;
 }
 
-const lowercased = (text: string) => text[0].toLowerCase() + text.slice(1);
-
-/** The level of the worst one, and when those start that are not in force yet. How long a single one lasts once it is. */
-function levelAndTimes(sorted, now: number) {
-  const [worst] = sorted;
-  const starts = sorted.flatMap((warning) => {
-    const start = warningStart(warning.onset, now);
-    return start ? [sorted.length === 1 ? start : `${lowercased(warningName(warning))} ${start}`] : [];
-  });
-  const end = sorted.length === 1 && !starts.length && worst.expires ? `do ${dateInText(worst.expires)}` : null;
-  return [warningLevel(worst).name, ...starts, end].filter(Boolean).join(', ');
-}
-
 /** A date never breaks in the middle. */
 function dateInText(value) {
   return formatDateTime(value).replaceAll(' ', '\u00a0');
@@ -81,7 +68,7 @@ function WarningDetail({ warning }) {
       {warningLevel(warning).name ? (
         <p className="flex items-center gap-2">
           <span className={cn('size-2.5 rounded-full bg-current', warningLevel(warning).text)} aria-hidden="true" />
-          {warningLevel(warning).name} nebezpečí
+          {warningLevel(warning).name}
         </p>
       ) : null}
       <p>{validity(warning)}</p>
@@ -105,7 +92,7 @@ function WarningDetail({ warning }) {
  * Silence reads as "no warning in force", so a failed load has to be said. It is no warning itself, hence the plain
  * text, and it lies in the empty strip above the hero, so nothing moves when it comes or goes.
  */
-export function MissingWarnings() {
+function MissingWarnings() {
   return (
     <div className="relative mx-auto h-0 w-full max-w-6xl">
       <p className="absolute inset-x-4 top-0 z-1 truncate text-xs leading-4 text-muted-foreground sm:inset-x-6 sm:top-1 lg:inset-x-8">
@@ -123,24 +110,23 @@ export function MissingWarnings() {
   );
 }
 
-/**
- * One line, however many warnings there are; the details open under it. It stands between the current weather and
- * everything that is said about the coming hours. Above the hero it pushed the name and the temperature down when it
- * came, a layout shift of 0.12 on a phone.
- */
-export default function WarningBanner({ warnings, attribution, now }) {
+/** One line above everything else, however many warnings there are; the details open under it. */
+export default function WarningBanner({ warnings, attribution, now, isMissing = false }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  if (!warnings?.length) return null;
+  if (!warnings?.length) return isMissing ? <MissingWarnings /> : null;
 
   const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b) || startOf(a) - startOf(b));
   const [worst] = sorted;
   const level = warningLevel(worst);
-  const names = sorted.map(warningName).join(', ');
-  const title = sorted.length === 1 ? `Výstraha: ${names}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${names}`;
+  const names = sorted.map((warning) => {
+    const start = warningStart(warning.onset, now);
+    return start ? `${warningName(warning)} (${start})` : warningName(warning);
+  });
+  const title = sorted.length === 1 ? `Výstraha: ${names[0]}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${names.join(', ')}`;
 
   return (
-    <section aria-label="Výstrahy ČHMÚ" className="pt-3 lg:pt-4">
+    <section aria-label="Výstrahy ČHMÚ" className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
       <div className={cn('rounded-xl border', level.box)}>
         <button
           type="button"
@@ -152,7 +138,9 @@ export default function WarningBanner({ warnings, attribution, now }) {
           <HiExclamationTriangle className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-sm font-semibold">{title}</span>
-            <span className="block truncate text-xs text-muted-foreground">{levelAndTimes(sorted, now)}</span>
+            <span className="block text-xs text-muted-foreground">
+            {[level.name, sorted.length === 1 ? validity(worst) : null].filter(Boolean).join(', ')}
+          </span>
           </span>
           <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
         </button>
