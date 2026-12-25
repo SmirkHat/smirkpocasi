@@ -7,7 +7,6 @@ import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
 
 const CACHE_KEY = 'smirkpocasi:last-home:v2'
-const LEGACY_CACHE_KEY = 'smirkpocasi:last-home:v1'
 /** Older data is never shown as current: skeleton until fresh numbers arrive. */
 const INSTANT_MAX_AGE_MS = 5 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
@@ -42,7 +41,6 @@ export function knownTimeZone(location): string | undefined {
 function persistBundle(bundle) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(bundle))
-    localStorage.removeItem(LEGACY_CACHE_KEY)
   } catch {
     localStorage.removeItem(CACHE_KEY)
   }
