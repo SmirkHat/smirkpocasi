@@ -30,6 +30,8 @@ export type RainNowcastStep = {
   probability: number
   /** Taken over from the hourly forecast: amount and chance belong to its hour, not to a radar step. */
   restOfHour?: boolean
+  /** When that hour began. */
+  hourStart?: Date
 }
 
 /** Parts of the surroundings covered by echo of at least `dbz`; the weights in BLEND follow this order. */
@@ -95,7 +97,7 @@ function hourlySteps(hours: RainHour[], from: number, to: number): RainNowcastSt
     const start = Math.max(from, hour.time.getTime())
     const minutes = (Math.min(to, hour.time.getTime() + HOUR_MS) - start) / MINUTE_MS
     if (minutes <= 0) return []
-    return [{ time: new Date(start), minutes, mm: (hour.precipMm! * minutes) / 60, probability: hour.precipProb!, restOfHour: true }]
+    return [{ time: new Date(start), minutes, mm: (hour.precipMm! * minutes) / 60, probability: hour.precipProb!, restOfHour: true, hourStart: hour.time }]
   })
 }
 

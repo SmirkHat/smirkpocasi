@@ -236,7 +236,7 @@ describe('rainOutlook with a short-range source in front', () => {
     // 25 % for a whole hour is worth a mention, 25 % for ten minutes is not.
     const steps = joinRainSteps(nowcast([0, 0, 0, 0, 0], 2), hours(spell(1, [1, 1], { probability: 25 })))
     expect(steps[5]).toMatchObject({ minutes: 50, restOfHour: true })
-    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:10 do 11:00, asi 2 mm.')
+    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:00 do 11:00, asi 2 mm.')
   })
 
   it('does not warn about a step that has already passed', () => {
