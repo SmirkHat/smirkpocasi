@@ -117,18 +117,19 @@ function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin
   const width = Math.min(1 - start, Math.max(0.08, end - start));
 
   return (
-    <span className="flex min-w-0 items-center justify-between gap-2 tabular-nums">
-      <span className="w-9 shrink-0 text-right text-base text-muted-foreground">
+    // Beside the bar on wide screens, above it on a phone, where the bar needs the whole width to be readable.
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-y-1.5 pl-2 tabular-nums sm:flex-nowrap sm:gap-x-3 sm:pl-0">
+      <span className="text-base leading-tight text-muted-foreground sm:w-9 sm:text-right">
         <span className="sr-only">nejníž </span>
         {formatDegrees(day.tempMin)}
       </span>
-      <span className="hidden h-1.5 min-w-6 flex-1 rounded-full bg-foreground/10 min-[375px]:block" aria-hidden="true">
+      <span className="order-last h-1.5 w-full rounded-full bg-foreground/10 sm:order-none sm:w-auto sm:flex-1" aria-hidden="true">
         <span
           className="block h-full rounded-full"
           style={{ marginLeft: `${start * 100}%`, width: `${width * 100}%`, backgroundImage: temperatureGradient(day.tempMin, day.tempMax) }}
         />
       </span>
-      <span className="w-9 shrink-0 text-base font-semibold">
+      <span className="text-base leading-tight font-semibold sm:w-9">
         <span className="sr-only">, nejvýš </span>
         {formatDegrees(day.tempMax)}
       </span>
