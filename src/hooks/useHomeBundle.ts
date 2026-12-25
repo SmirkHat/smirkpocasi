@@ -201,7 +201,8 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   return {
     loading,
     error,
-    offline: Boolean(error && bundle),
+    // Within five minutes the page calls data current, so one failed request more says nothing about them.
+    offline: Boolean(error && bundle) && bundleAge(bundle) >= INSTANT_MAX_AGE_MS,
     weather: bundle?.weather ?? null,
     weatherUpdatedAt: bundle?.updatedAt ?? null,
     warnings: bundle?.warnings ?? [],

@@ -474,6 +474,7 @@ export default function NerdZone({
   clientMeta,
   showFieldSources = false,
   onShowFieldSourcesChange,
+  fieldSourcesError = null,
 }: {
   consensus?: any
   updatedAt?: string | null
@@ -481,6 +482,8 @@ export default function NerdZone({
   clientMeta?: { receivedAt?: string | null; serverHttpDate?: string | null; serverUpdatedAt?: string | null } | null
   showFieldSources?: boolean
   onShowFieldSourcesChange?: (enabled: boolean) => void
+  /** Set when the switch is on but the answer with the sources did not come. */
+  fieldSourcesError?: string | null
 }) {
   const [open, setOpen] = useState(false);
   const rows = getApiRows(consensus);
@@ -537,6 +540,11 @@ export default function NerdZone({
               </Label>
             ) : null}
           </div>
+          {fieldSourcesError ? (
+            <p className="mb-5 text-sm text-warning-foreground" role="status">
+              Zdroje u hodnot se nepodařilo načíst. {fieldSourcesError}
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-5">
             <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />

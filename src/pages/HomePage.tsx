@@ -290,6 +290,7 @@ export default function HomePage() {
             clientMeta={home.clientMeta}
             showFieldSources={showFieldSources}
             onShowFieldSourcesChange={setShowFieldSources}
+            fieldSourcesError={showFieldSources && home.forecast ? home.error : null}
           />
         </div>
       )}
