@@ -217,6 +217,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     consensus,
     forecast: bundle?.forecast ?? null,
     radarRain: bundle?.radarRain ?? null,
+    yesterday: bundle?.yesterday ?? null,
     updatedAt: bundle?.updatedAt ?? null,
     clientMeta: bundle?.clientMeta ?? null,
     refresh,

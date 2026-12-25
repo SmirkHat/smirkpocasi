@@ -648,6 +648,7 @@ export default function ForecastExplorer({
   now,
   timeZone = DEFAULT_TIME_ZONE,
   notes = [],
+  footer = null,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -658,6 +659,7 @@ export default function ForecastExplorer({
   timeZone?: string;
   /** What is worth knowing before reading the list; nothing on an ordinary day. */
   notes?: Array<string | null>;
+  footer?: ReactNode;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -729,6 +731,7 @@ export default function ForecastExplorer({
             );
           })}
         </ul>
+        {footer}
       </CardPanel>
     </Card>
   );

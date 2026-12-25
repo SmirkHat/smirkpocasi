@@ -22,6 +22,7 @@ import WeatherHero, {
   HeroPanel,
   HeroPanelSkeleton,
 } from '../components/WeatherHero'
+import { YesterdayLine } from '../components/YesterdayLine'
 import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNow } from '../hooks/useNow'
@@ -258,6 +259,7 @@ export default function HomePage() {
                 now={now}
                 timeZone={timeZone}
                 notes={[change, weekend]}
+                footer={<YesterdayLine check={home.yesterday} now={now} />}
                 seriesNames={forecastSourceNames}
                 sourceMeta={consensus?.sources}
                 showCalculations={showFieldSources && !home.forecast}
