@@ -29,6 +29,11 @@ describe('temperatureChange', () => {
     expect(temperatureChange({ days: days(14, 20), yesterday, now: evening, timeZone })).toBe('Zítra bude přes den o 6° tepleji než dnes.')
   })
 
+  it('says nothing about yesterday from a saved answer that does not know its daytime', () => {
+    const { daytimeMax: _, ...yesterday } = pastDay(9, 20)
+    expect(temperatureChange({ days: days(14, 20), yesterday, now: morning, timeZone })).toBeNull()
+  })
+
   it('leaves tomorrow for the afternoon when today is like yesterday', () => {
     const forecast = { days: days(20, 13), yesterday: pastDay(10, 19), timeZone }
     expect(temperatureChange({ ...forecast, now: Date.parse('2026-05-11T11:59:00Z') })).toBeNull()

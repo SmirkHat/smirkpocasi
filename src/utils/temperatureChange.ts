@@ -13,11 +13,13 @@ const HOUR_TO_LOOK_AHEAD = 14
 const DAY_MS = 24 * 60 * 60 * 1000
 
 /** Extremes of full hours. The real ones lie between them, as in the days of the forecast. */
-export type PastDay = { date: string; tempMin: number; tempMax: number; /** From 8:00 to 20:00. */ daytimeMax: number }
+export type PastDay = { date: string; tempMin: number; tempMax: number; /** From 8:00 to 20:00. */ daytimeMax?: number }
 
 /** Null for an answer from before midnight: what it calls yesterday is two days ago. */
 function maximumBefore(today: ForecastDay | undefined, day: PastDay | null | undefined) {
   if (!today || !day || Date.parse(today.key) - Date.parse(day.date) !== DAY_MS) return null
+  // An answer saved by the version before knows only the extremes of the whole day.
+  if (day.daytimeMax == null) return null
   const isWarmestByDay = day.daytimeMax === day.tempMax
   return isWarmestByDay ? day.tempMax + (day.tempMax - day.tempMin) * DAILY_EXTREME_MARGIN : day.daytimeMax
 }
