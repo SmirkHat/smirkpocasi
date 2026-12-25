@@ -93,8 +93,8 @@ export default function HydroPage() {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
   const [chosenTab, setChosenTab] = useState<WaterPriorityMode | null>(null)
   const readyLocation = hydrated ? location : null
-  const hydro = useHydro(50, readyLocation, '')
-  const marine = useMarine(readyLocation, 16)
+  const hydro = useHydro(readyLocation)
+  const marine = useMarine(readyLocation)
   const placeName = formatPlaceName(location?.name) || 'Vybraná poloha'
 
   const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, useNow())

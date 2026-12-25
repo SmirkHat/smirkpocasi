@@ -43,8 +43,8 @@ export default function VodaPreview({
   location: { lat?: number; lon?: number; name?: string } | null
   now: number
 }) {
-  const hydro = useHydro(PREVIEW_LIMIT, location, '')
-  const marine = useMarine(location, PREVIEW_LIMIT)
+  const hydro = useHydro(location)
+  const marine = useMarine(location)
 
   const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, now)
 
