@@ -34,6 +34,7 @@ import { applyFallenRain, fallenInLastHours } from '../utils/fallenRain'
 import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
+import { inversionLine } from '../utils/inversionLine'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
 import { pickQuietLines } from '../utils/quietLines'
@@ -173,6 +174,7 @@ export default function HomePage() {
   )
 
   const quietLines = pickQuietLines([
+    inversionLine(home.mountains?.sun, now, home.warnings),
     snowLine(home.mountains?.snow, now),
   ])
 

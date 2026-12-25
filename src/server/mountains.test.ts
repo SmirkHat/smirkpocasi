@@ -28,7 +28,7 @@ describe('the mountains on a bad day', () => {
       const { mountainFiles, mountainReport } = await import('./mountains')
       const pending = mountainFiles(START)
       await vi.advanceTimersByTimeAsync(300)
-      expect(mountainReport(await pending, PEC)).toBeNull()
+      expect(mountainReport(await pending, PEC, { temperature: 1, weatherCode: 3, sunrise: 480, sunset: 965 })).toBeNull()
     }
   })
 

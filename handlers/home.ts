@@ -287,7 +287,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     consensus,
     radarRain,
     fallenRain,
-    mountains: mountainReport(mountains, { lat, lon, elevation: weather?.elevation }),
+    mountains: mountainReport(mountains, { lat, lon, elevation: weather?.elevation }, consensus.consensus),
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,
