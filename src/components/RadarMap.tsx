@@ -386,6 +386,10 @@ export default function RadarMap({ location, fullscreen = false }) {
                   )}
                   <Slider
                     aria-label="Čas radaru"
+                    getAriaValueText={(_, value) => {
+                      const frame = frames[value];
+                      return frame ? `${formatTime(new Date(frame.timeMs), timeZone)}, ${statusLabel(frame, statuses[value], clock)}` : '';
+                    }}
                     min={0}
                     max={frames.length - 1}
                     step={1}
