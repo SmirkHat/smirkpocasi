@@ -189,8 +189,8 @@ describe('rainOutlook with a short-range source in front', () => {
   })
 
   it('warns before a downpour', () => {
-    const steps = joinRainSteps(nowcast([0, 9, 12, 12, 12, 9]), hours(spell(1, [8, 8], { probability: 55 })))
-    expect(text(steps)).toBe('Kolem 8:30 začne nejspíš silně pršet, přestat by mělo kolem 11:00. Spadne asi 22 mm.')
+    const steps = joinRainSteps(nowcast([0, 0, 9, 12, 12, 12]), hours(spell(1, [8, 8], { probability: 55 })))
+    expect(text(steps)).toBe('Kolem 8:40 začne nejspíš silně pršet, přestat by mělo kolem 11:00. Spadne asi 21 mm.')
   })
 
   it('passes the doubt of the source on', () => {
@@ -217,13 +217,13 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(shower(95)).toMatchObject({ text: 'Kolem 8:40 může krátce sprchnout.', unsure: true })
   })
 
-  it('rounds the time to ten minutes, but never into the past', () => {
+  it('rounds the time to ten minutes', () => {
     const at = (minutes: number) => {
-      const steps = nowcast([0, ...Array(11).fill(1)], 90).map((step) => ({ ...step, time: new Date(step.time.getTime() + minutes * MINUTE) }))
-      return text(joinRainSteps(steps, hours()), undefined, steps[1].time.getTime() - 3 * MINUTE)
+      const steps = nowcast([0, 0, ...Array(10).fill(1)], 90).map((step) => ({ ...step, time: new Date(step.time.getTime() + minutes * MINUTE) }))
+      return text(joinRainSteps(steps, hours()), undefined, steps[2].time.getTime() - 13 * MINUTE)
     }
     expect(at(4)).toMatch(/^Kolem 8:40 začne/)
-    expect(at(8)).toMatch(/^Kolem 8:40 začne/)
+    expect(at(8)).toMatch(/^Kolem 8:50 začne/)
   })
 
   it('names the highest chance of an hour, as the strip under it does', () => {
@@ -261,7 +261,7 @@ describe('the icon next to the sentence', () => {
   it('is dry while the sentence only announces rain', () => {
     // Praha on 25 December 2026 at 1:18: drizzle in the icon, "Kolem 1:20 začne nejspíš pršet" under it.
     const soon = joinRainSteps(nowcast([0.3, 1, 1, 1, 1, 0], 65).map((step, index) => ({ ...step, probability: index ? 65 : 20 })), hours())
-    expect(icon(51, soon, 'unknown')).toEqual({ text: 'Kolem 8:30 začne nejspíš pršet, přestat by mělo kolem 9:10.', code: 3 })
+    expect(icon(51, soon, 'unknown')).toEqual({ text: 'Každou chvíli začne nejspíš pršet, přestat by mělo kolem 9:10.', code: 3 })
   })
 
   it('is wet when the ten minutes ahead say that it rains', () => {

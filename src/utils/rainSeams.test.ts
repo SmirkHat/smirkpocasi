@@ -57,3 +57,17 @@ describe('the end of the ten-minute steps', () => {
     expect(sentence(3, [0, 0, 0, 0, 0, 0, 80, 80], () => 25)).toBe('V příštích dvou hodinách může začít pršet. Slabý déšť zhruba od 14:00 do 16:00, asi 2 mm.')
   })
 })
+
+describe('rain that is due any moment', () => {
+  it('names no time that runs ahead of the clock', () => {
+    // The steps say rain from now on, the radar over the place stays dry: "Kolem 8:10", "Kolem 8:20", "Kolem 8:30".
+    const told = everyPicture(6, [70, 70, 70, 70], () => 70).map(withoutAmount)
+    expect(new Set(told)).toEqual(new Set(['Každou chvíli začne nejspíš pršet, přestat by mělo kolem 12:00.']))
+  })
+
+  it('names the time as soon as it is more than ten minutes away', () => {
+    const at = (minutes: number) => sentence(3, [70, 70, 70, 70], (time) => (time >= EIGHT + minutes * MINUTE ? 70 : 2))
+    expect(at(10)).toMatch(/^Každou chvíli začne nejspíš pršet/)
+    expect(at(20)).toMatch(/^Kolem 8:20 začne nejspíš pršet/)
+  })
+})

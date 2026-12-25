@@ -356,6 +356,16 @@ function toTenMinutes(time: Date, now: number, timeZone: string) {
   return new Date(rounded < now ? rounded + 10 * MINUTE_MS : rounded);
 }
 
+/**
+ * Rain due within ten minutes gets no time. It was still ten minutes away in the next radar picture in 89 % of cases,
+ * so the clock in the sentence ran ahead of it. Within half an hour it did come in 62 to 85 %. Under 60 % the start
+ * came within 20 minutes of the named time in 33 to 42 % of cases, so there is no time either.
+ */
+function startTime({ start }: Spell, certainty: ReturnType<typeof startCertainty>, words: ReturnType<typeof clockWords>) {
+  if (start.getTime() <= words.now + 10 * MINUTE_MS) return 'Každou chvíli';
+  return certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(start));
+}
+
 /** Rain that is the first thing to come and that the short-range source sees, so its start is known to ten minutes. */
 function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
   const kind = spellKind(spell.steps);
@@ -363,8 +373,7 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): Sent
   const brief = spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS;
   const limits = { rain: RAIN_LIMITS, snow: SNOW_LIMITS }[kind as 'rain' | 'snow'];
   const heavy = limits && spell.peakMmPerHour >= limits.heavy ? 'silně ' : '';
-  // Under 60 % the start came within 20 minutes of the named time in 33 to 42 % of cases, so no time is named.
-  const when = certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(spell.start));
+  const when = startTime(spell, certainty, words);
 
   if (brief) {
     // Showers this short came in 45 % of cases, whatever the probability.
