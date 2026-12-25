@@ -21,10 +21,10 @@ function placeNote(place: Place, isLocating: boolean) {
 
 function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNode {
   const at = formatClock(home.updatedAt)
-  if (stage === 'older' && !view.isBlank) return `Předpověď z ${at}, načítá se nová`
+  if (stage === 'older' && !view.isBlank) return `Předpověď z ${at}, načítá se novější`
   if (stage === 'first') return 'První odhad, upřesňuje se'
   if (stage === 'rough') return 'Hrubý odhad, přesnější předpověď se nepodařilo načíst'
-  if (stage === 'offline') return `${view.isBlank ? 'Data' : 'Předpověď'} z ${at}, nová se nepodařilo načíst`
+  if (stage === 'offline') return `${view.isBlank ? 'Data' : 'Předpověď'} z ${at}, novější se nepodařilo načíst`
   return home.warningsMissing && !view.warnings.length ? <MissingWarnings /> : null
 }
 

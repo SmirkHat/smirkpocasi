@@ -90,7 +90,7 @@ it('bridges the wait for a new answer with the same forecast, and says so', () =
   const at = NOW - 145 * 60_000
   const html = page(answeredWith(withClientMeta({ ...saved, updatedAt: new Date(at).toISOString() }, undefined, at), 'older'))
   expect(html).toMatch(/">Teď <\/span>13°/)
-  expect(html).toContain('Předpověď z 10:05, načítá se nová')
+  expect(html).toContain('Předpověď z 10:05, načítá se novější')
   // The details are the measurements of back then. Their places wait empty.
   for (const old of ['33°', '77 km/h', 'Prší', 'nepodařilo']) expect(html).not.toContain(old)
 })
