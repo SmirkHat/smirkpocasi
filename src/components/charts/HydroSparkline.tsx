@@ -4,7 +4,7 @@ import { floodFill } from './chartTheme';
 const WIDTH = 100;
 const HEIGHT = 36;
 const TOP = 2;
-const COLORS = { destructive: 'var(--destructive)', warning: 'var(--warning)', info: 'var(--info)' };
+const COLORS = { levels: ['var(--level-1)', 'var(--level-2)', 'var(--level-3)'], info: 'var(--info)' };
 
 /** Plain SVG, because the list shows up to fifty of them. */
 export default function HydroSparkline({ history, floodLevel = 0, className }) {

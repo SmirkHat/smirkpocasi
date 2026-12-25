@@ -25,19 +25,21 @@ const loadMarinePanel = () => import('../components/MarinePanel')
 
 const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
 
+const LEVEL_BOXES = ['border-level-1/40 bg-level-1/7', 'border-level-2/60 bg-level-2/10', 'border-level-3/70 bg-level-3/12']
+const LEVEL_TEXTS = ['text-level-1', 'text-level-2', 'text-level-3']
+
 /** Loud only when a river nearby is dangerous; otherwise one quiet line. */
 function Notice({ notice }: { notice: WaterNotice }) {
   if (notice.state === 'calm') return <p className="text-sm text-muted-foreground">{notice.text}</p>
-  const flood = notice.state === 'flood'
   return (
     <p
       role="status"
       className={cn(
-        'flex items-start gap-2.5 rounded-xl border bg-card px-3.5 py-3 font-medium',
-        flood ? 'border-destructive/60' : 'border-warning/50',
+        'flex items-start gap-2.5 rounded-xl border px-3.5 py-3 font-medium',
+        LEVEL_BOXES[notice.level - 1],
       )}
     >
-      <HiExclamationTriangle className={cn('mt-0.5 size-5 shrink-0', flood ? 'text-destructive' : 'text-warning')} aria-hidden="true" />
+      <HiExclamationTriangle className={cn('mt-0.5 size-5 shrink-0', LEVEL_TEXTS[notice.level - 1])} aria-hidden="true" />
       {notice.text}
     </p>
   )

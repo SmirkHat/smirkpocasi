@@ -15,6 +15,9 @@ const TOKEN_KEYS = [
   '--chart-3',
   '--chart-4',
   '--chart-5',
+  '--level-1',
+  '--level-2',
+  '--level-3',
 ];
 
 function readToken(styles, key, fallback) {
@@ -39,6 +42,7 @@ export function getChartTheme() {
       chart3: '#a16207',
       chart4: '#eab308',
       chart5: '#92400e',
+      levels: ['#fde047', '#fb923c', '#e5303a'],
     };
   }
 
@@ -60,15 +64,14 @@ export function getChartTheme() {
     chart3: map['--chart-3'] || '#a16207',
     chart4: map['--chart-4'] || '#eab308',
     chart5: map['--chart-5'] || '#92400e',
+    levels: [map['--level-1'] || '#fde047', map['--level-2'] || '#fb923c', map['--level-3'] || '#e5303a'],
   };
 }
 
 /** An unknown level must not look like the calm blue of a river measured to be fine. */
 export function floodFill(level, theme) {
   if (level == null) return theme.muted;
-  if (level >= 3) return theme.destructive;
-  if (level >= 1) return theme.warning;
-  return theme.info;
+  return level >= 1 ? theme.levels[Math.min(3, level) - 1] : theme.info;
 }
 
 /**

@@ -23,7 +23,7 @@ describe('HydroSparkline', () => {
   });
 
   it('takes the colour of the flood level and stays away without a history', () => {
-    expect(draw([1, 2, 3], 3)).toContain('var(--destructive)');
+    expect(draw([1, 2, 3], 3)).toContain('var(--level-3)');
     expect(draw([1, 2, 3])).toContain('var(--info)');
     expect(draw([1, 2])).toBe('');
   });

@@ -40,8 +40,7 @@ function trendText({ trend, history }: RiverStation) {
 }
 
 function stateColor(station: RiverStation) {
-  if (Number(station.floodLevel) >= 3) return 'bg-destructive'
-  if (isFlooded(station)) return 'bg-warning'
+  if (isFlooded(station)) return ['bg-level-1', 'bg-level-2', 'bg-level-3'][Math.min(3, Number(station.floodLevel)) - 1]
   return hasKnownFloodLevel(station) ? 'bg-info' : 'bg-muted-foreground'
 }
 

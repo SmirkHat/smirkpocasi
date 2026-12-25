@@ -73,6 +73,9 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-level-1: var(--level-1);
+  --color-level-2: var(--level-2);
+  --color-level-3: var(--level-3);
   --animate-skeleton: skeleton 2s ease-in-out infinite;
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -200,6 +203,11 @@
   --success-foreground: #86efac;
   --warning: #f59e0b;
   --warning-foreground: #fde68a;
+  /* The three steps of danger, for weather warnings as well as for floods. Told apart with a colour vision
+     deficiency too, and never the only sign: the step always stands next to them in words. */
+  --level-1: #fde047;
+  --level-2: #fb923c;
+  --level-3: #e5303a;
   --font-heading: var(--font-sans);
   --font-mono: "Geist Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color-scheme: dark;

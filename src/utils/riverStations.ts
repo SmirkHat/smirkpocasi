@@ -65,8 +65,11 @@ export function floodStateText(station: RiverStation) {
 
 /** Colour of those words: the same steps as in the bar next to them. */
 export function floodStateClass(station: RiverStation) {
-  if (Number(station.floodLevel) >= 3) return 'font-medium text-destructive-foreground'
-  return isFlooded(station) || isCloseToFlood(station) ? 'font-medium text-warning-foreground' : 'text-muted-foreground'
+  const level = Number(station.floodLevel)
+  // The red of the bar would be too dark for small text.
+  if (level >= 3) return 'font-medium text-destructive-foreground'
+  if (level === 2) return 'font-medium text-level-2'
+  return level === 1 || isCloseToFlood(station) ? 'font-medium text-level-1' : 'text-muted-foreground'
 }
 
 /** Time of river data that may not hold any more: the last load failed, or it was long ago. */
@@ -79,7 +82,8 @@ export function oldRiverText(oldSince: string, offline: boolean) {
   return `Stavy řek jsou z ${oldSince}${offline ? ', nové se nepodařilo načíst' : ''}. Od té doby se mohly změnit.`
 }
 
-export type WaterNotice = { state: 'flood' | 'close' | 'calm'; text: string }
+/** `level` is the highest one in force, and the first one when a river is close to it. */
+export type WaterNotice = { state: 'calm'; text: string } | { state: 'flood' | 'close'; level: number; text: string }
 
 function named(station: RiverStation, fact: string) {
   return `${formatHydroName(station.name)} (${[fact, station.distance == null ? null : `${station.distance}\u00a0km`].filter(Boolean).join(', ')})`
@@ -97,6 +101,7 @@ export function waterNotice(stations: RiverStation[]): WaterNotice | null {
     const list = nearest.map((station) => named(station, `${station.floodLevel}.\u00a0stupeň`)).join(', ')
     return {
       state: 'flood',
+      level: Math.min(3, Number(highest.floodLevel)),
       text: [
         `Povodňový stupeň: ${list}.`,
         worse ? `Nejvyšší v okolí: ${named(worse, `${worse.floodLevel}.\u00a0stupeň`)}.` : null,
@@ -111,7 +116,7 @@ export function waterNotice(stations: RiverStation[]): WaterNotice | null {
   if (close.length) {
     const list = close.slice(0, MAX_NAMED).map((station) => named(station, `${Math.round(station.spaPct!)}\u00a0%`)).join(', ')
     const rest = close.length - MAX_NAMED
-    return { state: 'close', text: `Blízko 1. povodňového stupně: ${list}.${rest > 0 ? ` Dalších stanic: ${rest}.` : ''}` }
+    return { state: 'close', level: 1, text: `Blízko 1. povodňového stupně: ${list}.${rest > 0 ? ` Dalších stanic: ${rest}.` : ''}` }
   }
 
   if (stations.some((station) => station.oldSince)) return null
