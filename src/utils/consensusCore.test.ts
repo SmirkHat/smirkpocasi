@@ -243,3 +243,27 @@ describe('a wet radar picture around a full hour', () => {
     expect(result('13:30', [95, 5, 95, 95, 95]).state).not.toBe('raining')
   })
 })
+
+describe('how hard it rains by a gauge', () => {
+  const NOW = Date.parse('2026-12-25T14:05:00Z')
+  const gauge = (id: string, precipitation: number, precipitationIntervalMinutes: number | null) =>
+    source(id, precipitation, { precipitationIntervalMinutes, distanceKm: 4, observedAt: new Date(NOW - 3 * 60_000).toISOString() })
+  const picture: RadarRain = { observedAt: new Date(NOW - 5 * 60_000).toISOString(), raining: true }
+  const rain = (...gauges: ReturnType<typeof gauge>[]) => {
+    const { state, observedMm60 } = buildCurrentRain(gauges, NOW, { radar: picture, temperature: 6, expectedCode: 61, chance: 5 })
+    return { state, observedMm60 }
+  }
+
+  it('does not make a downpour of one tip in a one-minute sum', () => {
+    // The smallest amount a Slovak gauge can report was shown as "právě naměřeno 6 mm/h". It still confirms the radar.
+    expect(rain(gauge('shmu', 0.1, 1))).toEqual({ state: 'raining', observedMm60: null })
+  })
+
+  it('takes the amount from the gauges that measured long enough', () => {
+    expect(rain(gauge('geosphere', 0.2, 10)).observedMm60).toBeCloseTo(1.2)
+    expect(rain(gauge('brightsky', 0.8, 60)).observedMm60).toBeCloseTo(0.8)
+    // Netatmo and Wunderground send mm an hour.
+    expect(rain(gauge('netatmo', 1.5, null)).observedMm60).toBeCloseTo(1.5)
+    expect(rain(gauge('shmu', 0.1, 1), gauge('geosphere', 0.2, 10)).observedMm60).toBeCloseTo(1.2)
+  })
+})

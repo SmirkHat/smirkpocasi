@@ -80,6 +80,7 @@ const LONE_READING_GAP = 2.5;
 const MIN_READINGS_TO_COMPARE = 4;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
 const RADAR_MAX_AGE_MINUTES = 20;
+const SHORTEST_RATE_MINUTES = 10;
 /**
  * %. A wet picture alone means rain only from this chance on. The scale is the consensus after the correction of its
  * odds (`oddsFactor` in ROBUST_FIELD), so a plain average of 62 % is 40 % here. On 84 days over a year it rained in
@@ -709,6 +710,14 @@ function rainGaugeReadings(sources, now) {
   });
 }
 
+/**
+ * A gauge counts in steps of 0.1 mm. One of them in SHMÚ's one-minute sums would be 6 mm/h, while drizzle of 1 mm/h
+ * tips it every sixth minute. Such a reading says that it rains, not how much.
+ */
+function tellsRate({ intervalMinutes }: { intervalMinutes: number | null }) {
+  return intervalMinutes === null || intervalMinutes >= SHORTEST_RATE_MINUTES;
+}
+
 function isFreshRadar(radar, now) {
   const ageMinutes = (now - Date.parse(radar?.observedAt)) / 60000;
   return ageMinutes <= RADAR_MAX_AGE_MINUTES;
@@ -748,7 +757,7 @@ export function buildCurrentRain(
   // Readings from before the storm say nothing about it.
   else if (dry >= 2 && !snowPossible && !(expectedCode >= THUNDERSTORM_FROM_CODE)) state = 'not-raining';
 
-  const amounts = wet.map((entry) => ({
+  const amounts = wet.filter(tellsRate).map((entry) => ({
     value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
     weight: entry.weight,
   }));

@@ -1,16 +1,11 @@
 import type { HourlyPoint } from './hourlyForecast';
-import { DEFAULT_TIME_ZONE, dayKey } from './hourlyForecast';
+import { DEFAULT_TIME_ZONE, WET_HOUR_MM, dayKey } from './hourlyForecast';
 import { formatClock, formatDecimal, hourOfDay } from './formatters';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 export const OUTLOOK_HOURS = 24;
 
-/**
- * Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all. Below it lie
- * the traces that some model always leaves behind.
- */
-const WET_MM_PER_HOUR = 0.2;
 /**
  * The limits are for the chance that a gauge gets wet in one hour. A spell of several hours is likelier than its
  * best hour, so "možná" ends before 50 %.
@@ -117,7 +112,7 @@ function limitsOf(step: RainStep) {
 }
 
 export function isWet(step: RainStep) {
-  if (mmPerHour(step) < WET_MM_PER_HOUR) return false;
+  if (mmPerHour(step) < WET_HOUR_MM) return false;
   return step.probability == null || step.probability >= limitsOf(step).wet;
 }
 
@@ -144,7 +139,7 @@ function startCertainty({ start, steps }: Spell) {
 
 /** Enough rain for a wet icon, however unlikely it is, unless the ten-minute forecast has ruled it out. */
 export function hasWetAmount({ precipMm, rain }: Pick<HourlyPoint, 'precipMm' | 'rain'>) {
-  return rain !== 'dry' && (precipMm ?? 0) >= WET_MM_PER_HOUR;
+  return rain !== 'dry' && (precipMm ?? 0) >= WET_HOUR_MM;
 }
 
 export function isWetHour({ precipMm, precipProb, rain }: HourAmount) {
