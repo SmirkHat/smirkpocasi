@@ -6,7 +6,7 @@ import { isFromYesterday, yesterdaySentence, type YesterdayCheck } from '../util
 export function YesterdayLine({ check, now }: { check: YesterdayCheck | null; now: number }) {
   if (!check || !isFromYesterday(check, now)) return null
   return (
-    <div className="mt-1 border-t border-border/70">
+    <div className="mt-1 border-t border-border">
       <Link to="/benchmark" className="press-row flex items-center gap-2 py-3 text-sm text-muted-foreground">
         <span className="min-w-0 flex-1 text-pretty">
           {yesterdaySentence(check)} <span className="whitespace-nowrap">Stanice {check.station}.</span>

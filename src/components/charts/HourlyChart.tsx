@@ -1,8 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { contiguousRuns, fixedTicks, monotonePath, niceTicks } from '../../utils/chartScale';
 
 type Mark =
-  | { type: 'line'; width: number; filled?: boolean; dotStroke: string }
+  | { type: 'line'; width: number; dotStroke: string }
   | { type: 'bars'; radius: number; maxWidth: number; opacity: (index: number) => number };
 
 type Pointer = { index: number; y: number };
@@ -69,7 +69,7 @@ function FloatingTooltip({
   return (
     <div
       ref={ref}
-      className="absolute top-0 left-0 z-10 transition-transform duration-400 ease-[ease]"
+      className="absolute top-0 left-0 z-10"
       style={{
         transform: `translate(${place(x, size.width, plot.left, plot.right)}px, ${place(y, size.height, plot.top, plot.bottom)}px)`,
         pointerEvents: interactive ? 'auto' : 'none',
@@ -115,7 +115,7 @@ export function HourlyChart({
   /** Fixes the top of the axis; otherwise it ends at a round number above the data. */
   max?: number;
   formatTick: (value: number) => string;
-  /** One colour, or the colour of each value for a line whose colour says something. */
+  /** One colour, or the colour of each value for bars whose colour says something. */
   color: string | ((value: number) => string);
   mark: Mark;
   valueLabels?: string[];
@@ -126,7 +126,6 @@ export function HourlyChart({
   tooltip: (index: number) => ReactNode;
   interactiveTooltip?: boolean;
 }) {
-  const id = useId();
   const [ref, width] = useWidth();
   const [pointer, setPointer] = useState<Pointer | null>(null);
 
@@ -162,30 +161,7 @@ export function HourlyChart({
 
   function renderLine(line: Extract<Mark, { type: 'line' }>) {
     const runs = contiguousRuns(values.map((value, index) => (value == null ? null : { x: xAt(index), y: yAt(value) })));
-    const paths = runs.map((run) => ({ d: monotonePath(run), from: run[0].x, to: run[run.length - 1].x }));
-    const top = ticks[ticks.length - 1];
-    const base = yAt(top < 0 ? top : Math.max(ticks[0], 0));
-    // A height in the plot is a value, so the values of the ticks can carry the colours in between as well.
-    const stops = [...ticks].reverse().map((tick, index) => ({ offset: index / (ticks.length - 1), color: colorOf(tick) }));
-    const gradient = (name: string, opacity: (offset: number) => number) => (
-      <linearGradient id={`${id}${name}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={plot.top} y2={plot.bottom}>
-        {stops.map(({ offset, color: stop }) => (
-          <stop key={offset} offset={offset} stopColor={stop} stopOpacity={opacity(offset)} />
-        ))}
-      </linearGradient>
-    );
-    return (
-      <>
-        <defs>
-          {gradient('line', () => 1)}
-          {gradient('fill', (offset) => 0.26 * (1 - offset) + 0.02)}
-        </defs>
-        {line.filled ? (
-          <path d={paths.filter(({ d }) => d).map(({ d, from, to }) => `${d}L${to},${base}L${from},${base}Z`).join('')} fill={`url(#${id}fill)`} />
-        ) : null}
-        <path d={paths.map(({ d }) => d).join('')} fill="none" stroke={`url(#${id}line)`} strokeWidth={line.width} strokeLinecap="round" />
-      </>
-    );
+    return <path d={runs.map(monotonePath).join('')} fill="none" stroke={colorOf(0)} strokeWidth={line.width} strokeLinecap="round" />;
   }
 
   function renderBars({ radius, maxWidth, opacity }: Extract<Mark, { type: 'bars' }>) {

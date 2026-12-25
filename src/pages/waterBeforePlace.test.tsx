@@ -14,5 +14,5 @@ vi.mock('@tanstack/react-router', () => ({
 it('says that rivers are loading, not that there are none, until the place is known', () => {
   const page = renderToString(<HydroPage />)
   expect(page).not.toContain('Stavy řek teď chybí')
-  expect(page).toContain('aria-busy="true"')
+  expect(page).toContain('Načítají se stavy řek')
 })

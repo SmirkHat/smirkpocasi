@@ -33,7 +33,8 @@ function isDismissedRecently() {
 }
 
 /**
- * Chrome/Edge install affordance. Shows once until dismissed; hidden in standalone.
+ * Chrome/Edge install affordance. Shows once until dismissed; hidden in standalone. It comes seconds after the page,
+ * so it stands at the end of it: anywhere above, it would push down what somebody is reading.
  */
 export function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
@@ -82,8 +83,8 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
-      <div className="flex items-start gap-3 rounded-xl border border-border/60 bg-card/70 px-3.5 py-3 backdrop-blur-md">
+    <div className="-mx-4 sm:mx-0">
+      <div className="flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
           <p className="mt-0.5 text-xs text-muted-foreground">

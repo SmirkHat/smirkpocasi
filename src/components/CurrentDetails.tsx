@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import {
@@ -117,7 +116,7 @@ function AirQualityDetail({ aqi }) {
 
   return (
     <Detail
-      className="col-span-full border-t border-border/70 pt-4"
+      className="col-span-full border-t border-border pt-4"
       label="Kvalita ovzduší"
       value={label}
       note={readings.join(', ')}
@@ -130,25 +129,6 @@ function AirQualityDetail({ aqi }) {
 }
 
 const GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-4';
-
-export function CurrentDetailsSkeleton() {
-  return (
-    <Card aria-busy="true" aria-label="Načítání podrobností">
-      <CardHeader className="px-4 sm:px-6">
-        <CardTitle>Právě teď podrobně</CardTitle>
-      </CardHeader>
-      <CardPanel className={cn(GRID_CLASS, 'px-4 sm:px-6')}>
-        {Array.from({ length: 8 }, (_, index) => (
-          <div key={index} className="space-y-1.5">
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-6 w-16" />
-            <Skeleton className="h-4 w-24" />
-          </div>
-        ))}
-      </CardPanel>
-    </Card>
-  );
-}
 
 /** Everything measured or computed for this moment that the hero does not already say. */
 export default function CurrentDetails({
@@ -195,10 +175,10 @@ export default function CurrentDetails({
 
   return (
     <Card>
-      <CardHeader className="px-4 sm:px-6">
+      <CardHeader>
         <CardTitle render={<h2 />}>{title}</CardTitle>
       </CardHeader>
-      <CardPanel className="px-4 sm:px-6">
+      <CardPanel>
         <dl className={GRID_CLASS}>
           <Detail
             label="Vítr"
@@ -265,7 +245,7 @@ export default function CurrentDetails({
           ) : null}
           {rainLastDay ? (
             <Detail
-              className="col-span-full border-t border-border/70 pt-4"
+              className="col-span-full border-t border-border pt-4"
               label="Srážky za posledních 24 hodin"
               value={rainLastDay.mm < MIN_SHOWN_MM ? 'téměř žádné' : `asi ${formatRainAmount(rainLastDay.mm)}`}
             >

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { HiChevronDown, HiExclamationTriangle } from 'react-icons/hi2';
+import { ChevronDown, TriangleAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
 import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast';
@@ -10,13 +10,13 @@ import { warningStart } from '../utils/warningStart';
  * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
  */
 const LEVELS = {
-  Extreme: { name: 'extrémní stupeň', text: 'text-level-3', box: 'border-level-3 bg-level-3/20' },
-  Severe: { name: 'vysoký stupeň', text: 'text-level-2', box: 'border-level-2/80 bg-level-2/15' },
-  Moderate: { name: 'nízký stupeň', text: 'text-level-1', box: 'border-level-1/40 bg-level-1/7' },
+  Extreme: { name: 'extrémní stupeň', text: 'text-level-3', stripe: 'bg-level-3' },
+  Severe: { name: 'vysoký stupeň', text: 'text-level-2', stripe: 'bg-level-2' },
+  Moderate: { name: 'nízký stupeň', text: 'text-level-1', stripe: 'bg-level-1' },
 };
 const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
 /** Notices below the lowest level have none. */
-const NO_LEVEL = { name: null, text: 'text-muted-foreground', box: 'border-border bg-card' };
+const NO_LEVEL = { name: null, text: 'text-muted-foreground', stripe: 'bg-input' };
 
 function warningLevel(warning) {
   return LEVELS[warning.severity] ?? NO_LEVEL;
@@ -77,7 +77,7 @@ function validity(warning) {
 function WarningDetail({ warning }) {
   const areas = (warning.areas || []).slice(0, 4).map(formatWarningArea);
   return (
-    <li className="flex flex-col gap-1 border-t border-border/70 pt-3 text-sm">
+    <li className="flex flex-col gap-1 border-t border-border pt-3 text-sm">
       <p className="font-semibold">{warningName(warning)}</p>
       {warningLevel(warning).name ? (
         <p className="flex items-center gap-2">
@@ -102,25 +102,15 @@ function WarningDetail({ warning }) {
   );
 }
 
-/**
- * Silence reads as "no warning in force", so a failed load has to be said. It is no warning itself, hence the plain
- * text, and it lies in the empty strip above the hero, so nothing moves when it comes or goes.
- */
+/** Silence reads as "no warning in force", so a failed load has to be said. It is no warning itself, hence the plain text. */
 export function MissingWarnings() {
   return (
-    <div className="relative mx-auto h-0 w-full max-w-6xl">
-      <p className="absolute inset-x-4 top-0 z-1 truncate text-xs leading-4 text-muted-foreground sm:inset-x-6 sm:top-1 lg:inset-x-8">
-        <a
-          className="underline underline-offset-2 before:absolute before:-top-3 before:-bottom-3 before:left-0 before:w-28"
-          href={WARNINGS_PAGE}
-          rel="noreferrer"
-          target="_blank"
-        >
-          Výstrahy ČHMÚ
-        </a>{' '}
-        se teď nepodařilo načíst.
-      </p>
-    </div>
+    <>
+      <a className="underline underline-offset-2" href={WARNINGS_PAGE} rel="noreferrer" target="_blank">
+        Výstrahy ČHMÚ
+      </a>{' '}
+      se teď nepodařilo načíst
+    </>
   );
 }
 
@@ -141,33 +131,33 @@ export default function WarningBanner({ warnings, attribution, now }) {
   const title = sorted.length === 1 ? `Výstraha: ${names}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${names}`;
 
   return (
-    <section aria-label="Výstrahy ČHMÚ" className="pt-3 lg:pt-4">
-      <div className={cn('rounded-xl border', level.box)}>
+    // On its own dark ground: the colour of the sky can be the very colour of the level.
+    <section aria-label="Výstrahy ČHMÚ" className="on-page flex overflow-hidden rounded-lg bg-background text-foreground">
+      <span aria-hidden="true" className={cn('w-2 shrink-0', level.stripe)} />
+      <div className="min-w-0 flex-1">
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left outline-none transition-colors hover:bg-foreground/7 active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-14 w-full items-center gap-2.5 px-3 py-2 text-left hover:bg-foreground/7 active:bg-foreground/14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <HiExclamationTriangle className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
+          <TriangleAlert className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-sm font-semibold">{title}</span>
+            <span className="line-clamp-2 text-base leading-snug font-semibold">{title}</span>
             {/* As long as it needs to be: a name whose start is cut off reads as in force. */}
-            <span className="block text-xs text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
+            <span className="block text-sm text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
           </span>
-          <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+          <ChevronDown className={cn('size-5 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open ? (
-          <div id={panelId} className="anim-unfold">
-            <div className="px-3.5 pb-3">
-              <ul className="flex flex-col gap-3">
-                {sorted.map((warning) => (
-                  <WarningDetail key={warning.id} warning={warning} />
-                ))}
-              </ul>
-              {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
-            </div>
+          <div id={panelId} className="px-3 pb-3">
+            <ul className="flex flex-col gap-3">
+              {sorted.map((warning) => (
+                <WarningDetail key={warning.id} warning={warning} />
+              ))}
+            </ul>
+            {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
           </div>
         ) : null}
       </div>

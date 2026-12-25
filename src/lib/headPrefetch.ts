@@ -1,4 +1,3 @@
-import { IMAGE_CACHE_KEY, IMAGE_LOOKUP_VERSION } from '@/config/placeImage'
 import {
   RADAR_CATALOG_PATHS,
   RADAR_MAX_NATIVE_ZOOM,
@@ -6,38 +5,13 @@ import {
   RADAR_SOURCE_KEY,
   RADAR_TILE_SIZE,
 } from '@/config/radar'
-import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
+import { SHOW_FIELD_SOURCES_KEY } from '@/lib/showFieldSources'
 import { DEFAULT_LOCATION, LOCATION_KEY } from '@/store/weatherStore'
-import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS } from '@/utils/homeBundles'
+import { HOME_CACHE_KEY } from '@/utils/homeBundles'
+import { OLDER_MAX_AGE_MS } from '@/utils/olderForecast'
+import { SKY_COLORS_KEY } from '@/utils/skyColor'
 import { apiUrl, getApiBase } from './apiBase'
-import { earlyHeroScript } from './earlyHero'
-
-const MAX_AGE_MS = 60 * 1000
-
-/**
- * The inline script below repeats these two in plain JavaScript; a test compares the results.
- * `view` is always sent: without it the API serves pages that still read every hour as Prague time.
- * A follow-up lets the server wait for sources that were missing in the answer before; the script never sends one.
- */
-export function homeUrl(location: { lat: number; lon: number }, withSources = false, isFollowUp = false) {
-  const params = new URLSearchParams({
-    lat: Number(location.lat).toFixed(3),
-    lon: Number(location.lon).toFixed(3),
-    view: withSources ? 'full' : 'compact',
-    ...(isFollowUp && { wait: '1' }),
-  })
-  return apiUrl(`/api/home?${params}`)
-}
-
-export function placeImageUrl(location: { lat: number; lon: number; name?: string; fullName?: string }) {
-  const params = new URLSearchParams({
-    lat: String(location.lat),
-    lon: String(location.lon),
-    name: location.fullName || location.name || '',
-    version: IMAGE_LOOKUP_VERSION,
-  })
-  return apiUrl(`/api/place-image?${params}`)
-}
+import { PREFETCH_MAX_AGE_MS } from './homeRequests'
 
 /**
  * Hands out a request the inline head script started, once per kind. The age limit matters when the
@@ -48,51 +22,52 @@ export function takePrefetched(kind: keyof PrefetchSlots, url: string): Promise<
   const slots = (window.__prefetch ??= {})
   const prefetched = slots[kind]
   slots[kind] = null
-  if (prefetched?.url !== url || Date.now() - prefetched.at > MAX_AGE_MS) return null
+  if (prefetched?.url !== url || Date.now() - prefetched.at > PREFETCH_MAX_AGE_MS) return null
   return prefetched.response
 }
 
-/** The same head start for a place picked in the page: `useHomeBundle` finds the request when it asks for this address. */
-export function prefetchHome(url: string) {
+function prefetch(kind: 'home' | 'first', url: string) {
   const response = fetch(url)
   // Whoever takes the request handles its failure; nobody may take it.
   response.catch(() => {})
-  ;(window.__prefetch ??= {}).home = { url, response, at: Date.now() }
+  ;(window.__prefetch ??= {})[kind] = { url, response, at: Date.now() }
 }
 
-/** The weather the head script has read before React started, or null. The request itself still waits to be taken. */
-export function earlyHomeAnswer(url: string) {
-  const prefetched = typeof window === 'undefined' ? null : window.__prefetch?.home
-  if (prefetched?.url !== url || Date.now() - prefetched.at > MAX_AGE_MS) return null
-  return prefetched.answer ?? null
-}
+/** The same head start for a place picked in the page: `useHomeBundle` finds the requests when it asks for these addresses. */
+export const prefetchHome = (url: string) => prefetch('home', url)
+export const prefetchFirst = (url: string) => prefetch('first', url)
 
 /**
- * Starts the first requests while the HTML is still parsing, before the app bundle has even
- * downloaded. The hooks pick the responses up; any failure just means a normal fetch.
+ * Starts the first requests while the HTML is still parsing, before the app has even downloaded. The hooks pick the
+ * responses up; any failure just means a normal fetch. Each answer is also drawn at once, see src/early/main.tsx.
  *
- * A first visit has no place yet, so the network estimate comes first and the rest follows from it,
- * exactly as useLocation would do. With GPS already allowed the estimate is usually thrown away,
- * and a home request costs provider quota, so that case is left to the app.
+ * A place that is known asks for its weather. Without a forecast from the last hours it also asks for what the server
+ * can say at once. A first visit has no place yet: there the first answer comes with the place found by the network,
+ * and the rest follows from it. With GPS already allowed that estimate is usually thrown away, and a home request
+ * costs provider quota, so the weather is left to the app then.
  *
  * The radar page gets its list of pictures and the newest ones: on a phone they arrive while the map is still being
  * set up. The map asks for the same addresses and finds them in the HTTP cache.
  *
- * Has to stand above the stylesheet, which a script below it waits for. As an async module it also started at once, but
- * in its own time: on a slow phone after the first layout, which then had to be repeated in the colours of the place.
+ * The water page gets the stations around the place.
  *
- * What it learns it also writes into the page, see earlyHero.ts.
+ * Has to stand above the styles and be a plain script, so that it starts before anything else.
  */
 export function headPrefetchScript() {
   return `(()=>{try{
 const slots=window.__prefetch??={};
-const start=(kind,url)=>{if(slots[kind]!==undefined)return;const response=fetch(url);response.catch(()=>{});slots[kind]={url,response,at:Date.now()}};${earlyHeroScript({ storageKey: HOME_CACHE_KEY, maxAgeMs: INSTANT_MAX_AGE_MS })}
-const place=(l,isEstimate)=>{
-start('home',${JSON.stringify(apiUrl('/api/home'))}+'?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'full':'compact'));
-try{showEarly(l,isEstimate)}catch{}
-const near=(+l.lat).toFixed(1)+','+(+l.lon).toFixed(1)+':';
-if(Object.keys(JSON.parse(localStorage.getItem(${JSON.stringify(IMAGE_CACHE_KEY)}))||{}).some((key)=>key.startsWith(near)))return;
-start('image',${JSON.stringify(apiUrl('/api/place-image'))}+'?'+new URLSearchParams({lat:l.lat,lon:l.lon,name:l.fullName||l.name||'',version:${JSON.stringify(IMAGE_LOOKUP_VERSION)}}))};
+const read=(key)=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
+const start=(kind,url)=>{if(slots[kind]!==undefined)return;const response=fetch(url);response.catch(()=>{});slots[kind]={url,response,at:Date.now()}};
+const home=${JSON.stringify(apiUrl('/api/home'))};
+const at=(l)=>home+'?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3);
+const keep=(kind)=>{const slot=slots[kind];return slot?.response.then(async(r)=>{
+if(!r.ok)return;
+slot.answer={body:await r.clone().json(),headers:r.headers,receivedAt:Date.now()};
+return slot.answer.body}).catch(()=>{})};
+const place=(l)=>{
+window.__earlyPlace=l;
+start('home',at(l)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'full':'compact'));
+keep('home')?.then(()=>window.__drawEarly?.())};
 const radar=(l)=>{
 const base=${JSON.stringify(getApiBase())},paths=${JSON.stringify(RADAR_CATALOG_PATHS)},source=localStorage.getItem(${JSON.stringify(RADAR_SOURCE_KEY)});
 start('radar',base+(paths[source]||paths.librewxr));
@@ -106,17 +81,31 @@ const sin=Math.sin(l.lat*Math.PI/180),x=(+l.lon+180)/360*world,y=(.5-Math.log((1
 for(let i=Math.floor(x-w);i<=x+w;i++)for(let j=Math.floor(y-h);j<=y+h;j++)
 load(list.host+newest.path+'/${RADAR_TILE_SIZE}/${RADAR_MAX_NATIVE_ZOOM}/'+i+'/'+j+(source==='rainviewer'?'/2/1_1.png':'/0/0_1.webp?measured'))
 }).catch(()=>{})};
-const saved=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));
+const sky=read(${JSON.stringify(SKY_COLORS_KEY)});
+for(const name in sky)document.documentElement.style.setProperty(name,sky[name]);
+const saved=read(${JSON.stringify(LOCATION_KEY)});
 const known=saved&&isFinite(saved.lat)&&isFinite(saved.lon);
-if(known)try{showColors(saved)}catch{}
 if(location.pathname==='/radar')return radar(known?saved:${JSON.stringify({ lat: DEFAULT_LOCATION.lat, lon: DEFAULT_LOCATION.lon })});
+if(location.pathname==='/hydro'&&known)return start('hydro',${JSON.stringify(apiUrl('/api/hydro'))}+'?'+new URLSearchParams({lat:String(saved.lat),lon:String(saved.lon)}));
 if(location.pathname!=='/')return;
-if(known)return place(saved);
+if(known){
+place(saved);
+const last=read(${JSON.stringify(HOME_CACHE_KEY)});
+const near=last&&Math.abs(last.requestLat-saved.lat)<.02&&Math.abs(last.requestLon-saved.lon)<.02&&Date.now()-Date.parse(last.updatedAt)<${OLDER_MAX_AGE_MS};
+if(!near){start('first',at(saved)+'&view=quick');keep('first')?.then(()=>window.__drawEarly?.())}
+return}
 const permission=navigator.permissions?.query({name:'geolocation'}).catch(()=>null);
 Promise.resolve(permission).then((status)=>{
 if(status?.state==='granted')return;
-start('geo',${JSON.stringify(apiUrl('/api/geo'))});
-return slots.geo?.response.then((r)=>r.ok?r.clone().json():null).then((l)=>{if(l?.accuracy==='ip'&&isFinite(l.lat)&&isFinite(l.lon))place(l,true)})
+start('first',home+'?view=quick');
+return keep('first')?.then((body)=>{
+const l=body?.place;
+if(!l)return void(slots.first=undefined);
+slots.geo={url:${JSON.stringify(apiUrl('/api/geo'))},response:Promise.resolve(new Response(JSON.stringify(l))),at:Date.now()};
+if(l.accuracy!=='ip'||!isFinite(l.lat)||!isFinite(l.lon))return;
+slots.first.url=at(l)+'&view=quick';
+place(l);
+window.__drawEarly?.()})
 }).catch(()=>{});
 }catch{}})()`
 }

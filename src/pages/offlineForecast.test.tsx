@@ -4,6 +4,7 @@ import { encodeForecast } from '../utils/compactHome'
 import type { ForecastDay } from '../utils/hourlyForecast'
 import { INSTANT_MAX_AGE_MS, withClientMeta } from '../utils/homeBundles'
 import HomePage from './HomePage'
+import { answeredWith } from './homePage.testing'
 
 const home = vi.hoisted(() => ({ current: null as any }))
 vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
@@ -64,7 +65,7 @@ function page(state: object) {
 function pageAfterFailure(ageMs: number) {
   const at = NOW - ageMs
   const bundle = withClientMeta({ ...saved, updatedAt: new Date(at).toISOString() }, undefined, at)
-  return page({ ...bundle, loading: false, error: 'Server není dostupný', offline: ageMs >= INSTANT_MAX_AGE_MS })
+  return page(answeredWith(bundle, ageMs >= INSTANT_MAX_AGE_MS ? 'offline' : 'ready'))
 }
 
 afterEach(() => vi.useRealTimers())
@@ -83,4 +84,13 @@ it('leaves an answer from the last minutes as it is when the connection drops', 
   expect(html).toMatch(/">Teď <\/span>33°/)
   expect(html).not.toContain('Předpověď z')
   expect(html).toContain('Právě teď podrobně')
+})
+
+it('bridges the wait for a new answer with the same forecast, and says so', () => {
+  const at = NOW - 145 * 60_000
+  const html = page(answeredWith(withClientMeta({ ...saved, updatedAt: new Date(at).toISOString() }, undefined, at), 'older'))
+  expect(html).toMatch(/">Teď <\/span>13°/)
+  expect(html).toContain('Předpověď z 10:05, načítá se nová')
+  // The details are the measurements of back then. Their places wait empty.
+  for (const old of ['33°', '77 km/h', 'Prší', 'nepodařilo']) expect(html).not.toContain(old)
 })

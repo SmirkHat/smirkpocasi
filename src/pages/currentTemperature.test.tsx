@@ -4,11 +4,16 @@ import { onFakeClock } from '../server/fakeClock.testing'
 import { runLegacyJson } from '../server/runLegacyHandler'
 import { MIDNIGHT, PRAHA, type World, chmiMap, chmiOpenData, upstreams } from '../server/upstreams.testing'
 import HomePage from './HomePage'
+import { answeredWith } from './homePage.testing'
 
 /** The temperature in the hero, the first hour of the strip and the sentence in the footer have to come from one value. */
 
 const home = vi.hoisted(() => ({ current: null as any }))
 vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('../store/weatherStore', async (original) => ({
+  ...(await original<object>()),
+  useWeatherStore: (select) => select({ location: { name: 'Praha', lat: 50.0755, lon: 14.4378 }, hydrated: true, locating: false, favorites: [] }),
+}))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }) => children,
   ClientOnly: ({ fallback }) => fallback,
@@ -47,7 +52,7 @@ async function pageWith(world: Partial<World>) {
   vi.resetModules()
   const { default: handler } = await import('../../handlers/home')
   const { value: bundle } = await onFakeClock(runLegacyJson(handler as any, { ...PRAHA, view: 'compact' }) as Promise<any>)
-  home.current = { ...bundle, loading: false, error: null, offline: false }
+  home.current = answeredWith(bundle)
   const page = renderToString(<HomePage />).replaceAll('<!-- -->', '')
   return {
     temperature: bundle.consensus.consensus.temperature as number,

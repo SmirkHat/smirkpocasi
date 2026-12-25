@@ -58,7 +58,7 @@ export function MeterIndicator(
 ) {
   return (
     <MeterPrimitive.Indicator
-      className={cn("bg-primary transition-all duration-500", className)}
+      className={cn("bg-primary", className)}
       data-slot="meter-indicator"
       {...props} />
   );

@@ -67,7 +67,7 @@ export function byValue(sources: FieldSourceEntry[]) {
 
 function SourceList({ sources, formatValue }: { sources: FieldSourceEntry[]; formatValue: (value: number) => string }) {
   return (
-    <ul className="-mr-2 min-h-0 divide-y divide-border/60 overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+    <ul className="-mr-2 min-h-0 divide-y divide-border overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
       {byValue(sources).map((entry) => (
         <li key={entry.id} className="flex items-center gap-2.5 py-1.5 text-sm">
           <SourceFavicon name={entry.name} url={entry.url} />
@@ -106,7 +106,7 @@ export function FieldSources({
         popoverTarget={id}
         aria-haspopup="dialog"
         className={cn(
-          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none transition-colors hover:bg-foreground/7 hover:text-foreground active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
+          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none hover:bg-foreground/7 hover:text-foreground active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
           className,
         )}
         style={{ anchorName: anchor } as CSSProperties}

@@ -3,7 +3,6 @@ import { ClientOnly } from '@tanstack/react-router'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
@@ -40,7 +39,7 @@ const DEFAULT_TARGET_HOUR = 15
 const DEFAULT_HIGHLIGHTED_SOURCES = 3
 
 const SELECT_CLASS =
-  'h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground sm:h-9 sm:text-sm outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
+  'h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground sm:h-9 sm:text-sm outline-none hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
 
 function FilterSelect({
   label,
@@ -249,7 +248,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
   const target = useBenchmarkTarget({ station: selectedStation, valid, field })
 
   return (
-    <Card className="mb-4">
+    <Card className="mb-2 max-sm:-mx-4 sm:mb-4">
       <CardHeader>
         <CardTitle render={<h2 />}>Jak se předpověď blížila ke skutečnosti</CardTitle>
         <CardDescription>
@@ -298,7 +297,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
 
 function Methodology() {
   return (
-    <details className="mb-4 rounded-xl border border-border bg-card/48 px-4 py-1 text-sm text-muted-foreground">
+    <details className="mb-4 bg-card px-4 py-1 max-sm:-mx-4 sm:rounded-2xl sm:px-6 text-sm text-muted-foreground">
       <summary className="py-3 font-medium text-foreground">Jak se to měří</summary>
       <div className="flex flex-col gap-2 pb-3">
         <p>
@@ -411,10 +410,10 @@ export default function BenchmarkPage() {
         </Empty>
       ) : null}
 
-      {!data && loading ? <Skeleton className="mb-4 h-96 w-full rounded-xl" /> : null}
+      {!data && loading ? <p className="min-h-96 text-muted-foreground">Načítá se srovnání předpovědí se skutečností…</p> : null}
 
       {report ? (
-        <div className={cn('transition-opacity', loading && 'opacity-60')}>
+        <div className={cn(loading && 'opacity-60')}>
           <StoppedAlert lastSnapshot={report.status.lastSnapshot} />
           {summary ? <p className="mb-4 max-w-3xl text-base font-medium text-pretty sm:text-lg">{summary}</p> : null}
 
@@ -482,7 +481,7 @@ export default function BenchmarkPage() {
             </Empty>
           ) : (
             <>
-              <Card className="mb-4">
+              <Card className="mb-2 max-sm:-mx-4 sm:mb-4">
                 <CardHeader>
                   <CardTitle render={<h2 />}>Pořadí</CardTitle>
                   <CardDescription>
@@ -508,7 +507,7 @@ export default function BenchmarkPage() {
                 </CardPanel>
               </Card>
 
-              <Card className="mb-4">
+              <Card className="mb-2 max-sm:-mx-4 sm:mb-4">
                 <CardHeader>
                   <CardTitle render={<h2 />}>{field === 'rain' ? 'Jak úspěšnost klesá s předstihem' : 'Jak chyba roste s předstihem'}</CardTitle>
                   <CardDescription>
@@ -520,7 +519,7 @@ export default function BenchmarkPage() {
                     <TooFewPoints />
                   ) : (
                     <>
-                      <ClientOnly fallback={<Skeleton className="h-80 w-full" />}>
+                      <ClientOnly fallback={<div className="h-80" />}>
                         <BenchmarkLeadChart report={report} field={field} highlights={shown} />
                       </ClientOnly>
                       <Legend sources={report.sources} highlights={shown} />

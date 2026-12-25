@@ -1,6 +1,4 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { HiChevronDown } from 'react-icons/hi2';
-import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -13,28 +11,26 @@ import {
 } from '../utils/hourlyForecast';
 import { againstNormal } from '../utils/againstNormal';
 import { rainAxisTop } from '../utils/chartScale';
-import { dayOutlook, dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
+import { dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
 import { MIN_SHOWN_MM, fallenText } from '../utils/fallenRain';
 import { hasWetAmount } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
   formatDay,
   formatDecimal,
-  formatRainAmount,
   formatDegrees,
   formatHour,
   formatPercent,
   formatPrecipitation,
   formatTemperature,
-  formatTime,
   formatWind,
   formatWindDirection,
 } from '../utils/formatters';
-import { temperatureColor, temperatureStops } from '../utils/temperatureColor';
-import { getWeatherInfo } from '../utils/weatherCodes';
+import { temperatureColor } from '../utils/temperatureColor';
 import { wordsForDay, type WrittenForecast } from '../utils/writtenForecast';
 import { ChartTooltip } from './charts/ChartTooltip';
 import { HourlyChart } from './charts/HourlyChart';
+import { WeekList } from './WeekList';
 import { WrittenWords } from './WrittenWords';
 
 type TabId = 'temp' | 'precip' | 'wind';
@@ -81,130 +77,6 @@ const calculationMethodLabel = {
   'circular-mean': 'kruhový vážený průměr',
 };
 
-function dayLabel(day: ForecastDay, index: number, timeZone: string, partial: boolean) {
-  if (index === 0) return partial ? 'Zbytek dne' : 'Dnes';
-  if (index === 1) return 'Zítra';
-  return formatDay(day.date, timeZone);
-}
-
-/** "Déšť v noci": when it falls matters more here than "slabý", which the millimetres say as well. */
-function conditionText(label: string, rainPart: string | null) {
-  if (!rainPart) return label;
-  const kind = label.replace(/^Slab[ýé] /u, '');
-  return `${kind.charAt(0).toUpperCase()}${kind.slice(1)} ${rainPart}`;
-}
-
-function RainCell({ probability, amount }: { probability: number | null; amount: number | null }) {
-  return (
-    <span className="text-right text-sm leading-tight tabular-nums">
-      {probability == null ? null : <span className="sr-only">šance na srážky v jedné hodině až </span>}
-      {probability == null ? null : (
-        <span className={amount == null ? 'text-muted-foreground' : 'font-semibold text-info-foreground'}>
-          {formatPercent(probability)}
-        </span>
-      )}
-      {amount == null ? null : (
-        <span className="block text-xs whitespace-nowrap text-info-foreground">
-          <span className="sr-only">{probability == null ? '' : ', '}srážky </span>
-          {formatRainAmount(amount)}
-        </span>
-      )}
-    </span>
-  );
-}
-
-function temperatureGradient(min: number | null, max: number | null) {
-  if (min == null || max == null) return undefined;
-  return `linear-gradient(90deg, ${temperatureStops(min, max).map(({ offset, color }) => `${color} ${offset * 100}%`).join(', ')})`;
-}
-
-function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin: number; weekSpan: number }) {
-  const start = Number.isFinite(day.tempMin) ? (day.tempMin! - weekMin) / weekSpan : 0;
-  const end = Number.isFinite(day.tempMax) ? (day.tempMax! - weekMin) / weekSpan : 1;
-  const width = Math.min(1 - start, Math.max(0.08, end - start));
-
-  return (
-    // Beside the bar on wide screens, above it on a phone, where the bar needs the whole width to be readable.
-    <span className="flex min-w-0 flex-wrap items-center justify-between gap-y-1.5 pl-2 tabular-nums sm:flex-nowrap sm:gap-x-3 sm:pl-0">
-      <span className="text-base leading-tight text-muted-foreground sm:w-9 sm:text-right">
-        <span className="sr-only">nejníž </span>
-        {formatDegrees(day.tempMin)}
-      </span>
-      <span className="order-last h-1.5 w-full rounded-full bg-foreground/10 sm:order-none sm:w-auto sm:flex-1" aria-hidden="true">
-        <span
-          className="block h-full rounded-full"
-          style={{ marginLeft: `${start * 100}%`, width: `${width * 100}%`, backgroundImage: temperatureGradient(day.tempMin, day.tempMax) }}
-        />
-      </span>
-      {/* On a phone the error stands before the maximum: a third line would make the rows of the week uneven. */}
-      <span className="flex flex-row-reverse items-baseline gap-1.5 text-base leading-tight font-semibold sm:block sm:w-9">
-        <span>
-          <span className="sr-only">, nejvýš </span>
-          {formatDegrees(day.tempMax)}
-        </span>
-        {day.tempMaxError == null ? null : (
-          <span className="block text-xs font-normal text-muted-foreground">
-            <span aria-hidden="true">±{day.tempMaxError}°</span>
-            <span className="sr-only">, s chybou do {day.tempMaxError}°</span>
-          </span>
-        )}
-      </span>
-    </span>
-  );
-}
-
-function DayRow({
-  id,
-  outlook,
-  label,
-  weekMin,
-  weekSpan,
-  open,
-  onToggle,
-  children,
-}: {
-  id: string;
-  outlook: DayOutlook;
-  label: string;
-  weekMin: number;
-  weekSpan: number;
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-}) {
-  const info = getWeatherInfo(outlook.weatherCode);
-  const { label: condition } = getWeatherInfo(outlook.briefRainCode ?? outlook.weatherCode);
-  const panelId = `den-${id}`;
-
-  return (
-    <li className="border-t border-border/70 first:border-0">
-      <h3>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={onToggle}
-          className="press-row grid min-h-14 grid-cols-[4.75rem_2rem_2.75rem_minmax(0,1fr)_1rem] items-center gap-x-2 text-left sm:grid-cols-[8rem_2.25rem_3.5rem_minmax(0,1fr)_1.25rem] sm:gap-x-3"
-        >
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold sm:text-base">{label}</span>
-            <span className="line-clamp-3 text-xs leading-tight text-muted-foreground">{conditionText(condition, outlook.rainPart)}</span>
-          </span>
-          <info.Icon className="size-8 text-foreground/90" aria-hidden="true" />
-          <RainCell probability={outlook.probability} amount={outlook.amount} />
-          <TemperatureRange day={outlook} weekMin={weekMin} weekSpan={weekSpan} />
-          <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none sm:size-5', open && 'rotate-180')} aria-hidden="true" />
-        </button>
-      </h3>
-      {open ? (
-        <div id={panelId} className="anim-unfold">
-          <div className="pt-1 pb-4">{children}</div>
-        </div>
-      ) : null}
-    </li>
-  );
-}
-
 function chartRows(hours: HourlyPoint[], timeZone: string) {
   return hours.map((hour) => ({
     key: hour.key,
@@ -243,7 +115,7 @@ function ForecastCalculationSection({
   if (!calculation?.inputs.length) return null;
 
   return (
-    <section className="border-t border-border/70 pt-2 first:border-0 first:pt-0">
+    <section className="border-t border-border pt-2 first:border-0 first:pt-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="font-semibold text-foreground">{label}</span>
         <span className="font-semibold tabular-nums text-foreground">{formatValue(calculation.result)}</span>
@@ -288,7 +160,7 @@ function ForecastCalculationTooltip({
   const calculations = row.calculations();
 
   return (
-    <div className="max-h-[50vh] w-80 max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md sm:max-h-[70vh] sm:w-[36rem]">
+    <div className="max-h-[50vh] w-80 max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 py-2 text-xs sm:max-h-[70vh] sm:w-[36rem]">
       <div className="mb-2 font-medium text-foreground">{row.fullLabel}</div>
       <div className="flex flex-col gap-2">
         {calculationConfig[tab].map((metric) => (
@@ -363,7 +235,7 @@ function TempChart(props: ChartProps) {
       values={rows.map((row) => row.temperature)}
       formatTick={formatDegrees}
       color={temperatureColor}
-      mark={{ type: 'line', width: 2.5, filled: true, dotStroke: 'var(--card)' }}
+      mark={{ type: 'bars', radius: 0, maxWidth: 40, opacity: () => 1 }}
       // The first label would sit on the axis numbers.
       valueLabels={rows.map((row, index) => (index ? formatDegrees(row.temperature) : ''))}
       tooltip={hourTooltip(props, 'temp', (row) => (row.temperature == null ? undefined : temperatureColor(row.temperature)), (row) =>
@@ -390,7 +262,7 @@ function PrecipChart(props: ChartProps) {
       max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
       formatTick={(value) => formatDecimal(value, 1, { trim: true })}
       color="var(--info)"
-      mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 1 }}
+      mark={{ type: 'bars', radius: 0, maxWidth: 40, opacity: () => 1 }}
       valueLabels={rows.map((row) => row.precipLabel)}
       valueLabelGap={6}
       tooltip={hourTooltip(props, 'precip', () => 'var(--info)', (row) =>
@@ -532,11 +404,11 @@ function ForecastCalculationPanel({
 
   return (
     <section
-      className="rounded-lg border border-border/70 bg-muted/25 p-3"
+      className="rounded-lg border border-border p-3"
       aria-label="Zdroje a výpočet předpovědi"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-foreground">Výpočet předpovědi</h3>
+        <h3 className="text-sm font-semibold text-foreground">Výpočet předpovědi</h3>
         <span className="text-[0.6875rem] text-muted-foreground">Zdroje: {stats.length}</span>
       </div>
       <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -556,7 +428,7 @@ function ForecastCalculationPanel({
             </>
           );
           const className =
-            'inline-flex flex-wrap items-center gap-x-1.5 rounded-md border border-border/65 bg-background/60 px-2 py-1 text-[0.6875rem] text-muted-foreground';
+            'inline-flex flex-wrap items-center gap-x-1.5 rounded-md border border-border bg-background px-2 py-1 text-[0.6875rem] text-muted-foreground';
           const title =
             `${source.name}: váha ${formatWeight(source.weight)}, ve výpočtu ${source.included} z ${source.total} vstupů` +
             (source.excluded ? `, vyřazeno ${source.excluded}` : '');
@@ -565,7 +437,7 @@ function ForecastCalculationPanel({
             <li key={source.id}>
               {source.url ? (
                 <a
-                  className={cn(className, 'transition-colors hover:border-foreground/30 hover:bg-muted/70')}
+                  className={cn(className, 'hover:border-foreground/30 hover:bg-muted/70')}
                   href={source.url}
                   rel="noreferrer"
                   target="_blank"
@@ -587,11 +459,6 @@ function ForecastCalculationPanel({
       </p>
     </section>
   );
-}
-
-/** A visitor whose clock differs from the place's has to know which one the chart follows. */
-function clocksDiffer(date: Date, timeZone: string) {
-  return formatTime(date, timeZone) !== formatTime(date);
 }
 
 function rainTotalText({ total, past, measured }: DayRain, timeZone: string) {
@@ -723,60 +590,32 @@ export default function ForecastExplorer({
   const [chosenTab, setChosenTab] = useState<TabId | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
 
-  if (!days.length) return null;
-
-  const note = notes.filter(Boolean).join(' ');
-  const outlooks = days.map((day) => dayOutlook(day, now, timeZone));
-  const temperatures = outlooks.flatMap((day) => [day.tempMin, day.tempMax]).filter((value): value is number => value != null);
-  const weekMin = temperatures.length ? Math.min(...temperatures) : 0;
-  const weekSpan = temperatures.length ? Math.max(Math.max(...temperatures) - weekMin, 1) : 1;
-
   return (
-    <Card>
-      <CardHeader className="px-4 pb-1! sm:px-6">
-        <CardTitle render={<h2 />}>
-          Týden
-          {clocksDiffer(new Date(now), timeZone) ? <span className="text-sm font-normal text-muted-foreground"> v místním čase</span> : null}
-        </CardTitle>
-        {note ? <CardDescription render={<p />} className="text-pretty text-foreground/90">{note}</CardDescription> : null}
-      </CardHeader>
-      <CardPanel className="px-4 pb-2 sm:px-6">
-        <ul>
-          {days.map((day, index) => {
-            const outlook = outlooks[index];
-            const label = dayLabel(day, index, timeZone, outlook.partial);
-            return (
-              <DayRow
-                key={day.key}
-                id={day.key}
-                outlook={outlook}
-                label={label}
-                weekMin={weekMin}
-                weekSpan={weekSpan}
-                open={openKey === day.key}
-                onToggle={() => setOpenKey((current) => (current === day.key ? null : day.key))}
-              >
-                <DayDetail
-                  day={day}
-                  outlook={outlook}
-                  label={label}
-                  now={now}
-                  timeZone={timeZone}
-                  // An empty rain chart answers nothing, so a dry day opens on temperature.
-                  tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
-                  onTabChange={setChosenTab}
-                  normalNote={againstNormal({ day, normalMaxima, now, timeZone })}
-                  words={wordsForDay(writtenForecast, day.key, now)}
-                  showCalculations={showCalculations}
-                  sourceNames={sourceNames}
-                  sourceUrls={sourceUrls}
-                />
-              </DayRow>
-            );
-          })}
-        </ul>
-        {footer}
-      </CardPanel>
-    </Card>
+    <WeekList
+      days={days}
+      now={now}
+      timeZone={timeZone}
+      notes={notes}
+      footer={footer}
+      openKey={openKey}
+      onToggle={(key) => setOpenKey((current) => (current === key ? null : key))}
+      renderDay={(day, outlook, label) => (
+        <DayDetail
+          day={day}
+          outlook={outlook}
+          label={label}
+          now={now}
+          timeZone={timeZone}
+          // An empty rain chart answers nothing, so a dry day opens on temperature.
+          tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
+          onTabChange={setChosenTab}
+          normalNote={againstNormal({ day, normalMaxima, now, timeZone })}
+          words={wordsForDay(writtenForecast, day.key, now)}
+          showCalculations={showCalculations}
+          sourceNames={sourceNames}
+          sourceUrls={sourceUrls}
+        />
+      )}
+    />
   );
 }

@@ -148,8 +148,8 @@ export default function HydroMap({
     <div>
       <div
         className={cn(
-          'relative h-80 overflow-hidden rounded-md border border-border bg-[#0b0f14] sm:h-[28rem]',
-          '[&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md',
+          'relative h-80 overflow-hidden bg-[#0b0f14] sm:rounded-2xl sm:h-[28rem]',
+          '[&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full',
           className,
         )}
       >
@@ -187,7 +187,7 @@ export default function HydroMap({
           />
         </MapContainer>
         <a
-          className="absolute right-2 bottom-2 z-5 rounded-md bg-background/85 px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
+          className="absolute right-2 bottom-2 z-5 rounded-md bg-background px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
           href="https://www.openstreetmap.org/copyright"
           rel="noreferrer"
           target="_blank"

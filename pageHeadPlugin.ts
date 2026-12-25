@@ -1,0 +1,57 @@
+import { fileURLToPath } from 'node:url'
+import { build, type Plugin, type Rollup } from 'vite'
+
+const EARLY_PAGE = 'virtual:early-page'
+const PAGE_STYLES = 'virtual:page-styles'
+const atRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+
+/** The components of the first screen with a tiny stand-in for React, as one plain script. */
+async function buildEarlyPage(mode: string) {
+  const staticReact = atRoot('./src/early/staticReact.ts')
+  const result = await build({
+    configFile: false,
+    logLevel: 'warn',
+    mode,
+    root: atRoot('.'),
+    publicDir: false,
+    // The runtime for development comes from React itself.
+    esbuild: { jsx: 'automatic', jsxDev: false },
+    resolve: {
+      alias: [
+        { find: /^react(\/jsx-runtime)?$/, replacement: staticReact },
+        { find: '@/lib/utils', replacement: atRoot('./src/early/classNames.ts') },
+        { find: '@', replacement: atRoot('./src') },
+      ],
+    },
+    build: {
+      write: false,
+      minify: true,
+      lib: { entry: atRoot('./src/early/main.tsx'), formats: ['iife'], name: 'earlyPage' },
+    },
+  })
+  const [{ output }] = [result].flat() as Rollup.RollupOutput[]
+  return output[0].code.trim()
+}
+
+/**
+ * What the server writes into every page: the styles, and the script that draws the first screen before the app has
+ * loaded. The browser's own bundle gets empty strings for both.
+ */
+export function pageHead(): Plugin {
+  let mode = 'production'
+  return {
+    name: 'page-head',
+    configResolved(config) {
+      mode = config.mode
+    },
+    resolveId(source) {
+      return source === EARLY_PAGE || source === PAGE_STYLES ? `\0${source}` : undefined
+    },
+    async load(id) {
+      const isBrowser = this.environment.name === 'client'
+      if (id === `\0${PAGE_STYLES}`) return isBrowser ? "export default ''" : `export { default } from '${atRoot('./src/styles.css').replaceAll('\\', '/')}?inline'`
+      if (id !== `\0${EARLY_PAGE}`) return undefined
+      return `export default ${JSON.stringify(isBrowser ? '' : (await buildEarlyPage(mode)).replaceAll('</script', '<\\/script'))}`
+    },
+  }
+}

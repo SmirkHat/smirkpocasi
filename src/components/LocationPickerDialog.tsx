@@ -254,8 +254,8 @@ export default function LocationPickerDialog({
 
           <div className={cn('grid gap-4', searching && 'sm:grid-cols-2')}>
             {searching ? (
-              <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
-                <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
+              <section className="min-w-0 rounded-xl border border-border bg-background">
+                <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
                   <h3 className="text-sm font-semibold text-foreground">Nalezená místa</h3>
                   {loading ? <Badge variant="secondary">Hledání…</Badge> : null}
                 </div>
@@ -303,8 +303,8 @@ export default function LocationPickerDialog({
             </section>
             ) : null}
 
-            <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
-              <div className="border-b border-border/60 px-3 py-2">
+            <section className="min-w-0 rounded-xl border border-border bg-background">
+              <div className="border-b border-border px-3 py-2">
                 <h3 className="text-sm font-semibold text-foreground">Uložená místa</h3>
               </div>
               <div className="divide-y divide-border px-3 py-2">
@@ -402,7 +402,7 @@ export default function LocationPickerDialog({
           </div>
 
           {apiKeyProvidersEnabled ? (
-            <section className="rounded-xl border border-border/60 bg-background/40 px-3 py-3">
+            <section className="rounded-xl border border-border bg-background px-3 py-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">Historie (Meteostat)</h3>
                 {meteostat.loading ? <Badge variant="secondary">Načítání…</Badge> : null}

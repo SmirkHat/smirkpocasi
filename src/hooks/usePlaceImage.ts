@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { IMAGE_CACHE_KEY } from '@/config/placeImage'
-import { placeImageUrl, takePrefetched } from '@/lib/headPrefetch'
+import { IMAGE_CACHE_KEY, IMAGE_LOOKUP_VERSION } from '@/config/placeImage'
+import { apiUrl } from '@/lib/apiBase'
 import { saveOrForget } from '@/lib/saveOrForget'
 
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORED_IMAGES = 30;
 
-/** AppChrome and HomePage both ask for the same photo; they must not fetch or flicker separately. */
 const knownImages = new Map();
 const pendingImages = new Map();
 let oldCachesRemoved = false;
@@ -58,10 +57,18 @@ function removeOldImageCaches() {
   }
 }
 
+function placeImageUrl(location) {
+  const params = new URLSearchParams({
+    lat: String(location.lat),
+    lon: String(location.lon),
+    name: location.fullName || location.name || '',
+    version: IMAGE_LOOKUP_VERSION,
+  });
+  return apiUrl(`/api/place-image?${params}`);
+}
+
 async function fetchImage(key, location) {
-  const url = placeImageUrl(location);
-  const prefetched = await takePrefetched('image', url)?.catch(() => null);
-  const response = prefetched?.ok ? prefetched : await fetch(url);
+  const response = await fetch(placeImageUrl(location));
   if (!response.ok) throw new Error('Obrázek místa se nepodařilo načíst.');
   const image = await response.json();
   const data = image?.imageUrl ? image : null;

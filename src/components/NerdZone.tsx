@@ -203,8 +203,8 @@ function SourceFavicon({ url, name }) {
 
 function NerdStat({ label, value, detail }) {
   return (
-    <div className="rounded-lg border border-border/55 bg-background/40 p-3">
-      <div className="text-[0.6875rem] font-medium uppercase tracking-normal text-muted-foreground">{label}</div>
+    <div className="rounded-lg bg-background p-3">
+      <div className="text-[0.6875rem] font-medium text-muted-foreground">{label}</div>
       <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">{value}</div>
       {detail ? <div className="mt-1 text-xs text-muted-foreground">{detail}</div> : null}
     </div>
@@ -214,7 +214,7 @@ function NerdStat({ label, value, detail }) {
 function ApiValue({ source, label, value, field, fields }) {
   return (
     <div className="min-w-0">
-      <div className="text-[0.6875rem] font-medium uppercase tracking-normal text-muted-foreground">{label}</div>
+      <div className="text-[0.6875rem] font-medium text-muted-foreground">{label}</div>
       <div className="mt-0.5 text-sm font-medium text-foreground">
         <DerivedValue field={field} fields={fields} source={source}>
           {value}
@@ -297,9 +297,9 @@ function ExpertMetricsGrid({
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       {expertMetrics.map((metric) => (
-        <div key={metric.key} className="rounded-lg border border-border/55 bg-background/40 p-3">
+        <div key={metric.key} className="rounded-lg bg-background p-3">
           <div className="flex items-center gap-1.5">
-            <span className="text-[0.6875rem] font-medium uppercase tracking-normal text-muted-foreground">{metric.label}</span>
+            <span className="text-[0.6875rem] font-medium text-muted-foreground">{metric.label}</span>
             <Badge variant="secondary" size="sm">odhad</Badge>
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
@@ -381,7 +381,7 @@ function SourceTableRows({ source }) {
             {source.url ? (
               <a
                 aria-label={`Otevřít ${formatSourceHost(source.url) || source.name}`}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 href={source.url}
                 rel="noreferrer"
                 target="_blank"
@@ -514,12 +514,12 @@ export default function NerdZone({
   const panelId = 'nerd-zone-panel';
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/55 bg-card/48">
+    <div className="overflow-hidden bg-card sm:rounded-2xl">
       <Button
         type="button"
         variant="ghost"
         size="lg"
-        className="h-auto w-full justify-between rounded-none px-4 py-4 hover:bg-muted/50 sm:h-auto sm:px-6"
+        className="h-auto w-full justify-between rounded-none border-0 px-4 py-4 hover:bg-foreground/7 sm:h-auto sm:px-6"
         aria-controls={panelId}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}

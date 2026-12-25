@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { earlyHomeAnswer, homeUrl, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
+import { prefetchFirst, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
+import { earlyAnswer, firstAnswerUrl, homeUrl } from '@/lib/homeRequests'
 import { saveOrForget } from '@/lib/saveOrForget'
 import {
   HOME_CACHE_KEY,
@@ -11,17 +12,18 @@ import {
   pickBundle,
   withClientMeta,
 } from '../utils/homeBundles'
+import { homeFields, type HomeStage } from '../utils/homeFields'
+import { OLDER_MAX_AGE_MS } from '../utils/olderForecast'
 import { useWeatherStore } from '../store/weatherStore'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest, retryAfterFailure } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
-import { readShowFieldSources } from './useShowFieldSources'
+import { readShowFieldSources } from '@/lib/showFieldSources'
 
-const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
-/** The server answers within 8 s. A dead connection must not leave a skeleton, or numbers that quietly grow old. */
+/** The server answers within 8 s. A dead connection must not leave the page waiting, or numbers that quietly grow old. */
 const REQUEST_TIMEOUT_MS = 20 * 1000
 const MAX_RECENT_BUNDLES = 8
 type HomeState = { key: string | null; bundle: any; loading: boolean; error: string | null }
@@ -42,9 +44,9 @@ function readKnownBundle(location, maxAgeMs) {
   return pickBundle([...recentBundles.values(), readStoredBundle()], location, maxAgeMs)
 }
 
-/** What the head script wrote into the page. The first render has to show the same, without a skeleton in between. */
-function readEarlyBundle(location, withSources) {
-  const answer = earlyHomeAnswer(homeUrl(location, withSources))
+/** What the page was drawn from before React started. The first render has to show the same. */
+function readEarlyBundle(url: string, kind: 'home' | 'first' = 'home') {
+  const answer = earlyAnswer(kind, url)
   return answer?.body?.consensus ? withClientMeta(answer.body, answer.headers, answer.receivedAt) : null
 }
 
@@ -76,17 +78,8 @@ export function loadChosenPlace(location) {
   const withSources = readShowFieldSources()
   const known = readKnownBundle(location, INSTANT_MAX_AGE_MS)
   if (needsRevalidation(known, location, withSources)) prefetchHome(homeUrl(location, withSources))
+  if (!readKnownBundle(location, OLDER_MAX_AGE_MS)) prefetchFirst(firstAnswerUrl(location))
 }
-
-const emptyConsensus = () => ({
-  consensus: null,
-  sources: [],
-  divergence: 0,
-  confidence: 'low',
-  forecastSeries: [],
-  currentRain: null,
-  precipitationGroups: null,
-})
 
 async function requestHome(url, signal) {
   const started = takePrefetched('home', url)
@@ -101,8 +94,43 @@ async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
   return withClientMeta(payload, response.headers)
 }
 
+async function fetchFirstAnswer(location, signal) {
+  const url = firstAnswerUrl(location)
+  const response = await untilAborted(takePrefetched('first', url) ?? fetch(url, { signal }), signal)
+  if (!response.ok) throw badAnswer(response)
+  const payload = await untilAborted(response.json(), signal)
+  return payload?.consensus ? withClientMeta(payload, response.headers) : null
+}
+
 /**
- * Single home request: weather + warnings + AQI + full consensus.
+ * What the server can say about a place at once, from the data it holds for the whole country. It bridges the seconds
+ * in which the full answer collects twenty sources, and stays when that one fails.
+ */
+function useFirstAnswer(location, key: string | null, isWanted: boolean) {
+  const [answer, setAnswer] = useState<{ key: string; bundle: any } | null>(null)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the position the answer is for
+  const early = useMemo(() => (key ? readEarlyBundle(firstAnswerUrl(location), 'first') : null), [key])
+  const isMissing = !early && answer?.key !== key
+
+  useEffect(() => {
+    if (!key || !isWanted || !isMissing) return undefined
+    const controller = new AbortController()
+    fetchFirstAnswer(location, controller.signal)
+      .then((bundle) => {
+        if (!controller.signal.aborted && bundle) setAnswer({ key, bundle })
+      })
+      // The full answer is on its way and says what is wrong when it fails too.
+      .catch(() => {})
+    return () => controller.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
+  }, [key, isWanted, isMissing])
+
+  return early ?? (answer?.key === key ? answer.bundle : null)
+}
+
+/**
+ * Single home request: weather + warnings + AQI + full consensus. Until its answer comes, `stage` says what stands in
+ * for it: a forecast from the last hours, or the first answer of the server.
  * Requests are strictly latest-wins, and what is on screen always belongs to the current place.
  *
  * localStorage is only read after hydration so SSR HTML matches the first client paint.
@@ -116,7 +144,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const retryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the position the bundle is for
-  const early = useMemo(() => (key ? readEarlyBundle(location, withSources) : null), [key])
+  const early = useMemo(() => (key ? readEarlyBundle(homeUrl(location, withSources)) : null), [key])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const instant = useMemo(() => early ?? (key ? readKnownBundle(location, INSTANT_MAX_AGE_MS) : null), [early, key])
 
@@ -163,7 +191,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
         if (requestRef.current !== controller) return
         setState({
           key: targetKey,
-          bundle: readKnownBundle(target, OFFLINE_MAX_AGE_MS),
+          bundle: readKnownBundle(target, OLDER_MAX_AGE_MS),
           loading: false,
           error: timedOut ? 'Server neodpověděl včas.' : failureMessage(fetchError),
         })
@@ -221,38 +249,20 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const refresh = useCallback(() => load(locationRef.current), [load])
 
   const { bundle, loading, error } = visible
-  const consensus = useMemo(
-    () => ({
-      ...(bundle?.consensus || emptyConsensus()),
-      currentRain: bundle?.consensus?.currentRain ?? null,
-      loading,
-      error,
-    }),
-    [bundle, loading, error],
-  )
+  const isWaiting = loading && !bundle
+  const older = useMemo(() => (isWaiting && key ? readKnownBundle(locationRef.current, OLDER_MAX_AGE_MS) : null), [isWaiting, key])
+  const first = useFirstAnswer(location, key, isWaiting && !older)
+  const shown = bundle ?? older ?? first
+  const fields = useMemo(() => homeFields(shown), [shown])
+  // Within five minutes the page calls data current, so one failed request more says nothing about them.
+  const isOffline = Boolean(error && bundle) && bundleAge(bundle) >= INSTANT_MAX_AGE_MS
 
-  return {
-    loading,
-    error,
-    // Within five minutes the page calls data current, so one failed request more says nothing about them.
-    offline: Boolean(error && bundle) && bundleAge(bundle) >= INSTANT_MAX_AGE_MS,
-    weather: bundle?.weather ?? null,
-    weatherUpdatedAt: bundle?.updatedAt ?? null,
-    warnings: bundle?.warnings ?? [],
-    warningsAttribution: bundle?.warningsAttribution ?? null,
-    warningsMissing: Boolean(bundle?.warningsMissing),
-    aqi: bundle?.aqi ?? null,
-    consensus,
-    forecast: bundle?.forecast ?? null,
-    radarRain: bundle?.radarRain ?? null,
-    fallenRain: bundle?.fallenRain ?? null,
-    mountains: bundle?.mountains ?? null,
-    writtenForecast: bundle?.writtenForecast ?? [],
-    normalMaxima: bundle?.normalMaxima ?? null,
-    yesterday: bundle?.yesterday ?? null,
-    river: bundle?.river ?? null,
-    updatedAt: bundle?.updatedAt ?? null,
-    clientMeta: bundle?.clientMeta ?? null,
-    refresh,
-  }
+  return { ...fields, stage: stageOf({ bundle, older, first, isWaiting, isOffline }), error, refresh }
+}
+
+function stageOf({ bundle, older, first, isWaiting, isOffline }): HomeStage {
+  if (bundle) return isOffline ? 'offline' : 'ready'
+  if (older) return 'older'
+  if (first) return isWaiting ? 'first' : 'rough'
+  return isWaiting ? 'blank' : 'failed'
 }

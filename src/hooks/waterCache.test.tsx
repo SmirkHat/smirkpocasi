@@ -40,10 +40,12 @@ describe('rivers and seas another page has loaded a while ago', () => {
     expect(firstRender(PRAHA)).toEqual({ river: 'Chuchle', sea: 'Štětín', loading: [false, false] })
   })
 
-  it('are loaded again when they are old or belong to another place', () => {
+  it('stand in for new ones for half a day, and never for another place', () => {
     const nothing = { river: undefined, sea: undefined, loading: [true, true] }
     expect(firstRender(BRNO)).toEqual(nothing)
-    store(11 * MINUTE)
+    store(11 * 60 * MINUTE)
+    expect(firstRender(PRAHA)).toMatchObject({ river: 'Chuchle', sea: 'Štětín' })
+    store(13 * 60 * MINUTE)
     expect(firstRender(PRAHA)).toEqual(nothing)
   })
 

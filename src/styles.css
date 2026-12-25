@@ -76,17 +76,11 @@
   --color-level-1: var(--level-1);
   --color-level-2: var(--level-2);
   --color-level-3: var(--level-3);
-  /* Placeholders stay invisible for the first 150 ms. An answer that comes sooner replaces nothing. */
-  --animate-skeleton: placeholder-in 0.2s ease-out 0.15s backwards, skeleton 2s ease-in-out 0.35s infinite;
-  --animate-pulse: placeholder-in 0.2s ease-out 0.15s backwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 0.35s infinite;
-  --animate-caret-blink: 1s ease-out infinite caret-blink;
-  --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-error-odd: toast-error-odd 0.28s cubic-bezier(0.5, 1, 0.89, 1);
-  --animate-toast-error-even: toast-error-even 0.28s cubic-bezier(0.5, 1, 0.89, 1);
   --color-code-highlight: var(--code-highlight);
   --code-foreground: var(--code-foreground);
   --color-code: var(--code);
+  --color-sky: var(--sky);
+  --color-sky-ink: var(--sky-ink);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -101,88 +95,6 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
-  /* Opacity only: it runs beside the main thread. The moving gradient this replaces restyled and
-     repainted some thirty placeholders on every frame, exactly while the app was starting. */
-  @keyframes placeholder-in {
-  from {
-    opacity: 0;
-    }
-  }
-  @keyframes skeleton {
-  50% {
-    opacity: 0.55;
-    }
-  }
-  @keyframes caret-blink {
-  0%, 70%, to {
-    opacity: 1;
-    }
-  20%, 50% {
-    opacity: 0;
-    }
-  }
-  @keyframes toast-success-odd {
-  0% {
-    scale: 1;
-    }
-  30% {
-    scale: 1.025;
-    }
-  60% {
-    scale: 0.99;
-    }
-  100% {
-    scale: 1;
-    }
-  }
-  @keyframes toast-error-odd {
-  0% {
-    translate: 0 0;
-    }
-  25% {
-    translate: -3px 0;
-    }
-  50% {
-    translate: 3px 0;
-    }
-  75% {
-    translate: -3px 0;
-    }
-  100% {
-    translate: 0 0;
-    }
-  }
-  @keyframes toast-success-even {
-  0% {
-    scale: 1;
-    }
-  30% {
-    scale: 1.025;
-    }
-  60% {
-    scale: 0.99;
-    }
-  100% {
-    scale: 1;
-    }
-  }
-  @keyframes toast-error-even {
-  0% {
-    translate: 0 0;
-    }
-  25% {
-    translate: -3px 0;
-    }
-  50% {
-    translate: 3px 0;
-    }
-  75% {
-    translate: -3px 0;
-    }
-  100% {
-    translate: 0 0;
-    }
-  }
 }
 
 :root {
@@ -218,8 +130,11 @@
   --font-heading: var(--font-sans);
   --font-mono: "Geist Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
-  --accent: #92400e;
-  --accent-foreground: #fde68a;
+  /* The top of the page and the accent follow the temperature, see src/utils/skyColor.ts. This is before it is known. */
+  --sky: #2e2e2e;
+  --sky-ink: #ffffff;
+  --accent: #383838;
+  --accent-foreground: #ffffff;
   --chart-1: #f59e0b;
   --chart-2: #f97316;
   --chart-3: #a16207;
@@ -287,7 +202,6 @@ input {
   z-index: 1;
   width: 100%;
   height: 240px;
-  border-radius: var(--radius-lg);
   /* Beat leaflet.css (#ddd) so tiles don’t flash white while loading */
   background: #0b0f14 !important;
   /* Allow Leaflet pinch/pan; page-level touch-action: manipulation blocks browser zoom. */
@@ -331,10 +245,8 @@ input {
   margin: 0 0.5rem 0.5rem 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--background) 88%, transparent) !important;
+  background: var(--background) !important;
   color: var(--muted-foreground) !important;
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-black) 28%, transparent);
-  backdrop-filter: blur(10px);
 }
 
 .leaflet-container .leaflet-control-attribution a {
@@ -346,8 +258,7 @@ input {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--background) 88%, transparent);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-black) 28%, transparent);
+  background: var(--background);
 }
 
 .leaflet-container .leaflet-control-zoom a {
@@ -394,8 +305,6 @@ input {
   --success-foreground: #86efac;
   --warning: #f59e0b;
   --warning-foreground: #fde68a;
-  --accent: #92400e;
-  --accent-foreground: #fde68a;
   --chart-1: #f59e0b;
   --chart-2: #f97316;
   --chart-3: #a16207;
@@ -412,8 +321,6 @@ input {
   padding-inline: --spacing(2);
   width: calc(100% + --spacing(4));
   border-radius: var(--radius-lg);
-  outline: none;
-  transition: background-color 0.15s;
   @variant hover {
     background-color: --alpha(var(--foreground) / 7%);
   }
@@ -421,7 +328,8 @@ input {
     background-color: --alpha(var(--foreground) / 14%);
   }
   &:focus-visible {
-    box-shadow: inset 0 0 0 2px var(--ring);
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
   }
 }
 
@@ -444,7 +352,6 @@ input {
   border-radius: var(--radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 16px 48px rgb(0 0 0 / 0.45);
 
   &:popover-open {
     display: flex;
@@ -461,123 +368,22 @@ input {
   }
 }
 
-/* Stagger reveal pro sekce feedu — zpoždění se řídí přes [animation-delay:*] utility. */
-@keyframes rise {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
-  to {
-    opacity: 1;
-    translate: 0 0;
-  }
+/* Everything that lies on the colour of the sky is drawn with its ink, whatever the part itself asks for. */
+.on-sky {
+  --foreground: var(--sky-ink);
+  --muted-foreground: var(--sky-ink);
+  --info: var(--sky-ink);
+  --info-foreground: var(--sky-ink);
+  --ring: var(--sky-ink);
+  --border: color-mix(in srgb, var(--sky-ink) 30%, transparent);
 }
 
-.anim-rise {
-  animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* A temperature that has changed comes from below when it got warmer and from above when it got colder. */
-@keyframes temperature-change {
-  from {
-    opacity: 0;
-    translate: 0 calc(var(--change) * 0.4em);
-  }
-}
-
-.anim-temperature {
-  animation: temperature-change 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Opens downwards. Clipped only while it moves, because tooltips of the charts reach out of the panel. */
-@keyframes unfold {
-  from {
-    grid-template-rows: 0fr;
-    opacity: 0;
-  }
-}
-
-@keyframes clip-while-unfolding {
-  from,
-  to {
-    overflow: hidden;
-  }
-}
-
-.anim-unfold {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr;
-  animation: unfold 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.anim-unfold > * {
-  min-height: 0;
-  animation: clip-while-unfolding 0.24s;
-}
-
-/* Place-photo aurora: color wash + grain. Static on purpose: the drift it once had moved no pixel by
-   more than 3/255, but made the phone compose the whole page anew 60 times a second. */
-.place-aurora {
-  opacity: 0;
-  animation: place-aurora-in 0.7s ease forwards;
-}
-
-@keyframes place-aurora-in {
-  to {
-    opacity: 1;
-  }
-}
-
-.place-aurora-wash,
-.place-aurora-grain,
-.place-aurora-fade {
-  position: absolute;
-  inset: 0;
-}
-
-.place-aurora-wash {
-  inset: -12%;
-  background:
-    radial-gradient(ellipse 88% 68% at 16% 12%, var(--place-c1) 0%, transparent 58%),
-    radial-gradient(ellipse 80% 62% at 86% 20%, var(--place-c2) 0%, transparent 56%),
-    radial-gradient(ellipse 92% 72% at 48% 92%, var(--place-c3) 0%, transparent 54%),
-    radial-gradient(ellipse 64% 50% at 72% 58%, var(--place-c4) 0%, transparent 52%);
-  opacity: 0.18;
-  mix-blend-mode: screen;
-}
-
-.place-aurora-grain {
-  background-image: url('./assets/grain.png');
-  background-size: 38px;
-  background-repeat: repeat;
-  opacity: 0.28;
-  mix-blend-mode: overlay;
-}
-
-.place-aurora-fade {
-  background: radial-gradient(
-    ellipse at center,
-    transparent 42%,
-    color-mix(in srgb, var(--app-bg) 28%, transparent) 82%,
-    var(--app-bg) 100%
-  );
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .anim-rise,
-  .anim-temperature,
-  .anim-unfold,
-  .anim-unfold > *,
-  .animate-skeleton,
-  .animate-pulse {
-    animation: none;
-  }
-
-  .place-aurora {
-    animation: none;
-    opacity: 1;
-  }
+/* And back again, for what stands on a dark ground of its own in there. */
+.on-page {
+  --foreground: #e5e5e5;
+  --muted-foreground: #a3a3a3;
+  --ring: var(--primary);
+  --border: #333333;
 }
 
 @layer base {
@@ -604,7 +410,6 @@ input {
   }
   a.underline {
     text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
-    transition: text-decoration-color 0.15s, opacity 0.15s;
   }
   @media (hover: hover) {
     a.underline:hover {
@@ -615,17 +420,10 @@ input {
       text-underline-offset: 4px;
     }
   }
-  /* A touch screen has no hover, so a press used to show nothing until something happened. It answers at once
-     and fades out. */
-  button,
-  a[href],
-  [role="tab"] {
-    transition: opacity 0.15s;
-  }
+  /* A touch screen has no hover, so a press used to show nothing until something happened. */
   button:active:not(:disabled),
   a[href]:active,
   [role="tab"]:active {
     opacity: 0.65;
-    transition: none;
   }
 }

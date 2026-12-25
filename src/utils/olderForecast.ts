@@ -2,6 +2,8 @@ import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 import { bundleAge } from './homeBundles'
 
 const HOUR_MS = 60 * 60 * 1000
+/** How long a forecast may stand in for a new one, with its time next to it. The errors below were measured up to here. */
+export const OLDER_MAX_AGE_MS = 12 * HOUR_MS
 
 /** The moment it is now by the server's clock, because the device's may be wrong. */
 export function momentOf(bundle, now = Date.now()) {

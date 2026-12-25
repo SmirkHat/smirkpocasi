@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { homeUrl } from '../src/lib/headPrefetch'
+import { homeUrl } from '../src/lib/homeRequests'
 import { onFakeClock } from '../src/server/fakeClock.testing'
 import { MIDNIGHT, chmiMap, chmiOpenData, upstreams } from '../src/server/upstreams.testing'
 import { nextRequest } from '../src/utils/nextRequest'

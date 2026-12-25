@@ -10,6 +10,7 @@ import { formatClock } from '../utils/formatters'
 import { rainNowcast } from '../utils/rainNowcast'
 import { hourlyRainSteps, isWet, isWetHour, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import HomePage from './HomePage'
+import { answeredWith } from './homePage.testing'
 
 /**
  * Rain that falls in one hour has to stay in that hour from the sources to the page. Each source stamps it in its
@@ -18,6 +19,10 @@ import HomePage from './HomePage'
 
 const home = vi.hoisted(() => ({ current: null as any }))
 vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('../store/weatherStore', async (original) => ({
+  ...(await original<object>()),
+  useWeatherStore: (select) => select({ location: { name: 'Praha', lat: 50.0755, lon: 14.4378 }, hydrated: true, locating: false, favorites: [] }),
+}))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }) => children,
   ClientOnly: ({ fallback }) => fallback,
@@ -83,7 +88,7 @@ describe('rain in one hour, from the sources to the page', () => {
     }
 
     for (const bundle of [compact, full]) {
-      home.current = { ...bundle, warnings: [], loading: false, error: null, offline: false }
+      home.current = answeredWith({ ...bundle, warnings: [] })
       const html = renderToString(<HomePage />)
       expect(html).toContain(sentence)
       expect(html).toContain(day === 0 ? 'Srážky dnes</dt><dd class="mt-0.5"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
@@ -110,7 +115,7 @@ describe('rain within the next two hours, with the radar', () => {
       expect([wet[0], wet.at(-1)].map((step) => formatClock(step!.time, DEFAULT_TIME_ZONE))).toEqual(bars)
 
       expect(bundle.consensus.currentRain.state).toBe(state)
-      home.current = { ...bundle, warnings: [], loading: false, error: null, offline: false }
+      home.current = answeredWith({ ...bundle, warnings: [] })
       const html = renderToString(<HomePage />).replaceAll('<!-- -->', '')
       const texts = [...html.matchAll(/>([^<>]+)</g)].map(([, text]) => text)
       expect(texts.find((text) => sentence.test(text)), texts.filter((text) => /pršet|Prší|deště/.test(text)).join(' | ')).toBeDefined()

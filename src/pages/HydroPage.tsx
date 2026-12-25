@@ -3,12 +3,11 @@ import { HiExclamationTriangle } from 'react-icons/hi2'
 import { MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
 import { LazyPart } from '../components/LazyPart'
-import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
+import RiverStations, { StationRow } from '../components/RiverStations'
 import { icons } from '../components/WeatherIcons'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
@@ -27,9 +26,10 @@ const loadMarinePanel = () => import('../components/MarinePanel')
 const HOUR_MS = 60 * 60 * 1000
 const loadHydroMap = () => import('../components/HydroMap')
 
-const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
+/** The size of the map, so that nothing moves when it comes. */
+const EMPTY_MAP = <div className="h-80 w-full bg-[#0b0f14] sm:h-[28rem] sm:rounded-2xl" />
 
-const LEVEL_BOXES = ['border-level-1/40 bg-level-1/7', 'border-level-2/60 bg-level-2/10', 'border-level-3/70 bg-level-3/12']
+const LEVEL_BOXES = ['border-level-1', 'border-level-2', 'border-level-3']
 const LEVEL_TEXTS = ['text-level-1', 'text-level-2', 'text-level-3']
 
 /** Loud only when a river nearby is dangerous; otherwise one quiet line. */
@@ -39,7 +39,7 @@ function Notice({ notice }: { notice: WaterNotice }) {
     <p
       role="status"
       className={cn(
-        'flex items-start gap-2.5 rounded-xl border px-3.5 py-3 font-medium',
+        'flex items-start gap-2.5 border-l-8 bg-card px-3.5 py-3 font-medium',
         LEVEL_BOXES[notice.level - 1],
       )}
     >
@@ -59,7 +59,7 @@ function StationMap(props: ComponentProps<typeof import('../components/HydroMap'
         <LazyPart
           load={loadHydroMap}
           props={props}
-          loading={MAP_SKELETON}
+          loading={EMPTY_MAP}
           failure={(retry) => (
             <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-md bg-muted p-4 text-center text-sm text-muted-foreground sm:h-[28rem]">
               <p>Mapu stanic se nepodařilo načíst.</p>
@@ -70,7 +70,7 @@ function StationMap(props: ComponentProps<typeof import('../components/HydroMap'
           )}
         />
       ) : (
-        MAP_SKELETON
+        EMPTY_MAP
       )}
     </div>
   )
@@ -88,7 +88,7 @@ function Rivers({ location, stations, now, loading, error, attribution }: {
   const selected = selectedId == null ? null : stations.find((station) => String(station.id) === selectedId)
 
   if (!stations.length) {
-    if (loading) return <RiverStationsSkeleton />
+    if (loading) return <p className="py-6 text-muted-foreground">Načítají se stavy řek v okolí…</p>
     return (
       <Empty className="py-10">
         <EmptyHeader>
@@ -101,12 +101,12 @@ function Rivers({ location, stations, now, loading, error, attribution }: {
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-2 max-sm:-mx-4 sm:gap-4 lg:grid-cols-2">
       <RiverStations stations={stations} now={now} attribution={attribution} />
       <div className="lg:sticky lg:top-18">
         <StationMap location={location} stations={stations} selectedId={selectedId} onSelectStation={(station) => setSelectedId(String(station.id))} />
         {selected ? (
-          <ul className="mt-3 rounded-2xl border border-border/55 bg-card px-4" aria-label="Stanice vybraná na mapě">
+          <ul className="mt-3 rounded-2xl bg-card px-4" aria-label="Stanice vybraná na mapě">
             <StationRow key={selected.id} station={selected} now={now} startOpen />
           </ul>
         ) : null}
@@ -172,7 +172,7 @@ export default function HydroPage() {
       {oldSince && stations.length ? (
         <p role="status" className="mb-3 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
       ) : null}
-      {notice ? <Notice notice={notice} /> : hydro.loading ? <Skeleton className="h-5 w-56" /> : null}
+      {notice ? <Notice notice={notice} /> : null}
       {forecast ? <p className="mt-2 text-sm font-medium">{forecast}</p> : null}
 
       <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="mt-3 gap-4">
@@ -206,7 +206,7 @@ export default function HydroPage() {
           <LazyPart
             load={loadMarinePanel}
             props={{ data: marine.data, loading: marine.loading, error: marine.error }}
-            loading={<Skeleton className="h-48 w-full rounded-2xl" />}
+            loading={<p className="py-6 text-muted-foreground">Načítá se teplota moře…</p>}
             failure={(retry) => (
               <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
                 <p>Teplotu moře se nepodařilo načíst.</p>

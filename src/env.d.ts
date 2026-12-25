@@ -16,7 +16,7 @@ interface ImportMeta {
 }
 
 /** A missing slot was never asked for; null means the app already took it. */
-type PrefetchSlots = Partial<Record<'home' | 'geo' | 'image' | 'radar', Prefetched | null>>
+type PrefetchSlots = Partial<Record<'home' | 'first' | 'geo' | 'radar' | 'hydro', Prefetched | null>>
 
 type Prefetched = {
   url: string
@@ -29,9 +29,21 @@ type Prefetched = {
 interface Window {
   /** Filled by the inline head script, see src/lib/headPrefetch.ts. */
   __prefetch?: PrefetchSlots
+  /** The place the head script asked for, from storage or by the visitor's network. */
+  __earlyPlace?: any
+  /** Draws the page from what is known so far, until React takes over, see src/early/main.tsx. */
+  __drawEarly?: () => void
+  /** The visitor wanted another place before React could open the dialog. */
+  __earlyPick?: boolean
 }
 
-declare module '*.css?url' {
-  const href: string
-  export default href
+/** Both come from pageHeadPlugin.ts and are empty in the browser. */
+declare module 'virtual:early-page' {
+  const script: string
+  export default script
+}
+
+declare module 'virtual:page-styles' {
+  const css: string
+  export default css
 }

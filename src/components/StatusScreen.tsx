@@ -40,7 +40,7 @@ export function StatusScreen({
   return (
     <div
       className={cn(
-        'anim-rise mx-auto flex min-h-[min(70dvh,36rem)] w-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center sm:py-16',
+        'mx-auto flex min-h-[min(70dvh,36rem)] w-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center sm:py-16',
         className,
       )}
     >
@@ -49,7 +49,7 @@ export function StatusScreen({
       <p className="mt-2 max-w-md text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">{description}</p>
 
       {detail ? (
-        <pre className="mt-4 max-h-28 w-full overflow-auto rounded-xl border border-border/60 bg-muted/40 px-3 py-2 text-left font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">
+        <pre className="mt-4 max-h-28 w-full overflow-auto rounded-xl border border-border bg-background px-3 py-2 text-left font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">
           {detail}
         </pre>
       ) : null}
@@ -154,10 +154,6 @@ export function CrashScreen({ error }: { error: Error }) {
 
   return (
     <div className="relative min-h-dvh bg-app text-foreground">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,color-mix(in_srgb,var(--primary)_18%,transparent),transparent_55%)]"
-      />
       <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
         <a
           href="/"

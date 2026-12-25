@@ -15,12 +15,8 @@ describe('warnings that could not be loaded', () => {
   const html = renderToString(<MissingWarnings />)
 
   it('are said to be missing, with a link to the official page', () => {
-    expect(html.replace(/<[^>]*>/g, '')).toBe('Výstrahy ČHMÚ se teď nepodařilo načíst.')
+    expect(html.replace(/<[^>]*>/g, '')).toBe('Výstrahy ČHMÚ se teď nepodařilo načíst')
     expect(html).toContain('href="https://vystrahy-cr.chmi.cz/"')
-  })
-
-  it('take no space, so nothing below them moves', () => {
-    expect(html).toMatch(/^<div class="[^"]*\bh-0\b/)
   })
 })
 

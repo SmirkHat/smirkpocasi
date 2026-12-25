@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
+import { takePrefetched } from '@/lib/headPrefetch'
 import { saveOrForget } from '@/lib/saveOrForget'
 
 /** One slot for the card on the home page and the page itself: both ask the same question. */
@@ -42,7 +43,8 @@ export function useHydro(location: any = null) {
   const key = inCoverage ? requestKey(lat, lon) : null
   const [state, setState] = useState<HydroState>(EMPTY_STATE)
   // There is no key before hydration, so the first client render still matches the server's.
-  const known = useMemo(() => (key ? readCache(key, FRESH_MS) : null), [key])
+  // Levels from this morning say more than an empty page. They carry their time, and new ones are on their way.
+  const known = useMemo(() => (key ? readCache(key, OFFLINE_MAX_AGE_MS) : null), [key])
 
   useEffect(() => {
     if (!key) return undefined
@@ -50,21 +52,22 @@ export function useHydro(location: any = null) {
     const controller = new AbortController()
 
     const fetchData = () => {
-      const params = new URLSearchParams({ lat: String(lat), lon: String(lon) })
+      const url = apiUrl(`/api/hydro?${new URLSearchParams({ lat: String(lat), lon: String(lon) })}`)
 
-      fetch(apiUrl(`/api/hydro?${params}`), { signal: controller.signal })
+      ;(takePrefetched('hydro', url) ?? fetch(url, { signal: controller.signal }))
         .then((response) => {
           if (!response.ok) throw badAnswer(response)
           return response.json()
         })
         .then((hydro) => {
+          if (controller.signal.aborted) return
           // The server's own time: a copy kept on the way must not pass for data from this moment.
           const payload = { ...hydro, updatedAt: hydro.updated ?? new Date().toISOString() }
           writeCache(key, payload)
           setState({ key, data: payload, loading: false, error: null })
         })
         .catch((fetchError) => {
-          if (fetchError.name === 'AbortError') return
+          if (controller.signal.aborted) return
           setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
         })
     }
@@ -77,7 +80,7 @@ export function useHydro(location: any = null) {
     // A phone waking the page up hours later must not present the rivers of the morning.
     const onResume = () => {
       if (document.visibilityState !== 'visible' || readCache(key, FRESH_MS)) return
-      setState({ key, data: null, loading: true, error: null })
+      setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: true, error: null })
       fetchData()
     }
     const interval = setInterval(refresh, FRESH_MS)

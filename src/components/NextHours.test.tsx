@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { HourlyPoint } from '../utils/hourlyForecast'
+import { nightTemperatureColor } from '../utils/temperatureColor'
 import NextHours from './NextHours'
 
 const HOUR = 3_600_000
@@ -43,24 +44,25 @@ describe('the strip of the next hours', () => {
     expect(strip(null)).toContain('srážky 3 %')
   })
 
-  it('darkens the strip from sunset to sunrise, also when the sun sets around midnight', () => {
-    // The strip starts at 8:00. The middle of each edge of the dark part, in hours from there.
-    const darkness = (sunrise: number, sunset: number) => {
-      const markup = strip(null, undefined, { sunrise, sunset })
-      const [from, darkFrom, darkTo, to] = [...(markup.match(/linear-gradient\(90deg[^"]*/)?.[0] ?? '').matchAll(/ (-?[\d.]+)%/g)].map(([, percent]) => (Number(percent) / 100) * 24)
-      return [(from + darkFrom) / 2, (darkTo + to) / 2].map((hours) => Number(hours.toFixed(1)))
+  it('darkens the hours between sunset and sunrise, also when the sun sets around midnight', () => {
+    const dark = (sunrise: number, sunset: number) => {
+      const colors = [...strip(null, undefined, { sunrise, sunset }).matchAll(/background-color:([^"]+)"/g)].map(([, color]) => color)
+      expect(colors).toHaveLength(24)
+      return colors.flatMap((color, index) => (color === nightTemperatureColor(15) ? [(8 + index) % 24] : []))
     }
-    expect(darkness(5 * 60, 21 * 60 + 15)).toEqual([13.3, 21])
-    expect(darkness(177, 1442)).toEqual([16, 18.9])
-    expect(darkness(180, 23 * 60 + 36)).toEqual([15.6, 19])
-    expect(strip(null, undefined, { sunrise: 0, sunset: 1440 })).not.toContain('linear-gradient(90deg')
-    expect(darkness(0, 0)[0]).toBeLessThan(0)
+    expect(dark(5 * 60, 21 * 60 + 15)).toEqual([21, 22, 23, 0, 1, 2, 3, 4])
+    expect(dark(177, 1442)).toEqual([0, 1, 2])
+    expect(dark(0, 1440)).toEqual([])
+    expect(dark(0, 0)).toHaveLength(24)
   })
 
-  it('draws a line without a gap in time, a flat one and one with a missing hour', () => {
+  it('draws every hour, on a day without a change and with a missing one too', () => {
     for (const temperature of [() => 15, (index: number) => index - 12, (index: number) => (index === 7 ? null : index)]) {
       expect(strip(3, temperature)).not.toMatch(/NaN|undefined/)
     }
     expect(strip(null, (index) => index - 12)).toContain('>0°<')
+    // Nothing is known yet: the hours have their names and nothing is claimed about them.
+    expect(strip(null, () => null)).toContain('zatím bez předpovědi')
+    expect(strip(null, () => null)).not.toMatch(/NaN|Infinity/)
   })
 })

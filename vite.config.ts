@@ -7,6 +7,7 @@ import viteReact from '@vitejs/plugin-react'
 import viteTsConfigPaths from 'vite-tsconfig-paths'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { pageHead } from './pageHeadPlugin'
 
 /** The page needs GPS and nothing else from the device, and no other site has a reason to frame it. */
 const SECURITY_HEADERS = {
@@ -27,6 +28,7 @@ export default defineConfig({
     devtools({ consolePiping: { enabled: false } }),
     viteTsConfigPaths({ projects: ['./tsconfig.json'] }),
     tailwindcss(),
+    pageHead(),
     tanstackStart(),
     nitro({
       routeRules: {

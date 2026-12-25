@@ -51,20 +51,26 @@ function week(extremes: Array<[number, number]>) {
   return renderToStaticMarkup(<ForecastExplorer days={days} now={FIRST} timeZone="Europe/Prague" />)
 }
 
-const bars = (markup: string) => [...markup.matchAll(/background-image:linear-gradient\(90deg, ([^"]+)\)"/g)].map(([, stops]) => stops)
+/** The colours of each day's cells, one for every degree. */
+const bars = (markup: string) => [...markup.matchAll(/<span class="flex h-full"[^>]*>(.*?)<\/span><\/span>/g)].map(([, cells]) => [...cells.matchAll(/background-color:([^"]+)"/g)].map(([, color]) => color))
 
 describe('the temperature bars of the week', () => {
-  it('give a temperature the same colour whatever the rest of the week is like', () => {
+  it('give a degree the same colour whatever the rest of the week is like', () => {
     const [warmWeek] = bars(week([[14, 22], [15, 24]]))
     const [coldWeek] = bars(week([[14, 22], [-12, -3]]))
-    expect(warmWeek).toBe(coldWeek)
-    expect(warmWeek.startsWith(`${temperatureColor(14)} 0%`)).toBe(true)
-    expect(warmWeek.endsWith(`${temperatureColor(22)} 100%`)).toBe(true)
+    expect(warmWeek).toEqual(coldWeek)
+    expect(warmWeek).toEqual([14, 15, 16, 17, 18, 19, 20, 21, 22].map(temperatureColor))
   })
 
-  it('are there for every day at every width', () => {
-    const markup = week([[14, 22], [15, 24], [9, 9]])
-    expect(bars(markup)).toHaveLength(3)
-    expect(markup).not.toMatch(/class="hidden[^"]*rounded-full/)
+  it('are there for every day, one with a single temperature too', () => {
+    expect(bars(week([[14, 22], [15, 24], [9, 9]])).map((cells) => cells.length)).toEqual([9, 10, 1])
+  })
+
+  it('stay within the row', () => {
+    const boxes = [...week([[-3, 4], [15, 24], [9, 9]]).matchAll(/margin-left:([\d.]+)%;width:([\d.]+)%/g)].map(([, left, width]) => [Number(left), Number(width)])
+    expect(boxes).toHaveLength(3)
+    expect(boxes[0][0]).toBe(0)
+    expect(boxes[1][0] + boxes[1][1]).toBeCloseTo(100, 1)
+    for (const [left, width] of boxes) expect(left + width).toBeLessThanOrEqual(100.02)
   })
 })

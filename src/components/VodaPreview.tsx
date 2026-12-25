@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
@@ -39,12 +38,15 @@ function riverValue(profile) {
 export default function VodaPreview({
   location,
   now,
+  isAllowed = true,
 }: {
   location: { lat?: number; lon?: number; name?: string } | null
   now: number
+  /** False while the weather itself is still loading, which comes first. */
+  isAllowed?: boolean
 }) {
-  const hydro = useHydro(location)
-  const marine = useMarine(location)
+  const hydro = useHydro(isAllowed ? location : null)
+  const marine = useMarine(isAllowed ? location : null)
 
   const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, now)
 
@@ -93,17 +95,13 @@ export default function VodaPreview({
   const marinePending = marine.loading && !marine.data
   const loading = hydroPending || marinePending
 
-  if (loading) {
+  if (loading || !isAllowed) {
     return (
-      <Card className="h-full" aria-busy="true" aria-label="Načítání stavu vody v okolí">
-        <CardHeader className="px-4 sm:px-6">
-          <CardTitle>Voda</CardTitle>
+      <Card className="min-h-72" aria-busy="true">
+        <CardHeader>
+          <CardTitle render={<h2 />}>Voda v okolí</CardTitle>
         </CardHeader>
-        <CardPanel className="space-y-3 px-4 sm:px-6">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </CardPanel>
+        <CardPanel className="text-sm text-muted-foreground">Načítají se stavy řek a teplota moře.</CardPanel>
       </Card>
     )
   }
@@ -134,8 +132,8 @@ export default function VodaPreview({
         }))
 
   return (
-    <Card className="h-full">
-      <CardHeader className="px-4 sm:px-6">
+    <Card>
+      <CardHeader>
         <CardTitle render={<h2 />}>{preview.mode === 'rivers' ? 'Řeky v okolí' : 'Teplota moře'}</CardTitle>
         <CardAction>
           <Button render={<Link to="/hydro" />} variant="ghost" size="sm" className="-my-2 -mr-2">
@@ -143,11 +141,11 @@ export default function VodaPreview({
           </Button>
         </CardAction>
       </CardHeader>
-      <CardPanel className="px-4 sm:px-6">
+      <CardPanel>
         {oldSince && preview.mode === 'rivers' ? (
           <p className="pb-2.5 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
         ) : null}
-        <ul className="divide-y divide-border/70">
+        <ul className="divide-y divide-border">
           {rows.map((row) => (
             <li key={row.id} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">
               <span className="min-w-0">
@@ -162,7 +160,7 @@ export default function VodaPreview({
           ))}
         </ul>
         {preview.secondary ? (
-          <p className="border-t border-border/70 pt-2.5 text-sm text-muted-foreground">
+          <p className="border-t border-border pt-2.5 text-sm text-muted-foreground">
             {preview.secondary.kind === 'seas' ? 'Nejbližší moře' : 'Nejbližší řeka'}
             {preview.secondary.label ? `: ${preview.secondary.label}` : ''}
             {preview.secondary.distanceKm != null ? `, ${formatKm(preview.secondary.distanceKm)}` : ''}

@@ -2,9 +2,14 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vitest'
 import { compactHomeBundle } from '../utils/compactHome'
 import HomePage from './HomePage'
+import { answeredWith } from './homePage.testing'
 
 const home = vi.hoisted(() => ({ current: null as any }))
 vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('../store/weatherStore', async (original) => ({
+  ...(await original<object>()),
+  useWeatherStore: (select) => select({ location: { name: 'Praha', lat: 50.0755, lon: 14.4378 }, hydrated: true, locating: false, favorites: [] }),
+}))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }) => children,
   ClientOnly: ({ fallback }) => fallback,
@@ -102,27 +107,7 @@ it('notices a read of something the compact answer leaves out', () => {
 
 function draw(bundle) {
   vi.useFakeTimers({ now: NOW })
-  home.current = {
-    weather: bundle.weather,
-    weatherUpdatedAt: bundle.updatedAt,
-    warnings: bundle.warnings,
-    warningsAttribution: bundle.warningsAttribution,
-    aqi: bundle.aqi,
-    consensus: bundle.consensus,
-    forecast: bundle.forecast,
-    radarRain: bundle.radarRain,
-    fallenRain: bundle.fallenRain,
-    mountains: bundle.mountains,
-    normalMaxima: bundle.normalMaxima,
-    writtenForecast: bundle.writtenForecast,
-    yesterday: bundle.yesterday,
-    river: bundle.river,
-    updatedAt: bundle.updatedAt,
-    loading: false,
-    error: null,
-    offline: false,
-    clientMeta: null,
-  }
+  home.current = answeredWith(bundle)
   // The compact answer rounds to six decimals, which only moves a bar by a millionth of its length.
   return renderToString(<HomePage />).replace(/\d+\.\d{3,}/g, (number) => Number(number).toFixed(2))
 }

@@ -1,16 +1,7 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { SHOW_FIELD_SOURCES_KEY, readShowFieldSources } from '@/lib/showFieldSources'
 
-export const SHOW_FIELD_SOURCES_KEY = 'smirkpocasi:show-field-sources'
 const CHANGE_EVENT = 'smirkpocasi:show-field-sources-change'
-
-export function readShowFieldSources(): boolean {
-  if (typeof window === 'undefined') return false
-  try {
-    return localStorage.getItem(SHOW_FIELD_SOURCES_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 
 function subscribe(onStoreChange: () => void) {
   if (typeof window === 'undefined') return () => {}

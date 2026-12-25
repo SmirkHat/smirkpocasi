@@ -41,7 +41,7 @@ export function useMarine(location: any = null) {
     : null
   const [state, setState] = useState<MarineState>({ key: null, data: null, loading: true, error: null })
   // There is no key before hydration, so the first client render still matches the server's.
-  const known = useMemo(() => (key ? readCache(key, FRESH_MS) : null), [key])
+  const known = useMemo(() => (key ? readCache(key, OFFLINE_MAX_AGE_MS) : null), [key])
 
   useEffect(() => {
     if (!key) return undefined

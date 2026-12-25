@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
+import { takePrefetched } from '@/lib/headPrefetch'
+import { firstAnswerUrl, homeUrl } from '@/lib/homeRequests'
 import { useWeatherStore } from '@/store/weatherStore'
 import { HOME_CACHE_KEY, withClientMeta } from '@/utils/homeBundles'
 import { loadChosenPlace } from './useHomeBundle'
@@ -25,8 +26,9 @@ afterEach(() => vi.unstubAllGlobals())
 it('asks for the chosen place once, and the page takes that request over', () => {
   open('/')
   loadChosenPlace(BRNO)
-  expect(fetched.mock.calls).toEqual([[homeUrl(BRNO)]])
+  expect(fetched.mock.calls).toEqual([[homeUrl(BRNO)], [firstAnswerUrl(BRNO)]])
   expect(takePrefetched('home', homeUrl(BRNO))).toBeInstanceOf(Promise)
+  expect(takePrefetched('first', firstAnswerUrl(BRNO))).toBeInstanceOf(Promise)
 })
 
 it('spends no calls to providers on weather nobody will see', () => {
@@ -49,5 +51,6 @@ it('does not repeat what was loaded within the last minute', () => {
   expect(fetched).not.toHaveBeenCalled()
   storage[HOME_CACHE_KEY] = bundle(120_000)
   loadChosenPlace(BRNO)
-  expect(fetched).toHaveBeenCalledOnce()
+  // Its forecast stands in until the new answer comes, so the first answer is not needed.
+  expect(fetched.mock.calls).toEqual([[homeUrl(BRNO)]])
 })

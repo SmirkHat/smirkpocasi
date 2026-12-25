@@ -15,22 +15,24 @@ const STOPS: Array<[number, [number, number, number]]> = [
   [39, [232, 62, 92]],
 ];
 
-export function temperatureColor(celsius: number) {
+export function temperatureChannels(celsius: number): number[] {
   const next = STOPS.findIndex(([limit]) => celsius < limit);
-  if (next === 0) return `rgb(${STOPS[0][1].join(' ')})`;
-  if (next < 0) return `rgb(${STOPS[STOPS.length - 1][1].join(' ')})`;
+  if (next === 0) return STOPS[0][1];
+  if (next < 0) return STOPS[STOPS.length - 1][1];
   const [from, low] = STOPS[next - 1];
   const [to, high] = STOPS[next];
   const share = (celsius - from) / (to - from);
-  return `rgb(${low.map((channel, index) => Math.round(channel + (high[index] - channel) * share)).join(' ')})`;
+  return low.map((channel, index) => Math.round(channel + (high[index] - channel) * share));
 }
 
-/** Colours along a stretch from one temperature to another, with the place of each between 0 and 1. */
-export function temperatureStops(from: number, to: number) {
-  const inside = STOPS.map(([limit]) => limit).filter((limit) => limit > Math.min(from, to) && limit < Math.max(from, to));
-  if (from > to) inside.reverse();
-  return [from, ...inside, to].map((celsius) => ({
-    offset: from === to ? 0 : (celsius - from) / (to - from),
-    color: temperatureColor(celsius),
-  }));
+export function temperatureColor(celsius: number) {
+  return `rgb(${temperatureChannels(celsius).join(' ')})`;
+}
+
+const NIGHT_SHARE = 0.5;
+const PAGE = 23;
+
+/** The same colour in the dark half of the day: halfway to the background of the page. */
+export function nightTemperatureColor(celsius: number) {
+  return `rgb(${temperatureChannels(celsius).map((channel) => Math.round(PAGE + (channel - PAGE) * NIGHT_SHARE)).join(' ')})`;
 }

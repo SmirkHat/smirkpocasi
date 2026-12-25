@@ -3,7 +3,6 @@ import { Waves } from 'lucide-react';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatClock, formatDecimal } from '../utils/formatters';
 import { getChartTheme } from './charts/chartTheme';
 
@@ -127,20 +126,7 @@ export default function MarinePanel({ data, loading, error }) {
   // The nearest beach has its own box above the list.
   const spots = (data?.spots || []).filter((spot) => spot.id !== nearest?.id);
 
-  if (loading && !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Moře</CardTitle>
-        </CardHeader>
-        <CardPanel className="space-y-3">
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-          <Skeleton className="h-16 w-full" />
-        </CardPanel>
-      </Card>
-    );
-  }
+  if (loading && !data) return <p className="py-6 text-muted-foreground">Načítá se teplota moře…</p>;
 
   if (error && !data) {
     return (
@@ -165,7 +151,7 @@ export default function MarinePanel({ data, loading, error }) {
   const nearestTrend = nearest ? formatTrend(nearest.trend) : null;
 
   return (
-    <Card>
+    <Card className="max-sm:-mx-4">
       <CardHeader className="gap-1">
         <CardTitle render={<h2 />}>Teplota moře</CardTitle>
         {data?.attribution ? (
@@ -175,7 +161,7 @@ export default function MarinePanel({ data, loading, error }) {
       </CardHeader>
       <CardPanel>
         {nearest ? (
-          <div className="mb-4 rounded-xl border border-border/60 bg-muted/30 px-3 py-3">
+          <div className="mb-4 rounded-lg bg-background px-3 py-3">
             <p className="text-sm text-muted-foreground">
               Nejbližší pláž
               {nearest.distanceKm != null ? ` · ${nearest.distanceKm} km` : ''}

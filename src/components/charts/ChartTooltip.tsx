@@ -16,7 +16,7 @@ export function ChartTooltip({ active, payload, label, formatter }: any) {
   if (!rows.length) return null;
 
   return (
-    <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs shadow-md">
+    <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs">
       {label ? <div className="mb-1 font-medium text-foreground">{label}</div> : null}
       <div className="flex flex-col gap-0.5">
         {rows.map((row) => (

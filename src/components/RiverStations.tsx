@@ -3,7 +3,6 @@ import { HiChevronDown, HiMagnifyingGlass } from 'react-icons/hi2'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatDecimal, formatFlow, formatHydroName, formatPercent } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast'
@@ -108,7 +107,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
   ]
 
   return (
-    <li className="border-t border-border/70 first:border-0">
+    <li className="border-t border-border first:border-0">
       <button
         type="button"
         aria-expanded={open}
@@ -120,7 +119,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
           <span className="min-w-0 font-medium">{formatHydroName(station.name)}</span>
           <span className="flex shrink-0 items-center gap-2 text-lg font-semibold tabular-nums">
             {stationValue(station)}
-            <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
+            <HiChevronDown className={cn('size-4 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
           </span>
         </span>
         <span className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
@@ -131,23 +130,11 @@ export function StationRow({ station, now, startOpen = false }: { station: River
         {forecast ? <span className={cn('mt-2 block text-sm', expectedFloodLevel(station) && 'font-medium')}>{forecast}</span> : null}
       </button>
       {open ? (
-        <div id={panelId} className="anim-unfold">
+        <div id={panelId}>
           <StationDetail station={station} now={now} />
         </div>
       ) : null}
     </li>
-  )
-}
-
-export function RiverStationsSkeleton() {
-  return (
-    <Card aria-busy="true" aria-label="Načítání stanic">
-      <CardPanel className="flex flex-col gap-4 px-4 sm:px-6">
-        {Array.from({ length: FIRST_SHOWN }, (_, index) => (
-          <Skeleton key={index} className="h-14 w-full" />
-        ))}
-      </CardPanel>
-    </Card>
   )
 }
 
@@ -166,7 +153,7 @@ export default function RiverStations({ stations, now, attribution }: {
 
   return (
     <Card>
-      <CardHeader className="gap-3 px-4 sm:px-6">
+      <CardHeader className="gap-3">
         <CardTitle render={<h2 />}>Stanice na řekách</CardTitle>
         <InputGroup className="h-11">
           <InputGroupAddon>
@@ -184,7 +171,7 @@ export default function RiverStations({ stations, now, attribution }: {
           />
         </InputGroup>
       </CardHeader>
-      <CardPanel className="px-4 sm:px-6">
+      <CardPanel>
         {/* Names the marks that every bar below shares. */}
         <p className="relative mb-1 h-5 text-xs text-muted-foreground" aria-hidden="true">
           <span className="absolute left-0">povodňový stupeň</span>

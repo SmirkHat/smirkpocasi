@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { IMAGE_CACHE_KEY } from '@/config/placeImage'
 import { RADAR_PAGE_ZOOM, RADAR_SOURCE_KEY, type RadarSource } from '@/config/radar'
-import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
+import { SHOW_FIELD_SOURCES_KEY } from '@/lib/showFieldSources'
 import { LOCATION_KEY } from '@/store/weatherStore'
 import { framesFromCatalog, latestObservationIndex } from '@/utils/radarFrames'
 import { piecesOf, tilesInView } from '@/utils/radarTiles'
-import { headPrefetchScript, homeUrl, placeImageUrl, takePrefetched } from './headPrefetch'
+import { headPrefetchScript, takePrefetched } from './headPrefetch'
+import { firstAnswerUrl, homeUrl } from './homeRequests'
 
 // What the hooks will ask for: a different URL would mean paying for every request twice.
 const PRAHA = { name: 'Praha', lat: 50.0755, lon: 14.4 }
 const HOME = homeUrl(PRAHA)
-const IMAGE = placeImageUrl(PRAHA)
+const FIRST = firstAnswerUrl(PRAHA)
 
 type Page = {
   storage?: Record<string, string>
@@ -26,7 +26,7 @@ async function runScript({ storage = {}, pathname = '/', permission = 'prompt', 
   const permissions = permission === 'unsupported' ? undefined : { query: async () => ({ state: permission }) }
   new Function('window', 'document', 'location', 'localStorage', 'navigator', 'innerWidth', 'innerHeight', 'fetch', headPrefetchScript())(
     window,
-    { getElementById: () => null, readyState: 'complete' },
+    { documentElement: { style: { setProperty: () => undefined } } },
     { pathname },
     { getItem: (key: string) => storage[key] ?? null },
     { permissions },
@@ -34,7 +34,7 @@ async function runScript({ storage = {}, pathname = '/', permission = 'prompt', 
     844,
     async (url: string) => {
       fetched.push(url)
-      return Response.json(url.startsWith('/api/geo') ? geo : radar)
+      return Response.json(url === '/api/home?view=quick' ? { quick: true, place: geo } : radar)
     },
   )
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -49,30 +49,28 @@ afterEach(() => {
 const saved = { [LOCATION_KEY]: JSON.stringify(PRAHA) }
 
 describe('head prefetch with a saved place', () => {
-  it('requests the weather and the photo with the URLs the hooks build', async () => {
-    expect(await runScript({ storage: saved })).toEqual([HOME, IMAGE])
+  it('requests the weather and the first answer with the URLs the hooks build', async () => {
+    expect(await runScript({ storage: saved })).toEqual([HOME, FIRST])
 
     const village = { name: 'Lípa (okres Zlín)', fullName: 'Lípa, Zlínský kraj & okolí', lat: 49.2, lon: -0.00049 }
-    expect(await runScript({ storage: { [LOCATION_KEY]: JSON.stringify(village) } })).toEqual([
-      homeUrl(village),
-      placeImageUrl(village),
-    ])
+    expect(await runScript({ storage: { [LOCATION_KEY]: JSON.stringify(village) } })).toEqual([homeUrl(village), firstAnswerUrl(village)])
   })
 
   it('asks for the sources of every hour only when the visitor turned them on', async () => {
     expect(HOME).toContain('view=compact')
-    expect(await runScript({ storage: { ...saved, [SHOW_FIELD_SOURCES_KEY]: '1' } })).toEqual([homeUrl(PRAHA, true), IMAGE])
-  })
-
-  it('skips a photo that is already remembered for the area', async () => {
-    const storage = { ...saved, [IMAGE_CACHE_KEY]: JSON.stringify({ '50.1,14.4:praha': {} }) }
-    expect(await runScript({ storage })).toEqual([HOME])
+    expect(await runScript({ storage: { ...saved, [SHOW_FIELD_SOURCES_KEY]: '1' } })).toEqual([homeUrl(PRAHA, true), FIRST])
   })
 
   it('stays quiet on other pages and never throws on broken storage', async () => {
-    expect(await runScript({ storage: saved, pathname: '/hydro' })).toEqual([])
-    expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual([])
+    expect(await runScript({ storage: saved, pathname: '/benchmark' })).toEqual([])
+    expect(await runScript({ pathname: '/hydro' })).toEqual([])
+    // A broken place is no place, as on a first visit.
+    expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual(['/api/home?view=quick'])
   })
+})
+
+it('asks for the rivers on the water page with the address of the page itself', async () => {
+  expect(await runScript({ storage: saved, pathname: '/hydro' })).toEqual([`/api/hydro?lat=${PRAHA.lat}&lon=${PRAHA.lon}`])
 })
 
 describe('head prefetch on the radar page', () => {
@@ -115,23 +113,24 @@ describe('head prefetch on the radar page', () => {
 describe('head prefetch on a first visit', () => {
   const geo = { ...PRAHA, accuracy: 'ip' }
 
-  it('asks for the network estimate and continues with its place', async () => {
-    expect(await runScript({ geo })).toEqual(['/api/geo', HOME, IMAGE])
-    expect(await runScript({ geo, permission: 'unsupported' })).toEqual(['/api/geo', HOME, IMAGE])
+  it('asks where the visitor is and what the weather is there at once, and continues with that place', async () => {
+    expect(await runScript({ geo })).toEqual(['/api/home?view=quick', HOME])
+    expect(await runScript({ geo, permission: 'unsupported' })).toEqual(['/api/home?view=quick', HOME])
   })
 
   it('leaves a guess that knows only the country to the app', async () => {
-    expect(await runScript({ geo: { ...geo, accuracy: 'country' } })).toEqual(['/api/geo'])
+    expect(await runScript({ geo: { ...geo, accuracy: 'country' } })).toEqual(['/api/home?view=quick'])
   })
 
   it('spends nothing when GPS is about to answer', async () => {
     expect(await runScript({ geo, permission: 'granted' })).toEqual([])
   })
 
-  it('leaves the estimate readable for the app', async () => {
+  it('leaves the estimate and the first answer for the app', async () => {
     await runScript({ geo })
     const response = await takePrefetched('geo', '/api/geo')
     expect(await response!.json()).toEqual(geo)
+    expect(takePrefetched('first', FIRST)).toBeInstanceOf(Promise)
   })
 })
 

@@ -4,9 +4,14 @@ import { onFakeClock } from '../server/fakeClock.testing'
 import { runLegacyJson } from '../server/runLegacyHandler'
 import { MIDNIGHT, PRAHA, upstreams } from '../server/upstreams.testing'
 import HomePage from './HomePage'
+import { answeredWith } from './homePage.testing'
 
 const home = vi.hoisted(() => ({ current: null as any }))
 vi.mock('../hooks/useHomeBundle', () => ({ useHomeBundle: () => home.current }))
+vi.mock('../store/weatherStore', async (original) => ({
+  ...(await original<object>()),
+  useWeatherStore: (select) => select({ location: { name: 'Praha', lat: 50.0755, lon: 14.4378 }, hydrated: true, locating: false, favorites: [] }),
+}))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }) => children,
   ClientOnly: ({ fallback }) => fallback,
@@ -30,7 +35,7 @@ async function answersWith(promised: number, wetRadar = true) {
   const { default: handler } = await import('../../handlers/home')
   const ask = async (view: string) => (await onFakeClock(runLegacyJson(handler as any, { ...PRAHA, view }) as Promise<any>)).value
   return [await ask('compact'), await ask('full')].map((bundle) => {
-    home.current = { ...bundle, loading: false, error: null, offline: false }
+    home.current = answeredWith(bundle)
     const { currentRain, consensus } = bundle.consensus
     return { state: currentRain.state, chance: consensus.precipitationProbability, code: consensus.weatherCode, page: renderToString(<HomePage />) }
   })

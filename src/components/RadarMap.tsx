@@ -192,21 +192,28 @@ function RadarAttribution({ source }) {
   );
 }
 
-/** From the colours the map is painted with, so that the legend cannot drift away from them. */
-function legendGradient(stops, fromDbz, toDbz) {
-  const colors = stops
+/** The colours the map is painted with, so that the legend cannot drift away from them. */
+function legendColors(stops, fromDbz, toDbz) {
+  return stops
     .filter(([dbz]) => dbz >= fromDbz && dbz <= toDbz)
-    .map(([dbz, red, green, blue]) => `rgb(${red} ${green} ${blue}) ${Math.round(((dbz - fromDbz) / (toDbz - fromDbz)) * 100)}%`);
-  return `linear-gradient(90deg, ${colors.join(', ')})`;
+    .map(([, red, green, blue]) => `rgb(${red} ${green} ${blue})`);
 }
 
-const RAIN_GRADIENT = legendGradient(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, 0, 64);
-const SNOW_GRADIENT = legendGradient(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops, 0, 45);
+const RAIN_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, 5, 64);
+const SNOW_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops, 5, 45);
+
+function LegendSwatches({ colors, className }: { colors: string[]; className?: string }) {
+  return (
+    <span aria-hidden="true" className={cn('flex h-2', className)}>
+      {colors.map((color) => <span key={color} className="flex-1" style={{ backgroundColor: color }} />)}
+    </span>
+  );
+}
 
 /** In the words of EUMETSAT's data policy, on a line of its own: next to the other credits it would take five. */
 function LightningCredit({ newestMs }) {
   return (
-    <p lang="en" className="self-start rounded-md bg-background/85 px-1.5 text-xs leading-tight text-muted-foreground">
+    <p lang="en" className="self-start rounded-md bg-background px-1.5 text-xs leading-tight text-muted-foreground">
       <CreditLink href="https://user.eumetsat.int/data-access/eumetview">
         Contains modified EUMETSAT Meteosat data {new Date(newestMs).getUTCFullYear()}
       </CreditLink>
@@ -222,18 +229,18 @@ function RadarLegend({ source, snow, className = undefined, children = null }) {
       <div className="flex shrink-0 flex-col items-end rounded-md py-1 leading-tight" aria-label="Legenda radaru">
         <span className="flex items-center gap-1">
           slabé
-          <span aria-hidden="true" className="h-1.5 w-14 rounded-full" style={{ background: RAIN_GRADIENT }} />
+          <LegendSwatches colors={RAIN_COLORS} className="w-14" />
           silné
         </span>
         {snow ? (
           <span className="flex items-center gap-1">
             sníh
-            <span aria-hidden="true" className="h-1.5 w-8 rounded-full" style={{ background: SNOW_GRADIENT }} />
+            <LegendSwatches colors={SNOW_COLORS} className="w-8" />
           </span>
         ) : null}
         {source === 'chmi' ? (
           <span className="flex items-center gap-1">
-            <span aria-hidden="true" className="h-1.5 w-8 rounded-full opacity-40" style={{ background: RAIN_GRADIENT }} />
+            <LegendSwatches colors={RAIN_COLORS} className="w-8 opacity-40" />
             nedopadá na zem
           </span>
         ) : null}
@@ -343,7 +350,7 @@ export default function RadarMap({ location, fullscreen = false }) {
           retry();
         }}
       >
-        <TabsList className="border border-border bg-background shadow-xs" aria-label="Zdroj radaru">
+        <TabsList className="border border-border bg-background" aria-label="Zdroj radaru">
           {RADAR_SOURCES.map((name) => (
             <TabsTab
               key={name}
@@ -361,7 +368,7 @@ export default function RadarMap({ location, fullscreen = false }) {
         type="button"
         variant="secondary"
         size="xl"
-        className="min-w-0 shrink border border-border bg-background px-3 text-base shadow-xs"
+        className="min-w-0 shrink border border-border bg-background px-3 text-base"
         onClick={openLocationPicker}
         aria-haspopup="dialog"
         aria-label={`Změnit místo: ${placeName}`}
@@ -414,7 +421,7 @@ export default function RadarMap({ location, fullscreen = false }) {
       <div className="absolute inset-x-3 bottom-3 z-5 mx-auto flex max-w-3xl flex-col gap-2">
         {fullscreen ? choices : null}
         {activeFrame ? (
-          <div className="rounded-lg border border-border bg-background px-2.5 py-2 shadow-xs">
+          <div className="rounded-lg border border-border bg-background px-2.5 py-2">
             {replaced ? (
               <p className="pb-1 text-xs text-muted-foreground" role="status">
                 {RADAR_SOURCE_PURPOSES[wanted].label} ({RADAR_SOURCE_NAMES[wanted]}) teď neodpovídá, zobrazeno je {RADAR_SOURCE_PURPOSES[source].label} ({RADAR_SOURCE_NAMES[source]}).
@@ -478,7 +485,7 @@ export default function RadarMap({ location, fullscreen = false }) {
               ) : null}
               <button
                 type="button"
-                className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none transition-colors hover:bg-foreground/7 active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none hover:bg-foreground/7 active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring"
                 title={activeFrame.extrapolated ? 'Odhad posunu srážek podle větru ve výšce' : 'Zpátky na poslední měření'}
                 onClick={() => showFrame(observationIndex)}
               >
@@ -498,7 +505,7 @@ export default function RadarMap({ location, fullscreen = false }) {
           </p>
         )}
         {fullscreen ? (
-          <RadarLegend source={source} snow={progress.snow} className="*:bg-background/85 *:px-1.5">
+          <RadarLegend source={source} snow={progress.snow} className="*:bg-background *:px-1.5">
             {hasLightningPicture ? (
               <LightningLegend
                 lightning={lightning}
@@ -521,10 +528,10 @@ export default function RadarMap({ location, fullscreen = false }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative aspect-square overflow-hidden rounded-md sm:aspect-[4/3] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
+      <div className="relative aspect-square overflow-hidden rounded-lg sm:aspect-[4/3] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
         {map}
         {/* Above the still map, below the time slider: the picture itself opens the full radar. */}
-        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2 transition-colors hover:bg-white/5 active:bg-white/10" />
+        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2 hover:bg-white/5 active:bg-white/10" />
       </div>
       <RadarLegend source={source} snow={progress.snow} />
     </div>
