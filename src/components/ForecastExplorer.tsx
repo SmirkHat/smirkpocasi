@@ -222,6 +222,7 @@ function ForecastCalculationSection({
       </div>
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
         {calculationMethodLabel[calculation.method]}
+        {calculation.withRadar ? ', upravený podle radaru' : null}
         {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
         {calculation.isCurrent ? ', přepočteno na tuto chvíli' : null}
       </p>

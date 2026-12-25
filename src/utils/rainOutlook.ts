@@ -80,7 +80,7 @@ export type RainOutlook = {
   nowMmPerHour: number | null;
 };
 
-type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb'>;
+type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb' | 'rain'>;
 
 function stepEnd(step: RainStep) {
   return step.time.getTime() + step.minutes * MINUTE_MS;
@@ -129,7 +129,8 @@ export function hasWetAmount({ precipMm }: Pick<HourlyPoint, 'precipMm'>) {
   return (precipMm ?? 0) >= WET_MM_PER_HOUR;
 }
 
-export function isWetHour({ precipMm, precipProb }: HourAmount) {
+export function isWetHour({ precipMm, precipProb, rain }: HourAmount) {
+  if (rain) return rain !== 'dry';
   return isWet({ time: new Date(0), minutes: 60, mm: precipMm, probability: precipProb });
 }
 

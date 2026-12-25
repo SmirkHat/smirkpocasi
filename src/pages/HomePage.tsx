@@ -26,8 +26,9 @@ import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
+import { applyNowcast } from '../utils/nowcastDays'
 import { rainNowcast } from '../utils/rainNowcast'
-import { currentWeatherCode, hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
+import { currentWeatherCode, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
@@ -131,20 +132,18 @@ export default function HomePage() {
         : mergeBundleForecast({ weather: home.weather, consensus: home.consensus }),
     [home.forecast, home.weather, home.consensus],
   )
-  const days = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
+  const modelDays = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
+  const nowcast = useMemo(
+    () => rainNowcast(home.radarRain, modelDays.flatMap((day) => day.hours), now),
+    [home.radarRain, modelDays, now],
+  )
+  const { days, steps } = useMemo(() => applyNowcast(modelDays, nowcast), [modelDays, nowcast])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
-  const nowcast = useMemo(() => rainNowcast(home.radarRain, hours, now), [home.radarRain, hours, now])
   const outlook = useMemo(
-    () =>
-      rainOutlook({
-        steps: joinRainSteps(nowcast, hourlyRainSteps(hours)),
-        currentRain: consensus?.currentRain,
-        now,
-        timeZone,
-      }),
-    [hours, nowcast, consensus?.currentRain, now, timeZone],
+    () => rainOutlook({ steps, currentRain: consensus?.currentRain, now, timeZone }),
+    [steps, consensus?.currentRain, now, timeZone],
   )
 
   // The consensus keeps Prague time, the weather block the time of the place.

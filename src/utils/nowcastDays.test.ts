@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { dayOutlook, dayRainTotal } from './dayOutlook'
+import type { ForecastDay, HourlyPoint } from './hourlyForecast'
+import { applyNowcast } from './nowcastDays'
+import type { RainStep } from './rainOutlook'
+import { hourWeatherCode, isWetHour, rainOutlook } from './rainOutlook'
+
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
+const FIRST = Date.parse('2026-06-10T08:00:00+02:00')
+const NOW = FIRST + 20 * MINUTE
+const ZONE = 'Europe/Prague'
+
+/** 12 hours from 8:00 with the same chance and amount in each. */
+function day(precipProb: number, precipMm: number): ForecastDay {
+  const empty = { method: 'weighted-mean' as const, result: precipMm, inputs: [] }
+  const hours = Array.from({ length: 12 }, (_, index): HourlyPoint => ({
+    key: String(index),
+    dayKey: '2026-06-10',
+    time: new Date(FIRST + index * HOUR),
+    temperature: 15,
+    precipMm,
+    precipProb,
+    windSpeed: null,
+    windDirection: null,
+    weatherCode: 3,
+    sources: [],
+    calculations: () => ({ temperature: empty, precipMm: empty, precipProb: empty, windSpeed: empty, windDirection: empty }),
+  }))
+  return { key: '2026-06-10', date: new Date(FIRST), tempMin: 15, tempMax: 15, precipSum: precipMm * 12, weatherCode: 3, hours }
+}
+
+/** Ten-minute steps from 8:20 to 10:20, each with a chance and a rate in mm/h. */
+function nowcast(chances: number[], rate = 1.2): RainStep[] {
+  return chances.map((probability, index) => ({ time: new Date(NOW + index * 10 * MINUTE), minutes: 10, mm: rate / 6, probability }))
+}
+
+const DRY = Array(12).fill(5)
+const RAIN_FROM_NINE = [5, 5, 5, 5, ...Array(8).fill(90)]
+
+function page(models: ForecastDay, steps: RainStep[]) {
+  const forecast = applyNowcast([models], steps)
+  const [shown] = forecast.days
+  const outlook = rainOutlook({ steps: forecast.steps, currentRain: { state: 'not-raining' }, now: NOW })!
+  return { shown, outlook, hour: (index: number) => shown.hours[index] }
+}
+
+describe('applyNowcast', () => {
+  it('shows rain only the radar sees in the hour the sentence names', () => {
+    const { outlook, hour, shown } = page(day(9, 0), nowcast(RAIN_FROM_NINE))
+    expect(outlook.text).toMatch(/^Kolem 9:00 začne/)
+    expect(hour(1)).toMatchObject({ precipProb: 90, rain: 'wet' })
+    expect(hour(1).precipMm).toBeCloseTo(1.2)
+    expect(hourWeatherCode(hour(1))).toBe(61)
+    expect(dayOutlook(shown, NOW, ZONE).probability).toBe(90)
+  })
+
+  it('takes rain out of the hours the radar sees dry', () => {
+    const { outlook, hour } = page(day(30, 0.5), nowcast(DRY, 0))
+    expect(isWetHour(hour(0))).toBe(false)
+    expect(isWetHour(hour(1))).toBe(false)
+    expect(hour(1)).toMatchObject({ precipMm: 0, precipProb: 5 })
+    expect(isWetHour(hour(3))).toBe(true)
+    expect(outlook.text).not.toMatch(/Kolem [89]:/)
+  })
+
+  it('marks rain that the sentence only calls possible', () => {
+    const { outlook, hour } = page(day(5, 0), nowcast([5, 5, 5, 5, 45, 45, 45, 45, 45, 45, 5, 5]))
+    expect(outlook).toMatchObject({ text: 'V příštích dvou hodinách může začít pršet.', unsure: true })
+    expect(hour(1).rain).toBe('unsure')
+    expect(isWetHour(hour(1))).toBe(true)
+  })
+
+  it('names the highest chance that the strip shows', () => {
+    const { outlook, shown } = page(day(9, 0), nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
+    expect(Math.max(...shown.hours.map((hour) => hour.precipProb!))).toBe(27)
+    expect(outlook.text).toMatch(/bez deště, pravděpodobnost nejvýš 27 %\.$/)
+  })
+
+  it('keeps the parts of an hour that no step covers', () => {
+    const { hour } = page(day(50, 3), nowcast(DRY, 0))
+    // 8:00-8:20 is over and 10:20-11:00 is past the end of the nowcast.
+    expect(hour(0).precipMm).toBeCloseTo(1)
+    expect(hour(2).precipMm).toBeCloseTo(2)
+    expect(hour(2).precipProb).toBe(50)
+  })
+
+  it('carries the change into the total of the day', () => {
+    const { shown } = page(day(9, 0), nowcast(RAIN_FROM_NINE))
+    expect(shown.precipSum).toBeCloseTo(shown.hours.reduce((sum, hour) => sum + hour.precipMm!, 0))
+    expect(dayRainTotal(shown, NOW)!.past).toBeCloseTo(0)
+  })
+
+  it('names the radar in the calculation and leaves everything else alone', () => {
+    const models = day(9, 0)
+    const { hour } = page(models, nowcast(RAIN_FROM_NINE))
+    expect(hour(1).calculations().precipMm).toMatchObject({ withRadar: true, result: hour(1).precipMm })
+    expect(hour(5)).toBe(models.hours[5])
+    expect(applyNowcast([models], []).days).toEqual([models])
+  })
+})

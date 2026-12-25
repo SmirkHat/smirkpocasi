@@ -169,7 +169,7 @@ export default function NextHours({
               const { Icon } = getWeatherInfo(hourWeatherCode(hour), {
                 night: isNightHour(hourOfDay(hour.time, timeZone), sunrise, sunset),
               });
-              return <Icon className="size-7 text-foreground/90 sm:size-8" />;
+              return <Icon className={cn('size-7 text-foreground/90 sm:size-8', hour.rain === 'unsure' && 'opacity-60')} />;
             }}
           </LabelRow>
 
@@ -200,7 +200,7 @@ export default function NextHours({
             {hours.map((hour) => (
               <span key={hour.key} className="flex h-full flex-1 items-end px-px">
                 {isWetHour(hour) ? (
-                  <span className="w-full rounded-t-[3px] bg-info" style={{ height: percent(Math.max(8, (hour.precipMm! / rainScale) * 72)) }} />
+                  <span className={cn('w-full rounded-t-[3px] bg-info', hour.rain === 'unsure' && 'opacity-45')} style={{ height: percent(Math.max(8, (hour.precipMm! / rainScale) * 72)) }} />
                 ) : null}
               </span>
             ))}
@@ -219,7 +219,7 @@ export default function NextHours({
 
           <LabelRow hours={hours} className="mt-1.5 h-4 text-xs">
             {(hour) => (
-              <span className={isWetHour(hour) ? 'font-medium text-info-foreground' : 'text-muted-foreground'}>
+              <span className={isWetHour(hour) && hour.rain !== 'unsure' ? 'font-medium text-info-foreground' : 'text-muted-foreground'}>
                 {hour.precipProb == null ? '' : narrowPercent(hour.precipProb)}
               </span>
             )}
