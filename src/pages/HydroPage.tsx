@@ -1,18 +1,17 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ComponentProps } from 'react'
 import { HiExclamationTriangle } from 'react-icons/hi2'
 import { MapPin } from 'lucide-react'
-import { ClientOnly } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
-import HydroMap from '../components/HydroMap'
 import { LazyPart } from '../components/LazyPart'
 import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
+import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
@@ -22,6 +21,8 @@ import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type Wat
 
 /** Brings the chart library along, the largest script of the app; the rivers do not wait for it. */
 const loadMarinePanel = () => import('../components/MarinePanel')
+
+const loadHydroMap = () => import('../components/HydroMap')
 
 const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
 
@@ -40,6 +41,33 @@ function Notice({ notice }: { notice: WaterNotice }) {
       <HiExclamationTriangle className={cn('mt-0.5 size-5 shrink-0', flood ? 'text-destructive' : 'text-warning')} aria-hidden="true" />
       {notice.text}
     </p>
+  )
+}
+
+/** Building the map takes longer than everything else here, and on a phone it lies far below the list. */
+function StationMap(props: ComponentProps<typeof import('../components/HydroMap').default>) {
+  const [ref, near] = useNearViewport()
+
+  return (
+    <div ref={ref}>
+      {near ? (
+        <LazyPart
+          load={loadHydroMap}
+          props={props}
+          loading={MAP_SKELETON}
+          failure={(retry) => (
+            <div className="flex h-80 flex-col items-center justify-center gap-3 rounded-md bg-muted p-4 text-center text-sm text-muted-foreground sm:h-[28rem]">
+              <p>Mapu stanic se nepodařilo načíst.</p>
+              <Button type="button" variant="outline" size="sm" onClick={retry}>
+                Zkusit znovu
+              </Button>
+            </div>
+          )}
+        />
+      ) : (
+        MAP_SKELETON
+      )}
+    </div>
   )
 }
 
@@ -69,14 +97,7 @@ function Rivers({ location, stations, loading, error, attribution }: {
     <div className="grid items-start gap-4 lg:grid-cols-2">
       <RiverStations stations={stations} attribution={attribution} />
       <div className="lg:sticky lg:top-18">
-        <ClientOnly fallback={MAP_SKELETON}>
-          <HydroMap
-            location={location}
-            stations={stations}
-            selectedId={selectedId}
-            onSelectStation={(station) => setSelectedId(String(station.id))}
-          />
-        </ClientOnly>
+        <StationMap location={location} stations={stations} selectedId={selectedId} onSelectStation={(station) => setSelectedId(String(station.id))} />
         {selected ? (
           <ul className="mt-3 rounded-2xl border border-border/55 bg-card px-4" aria-label="Stanice vybraná na mapě">
             <StationRow key={selected.id} station={selected} startOpen />

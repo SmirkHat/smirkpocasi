@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { HiArrowsPointingOut } from 'react-icons/hi2'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
@@ -24,6 +24,7 @@ import WeatherHero, {
 } from '../components/WeatherHero'
 import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
+import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
 import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
@@ -52,27 +53,6 @@ function photoCredit(image) {
     .trim()
   const license = image.license || image.source
   return [credit, license].filter(Boolean).join(' · ')
-}
-
-/** True from shortly before the element scrolls into view, so its requests don't compete with the first paint. */
-function useNearViewport() {
-  const ref = useRef<HTMLDivElement>(null)
-  const [near, setNear] = useState(false)
-
-  useEffect(() => {
-    const element = ref.current
-    if (!element) return undefined
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) setNear(true)
-      },
-      { rootMargin: '400px' },
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-
-  return [ref, near] as const
 }
 
 function WhenNearViewport({ children }: { children: ReactNode }) {
