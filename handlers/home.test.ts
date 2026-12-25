@@ -152,6 +152,19 @@ describe('/api/home memory cache', () => {
     expect(fallen).not.toHaveBeenCalled()
   })
 
+  it('knows the usual maxima of a place in Czechia once it knows its height', async () => {
+    build.mockImplementation(async () => consensus(7))
+    const handler = await freshHandler()
+    expect((await call(handler, 49.2)).body.normalMaxima).toBeNull()
+
+    weather.mockImplementation(async () => ({ elevation: 215 }))
+    const [compact, full] = [await call(handler, 49.21, 'compact'), await call(handler, 49.21)]
+    expect(compact.body.normalMaxima).toHaveLength(12)
+    expect(full.body.normalMaxima).toEqual(compact.body.normalMaxima)
+    // Bratislava has a forecast but no Czech stations around it.
+    expect((await call(handler, 48.15, 'full', 17.11)).body.normalMaxima).toBeNull()
+  })
+
   it('still sends the Aladin rain strip to installed apps, which ask without a view', async () => {
     const aladin = { nowCasting: { nowIdx: 0, moments: [{ rainAmountMillimetersPerHour: 1.5 }] } }
     build.mockResolvedValue({ ...consensus(10), aladin })

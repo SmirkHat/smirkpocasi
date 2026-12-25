@@ -58,6 +58,7 @@ function fullBundle() {
       sun: { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30, temperature: 3, measuredAt: new Date(NOW).toISOString() },
       snow: { measuredAt: '2026-12-25T06:00:00.000Z', isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
     },
+    normalMaxima: Array(12).fill(9),
     updatedAt: new Date(NOW).toISOString(),
   }
 }
@@ -100,6 +101,7 @@ function draw(bundle) {
     forecast: bundle.forecast,
     radarRain: bundle.radarRain,
     fallenRain: bundle.fallenRain,
+    normalMaxima: bundle.normalMaxima,
     updatedAt: bundle.updatedAt,
     loading: false,
     error: null,

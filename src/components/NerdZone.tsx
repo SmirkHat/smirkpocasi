@@ -254,6 +254,12 @@ const apiSecondaryFields: ApiField[] = [
   { label: 'Nejistota', field: 'temperatureSpread', value: (source) => formatTemperature(source.temperatureSpread) }
 ];
 
+const CC_BY = (
+  <a href="https://creativecommons.org/licenses/by/4.0/deed.cs" rel="noreferrer" target="_blank" className="underline underline-offset-2">
+    CC BY 4.0
+  </a>
+);
+
 const expertMetrics = [
   {
     key: 'dewPoint',
@@ -580,6 +586,9 @@ export default function NerdZone({
                 </Link>
               </p>
               <ApiSourcesTable rows={rows} />
+              <p className="text-xs text-muted-foreground">
+                Obvyklé teploty v předpovědi na týden jsou normály ČHMÚ za roky 1991 až 2020 ({CC_BY}), přepočtené z okolních stanic na výšku místa.
+              </p>
             </section>
           </div>
         </div>

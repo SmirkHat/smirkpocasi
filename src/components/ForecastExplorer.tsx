@@ -11,6 +11,7 @@ import {
   type HourlyCalculations,
   type HourlyPoint,
 } from '../utils/hourlyForecast';
+import { againstNormal } from '../utils/againstNormal';
 import { dayOutlook, dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
 import { MIN_SHOWN_MM, fallenText } from '../utils/fallenRain';
 import { hasWetAmount } from '../utils/rainOutlook';
@@ -578,6 +579,7 @@ function DayDetail({
   timeZone,
   tab,
   onTabChange,
+  normalNote,
   showCalculations,
   sourceNames,
   sourceUrls,
@@ -588,6 +590,7 @@ function DayDetail({
   timeZone: string;
   tab: TabId;
   onTabChange: (tab: TabId) => void;
+  normalNote: string | null;
   showCalculations: boolean;
   sourceNames: Record<string, string>;
   sourceUrls: Record<string, string | null>;
@@ -608,6 +611,7 @@ function DayDetail({
 
         <TabsPanel value="temp">
           <TempChart {...chart} />
+          {normalNote ? <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">{normalNote}</p> : null}
         </TabsPanel>
         <TabsPanel value="precip">
           <PrecipChart {...chart} />
@@ -633,6 +637,7 @@ export default function ForecastExplorer({
   days,
   now,
   timeZone = DEFAULT_TIME_ZONE,
+  normalMaxima = null,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -641,6 +646,8 @@ export default function ForecastExplorer({
   days: ForecastDay[];
   now: number;
   timeZone?: string;
+  /** Normal daily maximum of the twelve months, where it is known. */
+  normalMaxima?: number[] | null;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -701,6 +708,7 @@ export default function ForecastExplorer({
                   // An empty rain chart answers nothing, so a dry day opens on temperature.
                   tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
                   onTabChange={setChosenTab}
+                  normalNote={againstNormal(day, outlook, normalMaxima)}
                   showCalculations={showCalculations}
                   sourceNames={sourceNames}
                   sourceUrls={sourceUrls}

@@ -6,6 +6,7 @@ import { fetchAQI } from '../src/api/aqi'
 import { openMeteoCurrentUntil } from '../src/api/normalizers/openmeteo'
 import { currentUntil } from '../src/api/normalizers/currentUntil'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
+import { normalMaximaAt } from '../src/server/climateNormals'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { fallenRainAt } from '../src/server/fallenRain'
 import { radarRainAhead } from '../src/server/radarRain'
@@ -288,6 +289,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     radarRain,
     fallenRain,
     mountains: mountainReport(mountains, { lat, lon, elevation: weather?.elevation }, consensus.consensus),
+    normalMaxima: normalMaximaAt(lat, lon, weather?.elevation),
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,
