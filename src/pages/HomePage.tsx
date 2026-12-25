@@ -39,6 +39,7 @@ import { applyNowcast } from '../utils/nowcastDays'
 import { pickQuietLines } from '../utils/quietLines'
 import { rainNowcast } from '../utils/rainNowcast'
 import { temperatureChange } from '../utils/temperatureChange'
+import { weekendChoice } from '../utils/weekendChoice'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
@@ -180,6 +181,8 @@ export default function HomePage() {
     [days, weatherData?.yesterday, now, timeZone],
   )
 
+  const weekend = useMemo(() => weekendChoice({ days, now, timeZone }), [days, now, timeZone])
+
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
   const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset ?? null
@@ -254,7 +257,7 @@ export default function HomePage() {
                 days={days}
                 now={now}
                 timeZone={timeZone}
-                note={change}
+                notes={[change, weekend]}
                 seriesNames={forecastSourceNames}
                 sourceMeta={consensus?.sources}
                 showCalculations={showFieldSources && !home.forecast}

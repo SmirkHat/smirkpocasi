@@ -627,7 +627,7 @@ export default function ForecastExplorer({
   days,
   now,
   timeZone = DEFAULT_TIME_ZONE,
-  note = null,
+  notes = [],
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -637,7 +637,7 @@ export default function ForecastExplorer({
   now: number;
   timeZone?: string;
   /** What is worth knowing before reading the list; nothing on an ordinary day. */
-  note?: string | null;
+  notes?: Array<string | null>;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -661,6 +661,7 @@ export default function ForecastExplorer({
 
   if (!days.length) return null;
 
+  const note = notes.filter(Boolean).join(' ');
   const outlooks = days.map((day) => dayOutlook(day, now, timeZone));
   const temperatures = outlooks.flatMap((day) => [day.tempMin, day.tempMax]).filter((value): value is number => value != null);
   const weekMin = temperatures.length ? Math.min(...temperatures) : 0;
