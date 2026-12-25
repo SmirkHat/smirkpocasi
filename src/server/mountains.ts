@@ -1,12 +1,14 @@
 import { chmiReadings, chmiStations } from '../../handlers/chmi'
+import type { AvalancheReport } from '../utils/avalancheLine'
 import type { SunReport } from '../utils/inversionLine'
 import type { SnowReport } from '../utils/snowLine'
+import { avalancheBulletins, avalancheNear, hasAvalancheDanger } from './avalanches'
 import { snowDepths, snowNear } from './snowDepth'
 import { sunAbove, sunshine, type Sky } from './sunAbove'
 
 export type Station = { id: string; lat: number; lon: number; elevation: number }
 export type Place = { lat: number; lon: number; elevation: number }
-export type MountainReport = { sun: SunReport | null; snow: SnowReport | null }
+export type MountainReport = { avalanche: AvalancheReport | null; sun: SunReport | null; snow: SnowReport | null }
 
 function monthOf(now: number) {
   return new Date(now).getUTCMonth() + 1
@@ -18,7 +20,10 @@ const isSunTime = (now: number) => (monthOf(now) >= 10 || monthOf(now) <= 3) && 
 
 /** Kept ready by the health check. Out of season nobody is asked. */
 export function keepMountainsFresh(now = Date.now()) {
-  if (isSnowSeason(now)) snowDepths.refreshAhead()
+  if (isSnowSeason(now)) {
+    snowDepths.refreshAhead()
+    avalancheBulletins.refreshAhead()
+  }
   if (isSunTime(now)) sunshine.refreshAhead()
 }
 
@@ -40,14 +45,15 @@ export async function mountainFiles(now = Date.now()) {
   const inSnowSeason = isSnowSeason(now)
   const inSunTime = isSunTime(now)
   if (!inSnowSeason && !inSunTime) return null
-  const [list, snow, sun, readings] = await Promise.all([
+  const [list, snow, bulletins, sun, readings] = await Promise.all([
     readyOrNothing(chmiStations.current()),
     inSnowSeason ? readyOrNothing(snowDepths.current()) : null,
+    inSnowSeason ? readyOrNothing(avalancheBulletins.current()) : null,
     inSunTime ? readyOrNothing(sunshine.current()) : null,
     inSunTime ? readyOrNothing(chmiReadings.current()) : null,
   ])
   const stations = (list?.stations ?? []).filter(({ elevation }) => Number.isFinite(elevation)) as Station[]
-  return { now, stations, snow, sun, temperatures: readings?.temperature ?? null }
+  return { now, stations, snow, bulletins: bulletins ?? {}, sun, temperatures: readings?.temperature ?? null }
 }
 
 /** What the mountains around a place have to say in winter, or null. `sky` is what the page shows for the place. */
@@ -57,11 +63,12 @@ export function mountainReport(
   sky: Sky,
 ): MountainReport | null {
   if (!files || !Number.isFinite(place.elevation)) return null
-  const { now, stations, snow, sun, temperatures } = files
+  const { now, stations, snow, bulletins, sun, temperatures } = files
   const at = place as Place
   const report = {
-    sun: sun && temperatures && sunAbove(at, sky, stations, sun, temperatures, now),
+    avalanche: avalancheNear(at, bulletins, now),
+    sun: sun && temperatures && sunAbove(at, sky, stations, sun, temperatures, now, (station) => hasAvalancheDanger(station, bulletins, now)),
     snow: snow && snowNear(at, stations, snow),
   }
-  return report.sun || report.snow ? report : null
+  return report.avalanche || report.sun || report.snow ? report : null
 }

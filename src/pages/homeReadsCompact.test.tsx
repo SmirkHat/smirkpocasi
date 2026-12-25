@@ -54,6 +54,7 @@ function fullBundle() {
     radarRain: { observedAt: new Date(NOW).toISOString(), steps: Array(12).fill({ logOdds: 0, mmPerHour: 4 }) },
     fallenRain: { until: '2026-12-25T09:00:00.000Z', hourlyMm: Array(24).fill(0.39) },
     mountains: {
+      avalanche: { region: 'Krkonoše', url: 'https://www.horskasluzba.cz/', level: 2, publishedAt: '2026-12-25T07:30:00+01:00', validUntil: '2026-12-26T07:30:00+01:00', text: 'Text' },
       sun: { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30, temperature: 3, measuredAt: new Date(NOW).toISOString() },
       snow: { measuredAt: '2026-12-25T06:00:00.000Z', isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
     },
