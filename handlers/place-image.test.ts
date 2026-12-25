@@ -121,4 +121,77 @@ describe('/api/place-image', () => {
     expect(body.fileTitle).toBe('Testtown_panorama_sunset.jpg')
     expect(body.assessments).toBe('featured')
   })
+
+  it('never lets a newer post office from the article gallery beat the town main photo', async () => {
+    const fileInfo = (id: number, title: string, width: number, height: number, timestamp: string, categories: string) => ({
+      pageid: id,
+      title,
+      imageinfo: [
+        {
+          url: `https://upload.wikimedia.org/wikipedia/commons/a/ab/${encodeURIComponent(title.replace(/^File:/, ''))}`,
+          thumburl: `https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/${encodeURIComponent(title.replace(/^File:/, ''))}/1920px-${encodeURIComponent(title.replace(/^File:/, ''))}`,
+          descriptionurl: `https://commons.wikimedia.org/wiki/${encodeURIComponent(title)}`,
+          width,
+          height,
+          timestamp,
+          extmetadata: {
+            Artist: { value: 'Autor' },
+            LicenseShortName: { value: 'CC BY-SA 4.0' },
+            Categories: { value: categories },
+          },
+        },
+      ],
+    })
+
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input)
+      if (url.hostname.includes('wikipedia.org') || url.hostname.includes('wikivoyage.org')) {
+        if (url.searchParams.get('prop')?.includes('pageimages')) {
+          return Response.json({
+            query: {
+              pages: {
+                1: {
+                  pageid: 1,
+                  title: 'Městečko',
+                  fullurl: 'https://cs.wikipedia.org/wiki/M%C4%9Bste%C4%8Dko',
+                  pageimage: 'Městečko_od_jihozápadu.jpg',
+                  coordinates: [{ lat: 49.23, lon: 13.52 }],
+                  pageprops: {},
+                },
+              },
+            },
+          })
+        }
+        if (url.searchParams.get('generator') === 'images') {
+          return Response.json({
+            query: {
+              pages: {
+                5: { title: 'Soubor:Městečko,_pošta.jpg', imageinfo: [{ width: 4420, height: 2577, mime: 'image/jpeg' }] },
+                6: { title: 'Soubor:Městečko_od_jihozápadu.jpg', imageinfo: [{ width: 3000, height: 1908, mime: 'image/jpeg' }] },
+              },
+            },
+          })
+        }
+        return Response.json({ query: { pages: {} } })
+      }
+      if (url.searchParams.get('prop') === 'imageinfo') {
+        return Response.json({
+          query: {
+            pages: {
+              5: fileInfo(5, 'File:Městečko, pošta.jpg', 4420, 2577, '2025-01-01T00:00:00Z', 'Post office in Městečko'),
+              6: fileInfo(6, 'File:Městečko od jihozápadu.jpg', 3000, 1908, '2009-01-01T00:00:00Z', 'Views of Městečko'),
+            },
+          },
+        })
+      }
+      return Response.json({ query: { pages: {} } })
+    }))
+
+    let body: any
+    await handler(
+      { query: { lat: '49.23', lon: '13.52', name: 'Městečko' } },
+      { setHeader() {}, status() { return this }, json: (p: unknown) => { body = p } },
+    )
+    expect(body.fileTitle).toBe('Městečko od jihozápadu.jpg')
+  })
 })

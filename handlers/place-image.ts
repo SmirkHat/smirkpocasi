@@ -99,8 +99,8 @@ function hasBadPhotoToken(value) {
 /** Scenic terms that indicate a wide, recognizable outdoor view of a place. */
 const SCENIC_TOKENS = /\b(panoram|skyline|cityscape|aerial|bird.?s.?eye|view of|pohled|vyhled|namesti|square|sunset|zapad|sunrise|vychod|golden hour|dusk|twilight|old town|stare mesto|centrum|castle|hrad|zamek|chateau|river|reka|vltava|labe|bridge|most|lake|jezero|mountain|hora|valley|udoli|landscape|krajina|coast|harbor|harbour|port|pristav|cathedral|katedrala)\b/u;
 
-/** Softly penalized subjects: still allowed when nothing better exists, never preferred over a real cityscape. */
-const UNSCENIC_TOKENS = /\b(interior|interier|inside|indoor|statue|socha|bust|memorial|monument|pomnik|construction|staveniste|scaffold|leseni|demolition|parking|parkoviste|bus stop|zastavka|road sign|cedule|traffic sign|supermarket|black and white|monochrome|cernobil|sepia|archive|historical photo|historicka|18\d\d|19[0-8]\d)\b/u;
+/** Softly penalized subjects: utilitarian/drab shots that must never beat a town panorama or main view. */
+const UNSCENIC_TOKENS = /\b(interior|interier|inside|indoor|statue|socha|bust|memorial|monument|pomnik|construction|staveniste|scaffold|leseni|demolition|parking|parkoviste|bus stop|zastavka|road sign|cedule|traffic sign|supermarket|posta|post office|postovni|sporitelna|banka|bank|zakladni skola|skola|school|gymnazium|nadrazi|train station|railway station|nemocnice|hospital|hasici|hasicarna|fire station|policie|police|pila|tovarna|factory|industrial|panelak|sidliste|obchod|trafika|kotelna|cisticka|rozvodna|hrbitov|cemetery|black and white|monochrome|cernobil|sepia|archive|historical photo|historicka|18\d\d|19[0-8]\d)\b/u;
 
 /** Parentheticals that mean a creative work, not a geographic place. */
 function isMediaOrWorkDisambiguator(value) {
@@ -502,18 +502,62 @@ async function listArticlePhotos(host, title) {
     .sort((a, b) => (b.landscape - a.landscape) || ((b.width * b.height) - (a.width * a.height)));
 }
 
-/** Gather P18, article pageimage and top wide photos so the scorer can pick the nicest real shot. */
+/** Gather P18, article pageimage and top wide photos, marking which ones editors picked as main views. */
 async function resolveArticlePhotos(project, page) {
   const [p18, articlePhotos] = await Promise.all([
     page.wikibaseItem ? fetchWikidataP18(page.wikibaseItem).catch(() => null) : Promise.resolve(null),
     listArticlePhotos(project.host, page.title).catch(() => []),
   ]);
-  const filenames = [
-    p18 && isLikelyPhoto(p18) ? stripFilePrefix(p18) : null,
-    page.pageimage && isLikelyPhoto(page.pageimage) ? stripFilePrefix(page.pageimage) : null,
+  const mainSet = new Set<string>();
+  const p18Clean = p18 && isLikelyPhoto(p18) ? stripFilePrefix(p18) : null;
+  const pageClean = page.pageimage && isLikelyPhoto(page.pageimage) ? stripFilePrefix(page.pageimage) : null;
+  if (p18Clean) mainSet.add(p18Clean.toLowerCase());
+  if (pageClean) mainSet.add(pageClean.toLowerCase());
+  const filenames = [...new Set([
+    p18Clean,
+    pageClean,
     ...articlePhotos.slice(0, 5).map((item) => item.title),
-  ].filter(Boolean);
-  return [...new Set(filenames)];
+  ].filter(Boolean))];
+  return { filenames, mainSet };
+}
+
+/** Curated Wikimedia Commons category "Views of <place>" holds human-picked scenic town panoramas. */
+async function fetchCommonsViewsCategory(lat, lon, title) {
+  if (!title) return [];
+  const cat = `Category:Views of ${title}`;
+  const params = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    generator: 'categorymembers',
+    gcmtitle: cat,
+    gcmtype: 'file',
+    gcmlimit: '20',
+    prop: 'coordinates|imageinfo',
+    colimit: '20',
+    iiprop: 'url|extmetadata|size|timestamp',
+    iiurlwidth: String(THUMB_WIDTH),
+    origin: '*'
+  });
+  const data = await fetchJson(`${COMMONS_API_URL}?${params}`);
+  return Object.values<any>(data.query?.pages || {})
+    .filter((page) => isLikelyPhoto(page.title))
+    .map((page) => {
+      const meta = imageMetadata(page);
+      const distance = pageCoordinateDistance(page, lat, lon);
+      return {
+        ...meta,
+        source: 'Wikimedia Commons',
+        fileTitle: meta.title,
+        title,
+        pageUrl: meta.fileUrl,
+        distanceMeters: distance,
+        titleMatch: true,
+        isViewsCategory: true,
+      };
+    })
+    .filter((item) => item.imageUrl)
+    .filter((item) => item.distanceMeters == null || item.distanceMeters <= TITLE_MAX_DISTANCE_METERS)
+    .filter((item) => Math.max(item.width, item.height) >= MIN_IMAGE_EDGE_PX);
 }
 
 function imageMetadata(filePage) {
@@ -578,7 +622,7 @@ async function searchCommonsScenic(lat, lon, name) {
     generator: 'search',
     gsrnamespace: '6',
     gsrlimit: '10',
-    gsrsearch: `"${title}" (panorama OR cityscape OR view OR pohled OR náměstí) filetype:bitmap`,
+    gsrsearch: `${title} panorama filetype:bitmap`,
     prop: 'coordinates|imageinfo',
     colimit: '20',
     iiprop: 'url|extmetadata|size|timestamp',
@@ -642,7 +686,10 @@ async function searchCommons(lat, lon) {
 function imageScore(image, locationName) {
   let score = 0;
 
-  if (image.titleMatch) score += 70;
+  if (image.titleMatch) score += 60;
+  // Human-curated hero images (Wikidata P18 / Wikipedia pageimage / Commons Views of ...) beat random gallery files.
+  if (image.isMainPhoto) score += 55;
+  if (image.isViewsCategory) score += 35;
 
   // Wikimedia Commons peer-reviewed quality tiers are the strongest signal for gorgeous real photos.
   const assessments = String(image.assessments || '').toLowerCase();
@@ -652,42 +699,41 @@ function imageScore(image, locationName) {
 
   if (image.width > 0 && image.height > 0) {
     const ratio = image.width / image.height;
-    if (ratio >= 1.5 && ratio <= 2.5) score += 40;
-    else if ((ratio >= 1.2 && ratio < 1.5) || (ratio > 2.5 && ratio <= 3.2)) score += 20;
-    else if (ratio > 3.5) score -= 25;
+    if (ratio >= 1.45 && ratio <= 2.5) score += 38;
+    else if ((ratio >= 1.2 && ratio < 1.45) || (ratio > 2.5 && ratio <= 3.2)) score += 24;
+    else if (ratio > 3.5) score -= 28;
     else if (ratio < 0.95) score -= 45;
 
-    if (image.width >= 1600) score += 25;
-    else if (image.width >= 1200) score += 15;
+    if (image.width >= 1600) score += 20;
+    else if (image.width >= 1200) score += 12;
     else if (image.width < 900) score -= 25;
   }
 
   const descriptor = normalizeText([image.fileTitle, image.title, image.categories, image.description].filter(Boolean).join(' '));
-  if (SCENIC_TOKENS.test(descriptor)) score += 20;
-  if (UNSCENIC_TOKENS.test(descriptor)) score -= 35;
+  if (SCENIC_TOKENS.test(descriptor)) score += 22;
+  if (UNSCENIC_TOKENS.test(descriptor)) score -= 50;
 
+  // Mild tiebreaker only: a newer post office must never beat an older aerial panorama of the town.
   if (image.timestamp) {
     const ageDays = (Date.now() - new Date(image.timestamp).getTime()) / (1000 * 60 * 60 * 24);
-    if (ageDays < 365) score += 20;
-    else if (ageDays < 1095) score += 12;
-    else if (ageDays < 3650) score += 5;
+    if (ageDays < 365) score += 6;
+    else if (ageDays < 1095) score += 3;
   }
 
   if (image.distanceMeters != null) {
-    if (image.distanceMeters < 500) score += 15;
-    else if (image.distanceMeters < 2000) score += 10;
-    else if (image.distanceMeters < 8000) score += 4;
+    if (image.distanceMeters < 500) score += 8;
+    else if (image.distanceMeters < 2000) score += 5;
   }
 
   const title = titleCandidate(locationName);
   if (title && image.title) {
     const normalizedTitle = normalizeText(image.title);
     const normalizedName = normalizeText(title);
-    if (normalizedTitle === normalizedName) score += 15;
-    else if (normalizedTitle.includes(normalizedName) || normalizedName.includes(normalizedTitle)) score += 8;
+    if (normalizedTitle === normalizedName) score += 12;
+    else if (normalizedTitle.includes(normalizedName) || normalizedName.includes(normalizedTitle)) score += 6;
   }
 
-  if (image.author) score += 5;
+  if (image.author) score += 4;
 
   if (image.source) {
     const source = String(image.source).toLowerCase();
@@ -705,12 +751,14 @@ function selectBestImage(candidates, locationName) {
     .sort((a, b) => imageScore(b, locationName) - imageScore(a, locationName))[0] || null;
 }
 
-async function pushWikiCandidates(candidates, page, filenames) {
+async function pushWikiCandidates(candidates, page, filenames, mainSet = new Set<string>()) {
   if (!filenames?.length || isNonPlaceArticleTitle(page?.title)) return;
   const images = await fetchCommonsMetadataBatch(filenames).catch(() => []);
   for (const image of images) {
     if (!image?.imageUrl || !isUsablePlacePhoto(image)) continue;
     if (Math.max(image.width, image.height) > 0 && Math.max(image.width, image.height) < MIN_IMAGE_EDGE_PX) continue;
+    const isMainPhoto = Boolean(image.title && mainSet.has(image.title.toLowerCase().replaceAll(' ', '_')))
+      || Boolean(image.title && mainSet.has(image.title.toLowerCase()));
     candidates.push({
       ...image,
       source: page.source,
@@ -719,27 +767,30 @@ async function pushWikiCandidates(candidates, page, filenames) {
       pageUrl: page.pageUrl || image.fileUrl,
       distanceMeters: page.distanceMeters,
       titleMatch: Boolean(page.titleMatch),
+      isMainPhoto,
     });
   }
 }
 
-/** Named places: rank P18 + pageimage + article gallery + Commons scenic search together. */
+/** Named places: rank P18 + pageimage + article gallery + Commons Views category + panorama search together. */
 async function wikimediaTitleImage(lat, lon, name) {
-  const [perProject, scenic] = await Promise.all([
+  const bareTitle = titleCandidate(name);
+  const [perProject, viewsCat, scenic] = await Promise.all([
     Promise.all(WIKIMEDIA_PROJECTS.map(async (project) => {
       const found = [];
       const page = await searchWikimediaTitlePage(project, lat, lon, name).catch(() => null);
       if (!page) return found;
 
-      const filenames = await resolveArticlePhotos(project, page).catch(() => []);
-      await pushWikiCandidates(found, page, filenames);
+      const { filenames, mainSet } = await resolveArticlePhotos(project, page).catch(() => ({ filenames: [], mainSet: new Set<string>() }));
+      await pushWikiCandidates(found, page, filenames, mainSet);
       return found;
     })),
+    fetchCommonsViewsCategory(lat, lon, bareTitle).catch(() => []),
     searchCommonsScenic(lat, lon, name).catch(() => []),
   ]);
 
   const seen = new Set();
-  const candidates = [...perProject.flat(), ...scenic].filter((item) => {
+  const candidates = [...perProject.flat(), ...viewsCat, ...scenic].filter((item) => {
     const key = item.imageUrl;
     if (!key || seen.has(key)) return false;
     seen.add(key);
