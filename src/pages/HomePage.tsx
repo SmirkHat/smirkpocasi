@@ -29,6 +29,7 @@ import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useWeatherStore } from '../store/weatherStore'
 import { avalancheLine } from '../utils/avalancheLine'
+import { exceptionalMaximum } from '../utils/againstNormal'
 import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { applyFallenRain, fallenInLastHours } from '../utils/fallenRain'
@@ -178,6 +179,7 @@ export default function HomePage() {
     avalancheLine(home.mountains?.avalanche, now),
     inversionLine(home.mountains?.sun, now, home.warnings),
     snowLine(home.mountains?.snow, now),
+    exceptionalMaximum({ days, normalMaxima: home.normalMaxima, now, timeZone }),
   ])
 
   // The consensus keeps Prague time, the weather block the time of the place.

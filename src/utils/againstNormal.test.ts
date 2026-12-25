@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { againstNormal } from './againstNormal'
-import type { ForecastDay } from './hourlyForecast'
+import { againstNormal, exceptionalMaximum } from './againstNormal'
+import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 
 /** Praha-Ruzyně, 1991-2020. */
 const RUZYNE = [1.8, 3.7, 8.4, 14.5, 18.9, 22.2, 24.5, 24.4, 19.1, 12.9, 6.5, 2.7]
@@ -29,5 +29,36 @@ describe('againstNormal', () => {
     expect(sentence('2026-12-25', 7.2, 5)).toBeNull()
     expect(sentence('2026-12-25', null)).toBeNull()
     expect(sentence('2026-12-25', 7.2, 7.2, null)).toBeNull()
+  })
+})
+
+describe('exceptionalMaximum', () => {
+  /** Warmest at 14:00, in Prague's winter time. */
+  const forecastDay = (key: string, tempMax: number) => {
+    const midnight = Date.parse(`${key}T00:00:00+01:00`)
+    const hours = Array.from({ length: 24 }, (_, hour) => ({ dayKey: key, time: new Date(midnight + hour * 3_600_000), temperature: tempMax - Math.abs(hour - 14), precipMm: 0 }))
+    return { key, tempMax, tempMin: tempMax - 14, hours: hours as HourlyPoint[] } as ForecastDay
+  }
+  const line = (today: number, tomorrow: number, clock: string, normalMaxima: number[] | null = RUZYNE) =>
+    exceptionalMaximum({
+      days: [forecastDay('2026-12-25', today), forecastDay('2026-12-26', tomorrow)],
+      normalMaxima,
+      now: Date.parse(`2026-12-25T${clock}:00+01:00`),
+      timeZone: 'Europe/Prague',
+    })?.text ?? null
+
+  it('names the day people will talk about', () => {
+    expect(line(13.6, 5, '08:00')).toBe('Dnes až 14 °C, obvykle bývá 2 °C.')
+    expect(line(-8.2, 5, '08:00')).toBe('Dnes jen −8 °C, obvykle bývá 2 °C.')
+  })
+
+  it('turns to tomorrow once the warmest hour is over', () => {
+    expect(line(13.6, 12, '17:00')).toBe('Zítra až 12 °C, obvykle bývá 2 °C.')
+    expect(line(13.6, 5, '17:00')).toBeNull()
+  })
+
+  it('is silent on the other nine days in ten', () => {
+    expect(line(9, 14, '08:00')).toBeNull()
+    expect(line(13.6, 14, '08:00', null)).toBeNull()
   })
 })
