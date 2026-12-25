@@ -1,6 +1,6 @@
 import { formatClock, formatHydroName } from './formatters'
 import { distanceMeters } from './locationPolicy'
-import type { RiverForecast } from './riverForecast'
+import { expectedFloodLevel, type RiverForecast } from './riverForecast'
 
 /** A gauge as /api/hydro sends it. Stations known only from the map have no limits, trend or history. */
 export type RiverStation = {
@@ -124,12 +124,17 @@ export function waterNotice(stations: RiverStation[]): WaterNotice | null {
 
 function urgency(station: RiverStation) {
   if (isFlooded(station)) return 0
-  return isCloseToFlood(station) ? 1 : 2
+  if (expectedFloodLevel(station)) return 1
+  return isCloseToFlood(station) ? 2 : 3
+}
+
+export function isUrgent(station: RiverStation) {
+  return urgency(station) < 3
 }
 
 /**
- * Every gauge around the place once: flooded ones first, then those close to the first level, whatever their
- * distance, then the rest. The nearest one leads each group.
+ * Every gauge around the place once: flooded ones first, then those that ČHMÚ expects to be, then those close to the
+ * first level, whatever their distance, then the rest. The nearest one leads each group.
  */
 export function rankStations(
   profiles: RiverStation[],

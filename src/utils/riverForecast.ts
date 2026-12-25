@@ -1,3 +1,4 @@
+import { formatDateTime, formatHydroName } from './formatters'
 import type { RiverStation } from './riverStations'
 
 type LevelPoint = { t: string; v: number }
@@ -11,6 +12,14 @@ export type RiverForecast = {
   /** The highest flood level the forecast reaches, null when it cannot be told. */
   floodLevel: number | null
 }
+
+/*
+ * Shares of the way from the drought limit to the first flood level. In 2026 such a rise was announced for 1 % of
+ * gauges in quiet weeks and 13 % around thaws and rains, where two of three came at least half as high. Of the clear
+ * rises that stay lower it was only every other one.
+ */
+const HALF_WAY_UP = 0.5
+const CLEAR_RISE = 0.15
 
 const ON_WEEKDAY = ['v neděli', 'v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu']
 
@@ -29,4 +38,46 @@ export function forecastSummary({ forecast, height }: RiverStation, now: number)
   if (height != null && peak.v > height) return `nejvýš ${Math.round(peak.v)} cm ${dayWord(peak.t, now)}`
   const last = points.at(-1)!
   return `${dayWord(last.t, now)} ${Math.round(last.v)} cm`
+}
+
+/** The flood level ČHMÚ expects, only when it is higher than the one that already applies. */
+export function expectedFloodLevel({ forecast, floodLevel }: RiverStation) {
+  const expected = forecast?.floodLevel ?? 0
+  return expected > (floodLevel ?? 0) ? expected : null
+}
+
+function isClearRise({ forecast, height, dry, spa1 }: RiverStation) {
+  if (!forecast || height == null || spa1 == null) return false
+  const bottom = dry ?? 0
+  const range = spa1 - bottom
+  return forecast.peak.v - bottom >= HALF_WAY_UP * range && forecast.peak.v - height >= CLEAR_RISE * range
+}
+
+/** "může": of 40 forecasts that reached the first level in 2026, only 19 came true. */
+export function floodForecastText(station: RiverStation, now: number) {
+  const level = expectedFloodLevel(station)
+  if (!level) return null
+  const { issuedAt, peak } = station.forecast!
+  return `Podle předpovědi ČHMÚ z ${formatDateTime(issuedAt)} může ${dayWord(peak.t, now)} dosáhnout ${level}.\u00a0povodňového stupně (${Math.round(peak.v)}\u00a0cm).`
+}
+
+/** What to say about a gauge in a list. Null when there is nothing worth a sentence, which does not mean that it is safe. */
+export function forecastText(station: RiverStation, now: number) {
+  if (expectedFloodLevel(station)) return floodForecastText(station, now)
+  if (!isClearRise(station)) return null
+  const { peak, floodLevel } = station.forecast!
+  const next = (floodLevel ?? 0) + 1
+  const limit = [station.spa1, station.spa2, station.spa3][next - 1]
+  const rise = `ČHMÚ čeká ${dayWord(peak.t, now)} vzestup na\u00a0${Math.round(peak.v)}\u00a0cm`
+  return limit == null ? `${rise}.` : `${rise}, ${next}.\u00a0stupeň je\u00a0${Math.round(limit)}\u00a0cm.`
+}
+
+/** For the top of the water page: the nearest such gauge, because every forecast has its own time of issue. */
+export function forecastNotice(stations: RiverStation[], now: number) {
+  const [nearest, ...others] = stations.filter(expectedFloodLevel)
+  if (!nearest) return null
+  const { issuedAt, peak } = nearest.forecast!
+  const place = `${formatHydroName(nearest.name)}${nearest.distance == null ? '' : ` (${nearest.distance}\u00a0km)`}`
+  const text = `Podle předpovědi ČHMÚ z ${formatDateTime(issuedAt)} může ${place} ${dayWord(peak.t, now)} dosáhnout ${expectedFloodLevel(nearest)}.\u00a0povodňového stupně.`
+  return others.length ? `${text} Dalších stanic: ${others.length}.` : text
 }

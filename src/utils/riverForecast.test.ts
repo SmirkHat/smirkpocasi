@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RiverForecast } from './riverForecast'
-import { forecastSummary } from './riverForecast'
+import { expectedFloodLevel, floodForecastText, forecastNotice, forecastSummary, forecastText } from './riverForecast'
 import type { RiverStation } from './riverStations'
 
 // Local time, like the clock on the page. 25 December 2026 is a Friday.
@@ -38,5 +38,47 @@ describe('forecastSummary', () => {
     expect(topAt(25, 23)).toBe('nejvýš 135 cm dnes')
     expect(topAt(26, 0)).toBe('nejvýš 135 cm zítra')
     expect(topAt(27, 0)).toBe('nejvýš 135 cm v neděli')
+  })
+})
+
+describe('forecastText', () => {
+  // Numbers stay with their units at the end of a line.
+  const text = (station: RiverStation) => forecastText(station, NOW)?.replaceAll('\u00a0', ' ') ?? null
+
+  it('speaks of a clear rise that gets at least half way to the first level', () => {
+    expect(text(river(100, forecast(155, 140)))).toBe('ČHMÚ čeká zítra vzestup na 155 cm, 1. stupeň je 250 cm.')
+    expect(text(river(100, forecast(145, 140)))).toBeNull()
+    expect(text(river(150, forecast(155, 140)))).toBeNull()
+  })
+
+  it('names the flood level it reaches, the source and the time of issue', () => {
+    const flood = river(120, forecast(261, 200, { floodLevel: 1 }))
+    expect(text(flood)).toBe('Podle předpovědi ČHMÚ z 24. 12. 07:00 může zítra dosáhnout 1. povodňového stupně (261 cm).')
+    expect(floodForecastText(flood, NOW)).toBe(forecastText(flood, NOW))
+    expect(floodForecastText(river(100, forecast(155, 140)), NOW)).toBeNull()
+  })
+
+  it('does not announce a flood level that already applies, only what comes on top of it', () => {
+    const flooded = { floodLevel: 1, spaPct: 104 }
+    expect(expectedFloodLevel(river(260, forecast(255, 200, { floodLevel: 1 }), flooded))).toBeNull()
+    expect(text(river(260, forecast(255, 200, { floodLevel: 1 }), flooded))).toBeNull()
+    expect(text(river(255, forecast(290, 200, { floodLevel: 1 }), flooded))).toBe('ČHMÚ čeká zítra vzestup na 290 cm, 2. stupeň je 300 cm.')
+    expect(text(river(255, forecast(310, 200, { floodLevel: 2 }), flooded))).toContain('2. povodňového stupně (310 cm)')
+  })
+
+  it('says nothing without a forecast, and never that no flood is coming', () => {
+    const silent = [river(100, null), river(100, forecast(101, 90)), river(100, forecast(155, 140), { spa1: null })]
+    expect(silent.map(text)).toEqual([null, null, null])
+    expect(silent.map((station) => floodForecastText(station, NOW))).toEqual([null, null, null])
+    expect(forecastNotice(silent, NOW)).toBeNull()
+  })
+})
+
+describe('forecastNotice', () => {
+  it('names the nearest gauge that a forecast takes to a flood level, with the time of issue', () => {
+    const flood = (name: string, distance: number) => river(120, forecast(261, 200, { floodLevel: 1 }), { name, distance })
+    const notice = (stations: RiverStation[]) => forecastNotice(stations, NOW)?.replaceAll('\u00a0', ' ')
+    expect(notice([flood('Bakov', 12), river(100, null)])).toBe('Podle předpovědi ČHMÚ z 24. 12. 07:00 může Bakov (12 km) zítra dosáhnout 1. povodňového stupně.')
+    expect(notice([flood('A', 1), flood('B', 2), flood('C', 3)])).toMatch(/může A \(1 km\) zítra .* Dalších stanic: 2\.$/)
   })
 })

@@ -6,15 +6,15 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatDecimal, formatFlow, formatHydroName, formatPercent } from '../utils/formatters'
-import { forecastSummary } from '../utils/riverForecast'
+import { expectedFloodLevel, forecastSummary, forecastText } from '../utils/riverForecast'
 import {
   LEVEL_MARKS,
   floodStateClass,
   floodStateText,
   gaugeFill,
   hasKnownFloodLevel,
-  isCloseToFlood,
   isFlooded,
+  isUrgent,
   matchesQuery,
   type RiverStation,
 } from '../utils/riverStations'
@@ -99,6 +99,7 @@ function StationDetail({ station, now }: { station: RiverStation; now: number })
 
 export function StationRow({ station, now, startOpen = false }: { station: RiverStation; now: number; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen)
+  const forecast = forecastText(station, now)
   const panelId = useId()
   const place = [
     formatHydroName(station.river),
@@ -127,6 +128,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
           <span className={cn('shrink-0', floodStateClass(station))}>{floodStateText(station)}</span>
         </span>
         <LevelGauge station={station} />
+        {forecast ? <span className={cn('mt-2 block text-sm', expectedFloodLevel(station) && 'font-medium')}>{forecast}</span> : null}
       </button>
       {open ? (
         <div id={panelId}>
@@ -158,7 +160,7 @@ export default function RiverStations({ stations, now, attribution }: {
   const [query, setQuery] = useState('')
   const [extra, setExtra] = useState(0)
   const found = stations.filter((station) => matchesQuery(station, query))
-  const urgent = found.filter((station) => isFlooded(station) || isCloseToFlood(station)).length
+  const urgent = found.filter(isUrgent).length
   const shown = found.slice(0, Math.min(MAX_FIRST_SHOWN, Math.max(FIRST_SHOWN, urgent)) + extra)
   const hidden = found.length - shown.length
 

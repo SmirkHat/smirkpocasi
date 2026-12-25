@@ -6,6 +6,7 @@ import {
   floodStateClass,
   floodStateText,
   gaugeFill,
+  isUrgent,
   matchesQuery,
   oldRiverText,
   oldRiverTime,
@@ -39,6 +40,23 @@ describe('rankStations', () => {
     expect(ranked).toHaveLength(2)
     expect(ranked[0]).toMatchObject({ dry: 43, distance: 1, spa1: 120 })
     expect(ranked[1].distance).toBe(10)
+  })
+
+  it('puts a gauge that ČHMÚ expects in flood right behind those that are', () => {
+    const now = Date.parse('2026-12-25T04:00:00Z')
+    const forecast = (floodLevel: number) => {
+      const peak = { t: '2026-12-26T06:00:00Z', v: 130 }
+      return { issuedAt: '2026-12-24T06:00:00Z', peak, points: [peak], floodLevel }
+    }
+    const ranked = rankStations(
+      [station('near', 1, { forecast: forecast(0) }), station('expected', 20, { forecast: forecast(1) }), station('close', 12, { spaPct: 91 })],
+      [station('flood', 90, { floodLevel: 1, spaPct: 110 })],
+      place,
+      undefined,
+      now,
+    )
+    expect(ranked.map(({ id }) => id)).toEqual(['flood', 'expected', 'close', 'near'])
+    expect(ranked.map(isUrgent)).toEqual([true, true, true, false])
   })
 
   it('forgets a forecast an hour after its top, as in a saved copy', () => {

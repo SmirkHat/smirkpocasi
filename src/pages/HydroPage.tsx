@@ -17,6 +17,7 @@ import { useNow } from '../hooks/useNow'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
+import { forecastNotice } from '../utils/riverForecast'
 import { oldRiverText, oldRiverTime, rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
 import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type WaterPriorityMode } from '../utils/waterPriority'
 
@@ -109,6 +110,7 @@ export default function HydroPage() {
     [hydro.data, readyLocation, oldSince, hour],
   )
   const notice = useMemo(() => waterNotice(stations), [stations])
+  const forecast = forecastNotice(stations, now)
 
   const hasSeas = Boolean(marine.data?.spots?.length)
   // While loading, keep a stable preference from whatever is already known.
@@ -147,6 +149,7 @@ export default function HydroPage() {
         <p role="status" className="mb-3 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
       ) : null}
       {notice ? <Notice notice={notice} /> : null}
+      {forecast ? <p className="mt-2 text-sm font-medium">{forecast}</p> : null}
 
       <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="mt-3 gap-4">
         <TabsList aria-label="Řeky nebo moře" className="w-full sm:w-fit">
