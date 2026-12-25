@@ -1,4 +1,5 @@
 import { kilometersToMeters, numberOrNull } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 function metricValue(obj) {
   if (obj == null) return null;
@@ -54,6 +55,7 @@ export function normalizeAccuweather(data) {
     id: 'accuweather',
     temperature,
     apparentTemperature: metricValue(current.RealFeelTemperature),
+    currentUntil: currentUntil(numberOrNull(current.EpochTime)),
     precipitation: currentPrecipitationMm(current),
     precipitationProbability,
     dewPoint: metricValue(current.DewPoint),

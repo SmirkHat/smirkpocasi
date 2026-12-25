@@ -6,6 +6,7 @@ import {
   numberOrNull,
   toLocalDayMinutes,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /**
  * Weatherbit weather.code → WMO (codes align closely with OpenWeather-style codes).
@@ -40,6 +41,7 @@ export function normalizeWeatherbit(data) {
     id: 'weatherbit',
     temperature,
     apparentTemperature: numberOrNull(current.app_temp),
+    currentUntil: currentUntil(numberOrNull(current.ts)),
     precipitation: numberOrNull(current.precip),
     precipitationProbability: numberOrNull(current.pop),
     dewPoint: numberOrNull(current.dewpt) ?? calculateDewPoint(temperature, humidity),

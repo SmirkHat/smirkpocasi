@@ -134,6 +134,7 @@ export default async function handler(req, res) {
 
     const payload = {
       source: 'weatherbit',
+      fetchedAt: new Date().toISOString(),
       tier: plan,
       freeSafe: !isPaidTier(plan),
       current: current?.data?.[0] || null,

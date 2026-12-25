@@ -441,7 +441,7 @@ function ApiSourcesTable({ rows }) {
   );
 }
 
-/** When the server put the data together, when they reached this device, and how far apart the two are. */
+/** When the server got the data, when they reached this device, and how far apart the two are. */
 function DataStamps({ updatedAt, clientMeta }) {
   const serverAt = clientMeta?.serverUpdatedAt || updatedAt || clientMeta?.serverHttpDate;
   const deviceAt = clientMeta?.receivedAt;
@@ -450,7 +450,7 @@ function DataStamps({ updatedAt, clientMeta }) {
 
   return (
     <dl className="grid gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-[auto_1fr]">
-      <dt className="text-muted-foreground">Server sestavil data</dt>
+      <dt className="text-muted-foreground">Server získal data</dt>
       <dd>{formatDateTimeDetailed(serverAt)}</dd>
       <dt className="text-muted-foreground">Do zařízení dorazila</dt>
       <dd>

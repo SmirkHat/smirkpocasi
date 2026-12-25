@@ -20,7 +20,8 @@ async function requestForecast(params: URLSearchParams) {
     headers: { 'User-Agent': 'SmirkPocasi/2.0 smirkhat.org' },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  return { ok: response.ok, status: response.status, headers: response.headers, data: await response.json() };
+  const data = { ...(await response.json()), fetchedAt: new Date().toISOString() };
+  return { ok: response.ok, status: response.status, headers: response.headers, data };
 }
 
 /**

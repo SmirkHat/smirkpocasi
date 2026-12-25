@@ -34,7 +34,7 @@ export default async function handler(req, res) {
     const daily = Object.fromEntries(
       Object.entries<any>(data.daily ?? {}).map(([key, values]) => [key, values.slice(0, REQUESTED_FORECAST_DAYS - 1)]),
     );
-    res.status(200).json({ ...data, hourly: hoursFromTheirStart(data.hourly), daily });
+    res.status(200).json({ ...data, hourly: hoursFromTheirStart(data.hourly), daily, fetchedAt: new Date().toISOString() });
   } catch (error) {
     res.status(502).json({ error: 'Open-Meteo je nedostupné.', detail: error.message });
   }

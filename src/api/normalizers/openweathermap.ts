@@ -5,6 +5,7 @@ import {
   openWeatherMapCodeToWeatherCode,
   toLocalDayMinutes,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 function precipitationValue(obj) {
   if (!obj) return null;
@@ -52,6 +53,7 @@ export function normalizeOpenWeatherMap(data) {
     precipitation: precipitation?.value ?? null,
     precipitationIntervalMinutes: precipitation?.intervalMinutes ?? null,
     observedAt: observedAt ? new Date(observedAt * 1000).toISOString() : null,
+    currentUntil: currentUntil(observedAt),
     precipitationProbability,
     dewPoint:
       numberOrNull(onecallCurrent?.dew_point) ?? calculateDewPoint(temperature, humidity),

@@ -5,6 +5,7 @@ import {
   toLocalDayMinutes,
   weatherApiCodeToWeatherCode,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /** By epoch: the `time` text is local to the place and carries no zone. */
 function currentHour(hours, now) {
@@ -27,6 +28,7 @@ export function normalizeWeatherApi(data, now = Date.now()) {
   return {
     temperature: current.temp_c ?? null,
     apparentTemperature: current.feelslike_c ?? null,
+    currentUntil: currentUntil(numberOrNull(current.last_updated_epoch)),
     precipitation: current.precip_mm ?? null,
     precipitationProbability:
       precipitationChance(hour?.chance_of_rain, hour?.chance_of_snow) ??

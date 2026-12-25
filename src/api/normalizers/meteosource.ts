@@ -5,6 +5,7 @@ import {
   metersPerSecondToKmh,
   numberOrNull,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /**
  * Meteosource icon_num → WMO.
@@ -42,6 +43,8 @@ export function normalizeMeteosource(data) {
     id: 'meteosource',
     temperature,
     apparentTemperature: numberOrNull(current.feels_like ?? current.wind_chill),
+    // Its "now" carries no time of its own. The hours start with the one it was made in, in the UTC we ask for.
+    currentUntil: currentUntil(`${data?.hourly?.data?.[0]?.date}Z`, 2),
     precipitation: precip,
     precipitationProbability: numberOrNull(current.probability?.precipitation),
     dewPoint: numberOrNull(current.dew_point) ?? calculateDewPoint(temperature, humidity),

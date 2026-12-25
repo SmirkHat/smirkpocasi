@@ -5,6 +5,7 @@ import {
   toLocalDayMinutes,
   weatherComIconCodeToWeatherCode,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 function firstHourly(hourly, key) {
   const values = hourly?.[key];
@@ -25,6 +26,7 @@ export function normalizeWeatherCom(data) {
     id: 'weathercom',
     temperature: numberOrNull(current.temperature),
     apparentTemperature: numberOrNull(current.temperatureFeelsLike),
+    currentUntil: currentUntil(numberOrNull(current.validTimeUtc)),
     precipitation: numberOrNull(current.precip1Hour),
     precipitationProbability:
       numberOrNull(current.precipChance) ?? firstHourly(hourly, 'precipChance'),

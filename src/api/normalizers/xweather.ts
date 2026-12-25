@@ -1,4 +1,5 @@
 import { iconNameToWeatherCode, kilometersToMeters, numberOrNull } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /** Prefer first non-empty period from conditions or forecast. */
 function pickPeriod(data) {
@@ -29,6 +30,7 @@ export function normalizeXweather(data) {
     id: 'xweather',
     temperature: numberOrNull(period.tempC ?? period.avgTempC),
     apparentTemperature: numberOrNull(period.feelslikeC ?? period.avgFeelslikeC),
+    currentUntil: currentUntil(period.dateTimeISO ?? numberOrNull(period.timestamp)),
     precipitation: numberOrNull(period.precipMM),
     precipitationProbability: numberOrNull(period.pop),
     dewPoint: numberOrNull(period.dewpointC),

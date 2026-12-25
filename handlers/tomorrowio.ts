@@ -99,6 +99,7 @@ export default async function handler(req, res) {
 
     const payload = {
       source: 'tomorrowio',
+      fetchedAt: new Date().toISOString(),
       location: data?.location || { lat: Number(lat), lon: Number(lon) },
       timelines: data?.timelines || null,
     };

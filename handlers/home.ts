@@ -9,6 +9,7 @@ import { radarRainAhead } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
 import { compactHomeBundle } from '../src/utils/compactHome'
+import { newestDownloadAt } from '../src/utils/consensusCore'
 import { numberOrNull, parsePragueTime } from '../src/utils/weatherMath'
 import openweathermapHandler from './openweathermap'
 
@@ -184,6 +185,12 @@ export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
   }
 }
 
+/** Never newer than the newest data in the answer: during an outage it is built from copies that are left in memory. */
+function dataTime(startedAt, consensus, weather) {
+  const downloads = [newestDownloadAt(consensus.sources), Date.parse(weather?.fetchedAt)].filter(Number.isFinite)
+  return Math.min(startedAt, downloads.length ? Math.max(...downloads) : startedAt)
+}
+
 function openMeteoBaseline(location, query): Promise<any> {
   const run = () => withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
   return sharedRun(`weather-${query.timezone ?? 'local'}`, location, run, untilNextOpenMeteoStep)
@@ -264,7 +271,7 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
     stationsMissing: consensus.stationsMissing,
     requestLat: lat,
     requestLon: lon,
-    updatedAt: new Date(startedAt).toISOString(),
+    updatedAt: new Date(dataTime(startedAt, consensus, weather)).toISOString(),
   }
 }
 
@@ -373,9 +380,11 @@ export default async function handler(req, res) {
   try {
     const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon, req.query.wait === '1')
     const body = await showAs(req.query.view, payload, { lat, lon })
-    res.setHeader('Cache-Control', cacheControl)
+    // A new answer can be old as well, when it had to be built from what an outage left in memory.
+    const isStale = state === 'STALE' || ageOf(Date.parse(payload.updatedAt)) >= STALE_TTL_MS
+    res.setHeader('Cache-Control', isStale ? 'no-store' : cacheControl)
     res.setHeader('X-Home-Cache', state)
-    return res.status(200).json(state === 'STALE' ? { ...body, stale: true } : body)
+    return res.status(200).json(isStale ? { ...body, stale: true } : body)
   } catch (error) {
     // A bundle past its five minutes stays unused: the client keeps its own copy and labels it as offline data.
     return res.status(502).json({

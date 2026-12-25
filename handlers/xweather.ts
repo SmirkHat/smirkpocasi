@@ -111,6 +111,7 @@ export default async function handler(req, res) {
 
     const payload = {
       source: 'xweather',
+      fetchedAt: new Date().toISOString(),
       location: { lat: Number(lat), lon: Number(lon) },
       conditions: firstResponse(conditionsData),
       forecast: firstResponse(forecastData),

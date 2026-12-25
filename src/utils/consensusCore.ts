@@ -363,6 +363,11 @@ function fieldValue(field, entries) {
   return robustMean(entries);
 }
 
+function isFreshReading(observedAt, now) {
+  const ageMinutes = (now - observedAt) / 60000;
+  return ageMinutes <= OBSERVATION_MAX_AGE_MINUTES && ageMinutes >= -OBSERVATION_MAX_AHEAD_MINUTES;
+}
+
 /** Fresh readings around the place. ČHMÚ sends several stations at once, every other source one. */
 function stationReadings(sources, now) {
   return sources.flatMap((source) => {
@@ -371,9 +376,7 @@ function stationReadings(sources, now) {
     return stations.flatMap((station) => {
       const distanceKm = numberOrNull(station.distanceKm);
       const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
-      if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-      const ageMinutes = (now - observedAt) / 60000;
-      if (ageMinutes > OBSERVATION_MAX_AGE_MINUTES || ageMinutes < -OBSERVATION_MAX_AHEAD_MINUTES) return [];
+      if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !isFreshReading(observedAt, now)) return [];
       return [{ station, observedAt: Math.min(observedAt, now) }];
     });
   });
@@ -511,6 +514,25 @@ function reconcileWeatherCode(code, currentRain, temperature) {
   return code;
 }
 
+/** Without its outdated "now" a source still has its forecast and the sun times. */
+function withoutOldNow(value, now) {
+  if (value.currentUntil == null || now <= value.currentUntil) return value;
+  const { raw, sunrise, sunset, attribution } = value;
+  return { raw, sunrise, sunset, attribution };
+}
+
+/**
+ * When the newest data behind the current values were downloaded, or null when nobody knows. The time of the request
+ * would make the last copies left in memory look new during an outage.
+ */
+export function newestDownloadAt(sources): number | null {
+  const times = sources
+    .filter((source) => source.status === 'ok')
+    .map((source) => Date.parse(source.fetchedAt))
+    .filter(Number.isFinite);
+  return times.length ? Math.max(...times) : null;
+}
+
 export function buildResult(settled, now = Date.now(), radar: RadarRain | null = null) {
   const enabledProviders = PROVIDERS.filter((provider) => provider.enabled);
   let aladin = null;
@@ -551,7 +573,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
       };
     }
 
-    const value = withDerivedMetrics(result.value || {});
+    const value = withDerivedMetrics(withoutOldNow(result.value || {}, now));
     if (provider.id === 'aladin') aladin = value.raw || null;
     const series = extractForecastSeries(provider, value, OBSERVATION_SOURCE_IDS);
     if (series) forecastSeries.push(series);
@@ -561,7 +583,9 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
 
   const okSources = sources.filter((source) => source.status === 'ok');
   const forecastSources = okSources.filter((source) => !OBSERVATION_SOURCE_IDS.has(source.id));
-  const consensusSources = forecastSources.length ? forecastSources : okSources;
+  const consensusSources = forecastSources.length
+    ? forecastSources
+    : okSources.filter((source) => isFreshReading(Date.parse(source.observedAt), now));
   const includedSourceIds = new Set();
   const entriesByField = new Map();
   const consensus = Object.fromEntries(FIELDS.map((field) => {

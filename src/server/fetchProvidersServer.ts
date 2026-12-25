@@ -191,7 +191,7 @@ async function requestOpenMeteoJson(url: string) {
   if (!response.ok || !data || data.error) {
     throw new Error(data?.reason || data?.error || 'Open-Meteo request failed.')
   }
-  return data
+  return { ...data, fetchedAt: new Date().toISOString() }
 }
 
 function fetchOpenMeteoJson(url: string) {
@@ -251,7 +251,7 @@ async function fetchOpenMeteoProvider(provider: (typeof PROVIDERS)[number], loca
     () => withTimeout(request(location, provider).catch(noCoverageIfOutsideGrid), timeoutMs(provider), provider.name),
     untilNextOpenMeteoStep,
   )
-  return data === NO_COVERAGE ? data : normalizeOpenMeteo(data)
+  return data === NO_COVERAGE ? data : { ...normalizeOpenMeteo(data), fetchedAt: data.fetchedAt }
 }
 
 async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
@@ -260,8 +260,9 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
 
   const controller = provider.id === 'opensensemap' ? new AbortController() : null
   const run = async () => {
-    if (provider.id === 'brightsky') return fetchBrightsky(location)
-    if (provider.id === 'opensensemap') return fetchOpenSenseMap(location, { signal: controller?.signal })
+    const downloaded = (value: any) => value && { ...value, fetchedAt: value.fetchedAt ?? new Date().toISOString() }
+    if (provider.id === 'brightsky') return downloaded(await fetchBrightsky(location))
+    if (provider.id === 'opensensemap') return downloaded(await fetchOpenSenseMap(location, { signal: controller?.signal }))
 
     const wired = PROXY_PROVIDERS[provider.id]
     if (!wired) throw new Error(`No server fetch for ${provider.id}`)
@@ -270,7 +271,9 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
       lon: String(location.lon),
       ...wired.query,
     })
-    return raw && typeof raw === 'object' && 'providerStatus' in raw ? raw : wired.normalize(raw)
+    if (raw && typeof raw === 'object' && 'providerStatus' in raw) return raw
+    // Handlers that keep an answer to save a quota say when they got it.
+    return downloaded({ ...(wired.normalize(raw) as object), fetchedAt: (raw as any)?.fetchedAt })
   }
 
   // The budget belongs to the shared run, not each request: a hung upstream fails once for everybody.

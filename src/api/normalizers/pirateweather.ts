@@ -5,6 +5,7 @@ import {
   metersPerSecondToKmh,
   toLocalDayMinutes,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 export function normalizePirateWeather(data) {
   const current = data?.currently || {};
@@ -13,6 +14,7 @@ export function normalizePirateWeather(data) {
   return {
     temperature: current.temperature ?? null,
     apparentTemperature: current.apparentTemperature ?? null,
+    currentUntil: currentUntil(current.time),
     precipitation: current.precipIntensity ?? null,
     precipitationProbability: fractionToPercent(current.precipProbability),
     dewPoint: current.dewPoint ?? null,

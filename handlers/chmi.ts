@@ -379,6 +379,7 @@ export default async function handler(req, res) {
     const result = {
       ...(report ?? { station: nearby[0], current: nearby[0], history: [] }),
       nearby,
+      fetchedAt: report ? new Date().toISOString() : chmiReadings.loadedAt(),
       attribution: 'Data: ČHMÚ (CC BY 4.0)'
     };
 

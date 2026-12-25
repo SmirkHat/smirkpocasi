@@ -3,6 +3,7 @@ import {
   iconNameToWeatherCode,
   numberOrNull,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 const COMPASS = {
   N: 0,
@@ -153,6 +154,8 @@ export function normalizeNws(data) {
 
   return {
     id: 'nws',
+    // Stations report once an hour. Without an observation the values are the forecast for this hour.
+    currentUntil: props ? currentUntil(props.timestamp, 1.5) : null,
     temperature,
     apparentTemperature: null,
     precipitation: null,

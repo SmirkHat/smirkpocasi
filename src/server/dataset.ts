@@ -101,5 +101,10 @@ export function createDataset<T>(options: {
     void refresh().catch(() => undefined)
   }
 
-  return { current, refreshAhead }
+  /** When the copy in memory was downloaded; in an outage that is long before the request that gets it. */
+  function loadedAt() {
+    return copy ? new Date(copy.loadedAt).toISOString() : null
+  }
+
+  return { current, refreshAhead, loadedAt }
 }

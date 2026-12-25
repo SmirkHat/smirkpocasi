@@ -101,6 +101,7 @@ export default async function handler(req, res) {
 
     const payload = {
       source: 'meteosource',
+      fetchedAt: new Date().toISOString(),
       tier: tier(),
       ...data,
     };

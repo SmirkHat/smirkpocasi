@@ -1,4 +1,5 @@
 import { metersPerSecondToKmh, numberOrNull, toLocalDayMinutes } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 const ICON_WEATHER_CODES = {
   0: 0,
@@ -52,6 +53,7 @@ export function normalizePocasiCz(data) {
     id: 'pocasicz',
     temperature: numberOrNull(current.temp),
     apparentTemperature: numberOrNull(current.feelTemp),
+    currentUntil: currentUntil(data?.place?.localNow),
     precipitation: numberOrNull(current.precip),
     windSpeed: metersPerSecondToKmh(current.wind),
     windDirection: numberOrNull(current.windDir),
