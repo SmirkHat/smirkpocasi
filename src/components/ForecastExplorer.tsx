@@ -12,7 +12,7 @@ import {
   type HourlyPoint,
 } from '../utils/hourlyForecast';
 import { dayOutlook, dayRainTotal, type DayOutlook } from '../utils/dayOutlook';
-import { isWetHour } from '../utils/rainOutlook';
+import { hasWetAmount } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
   formatDay,
@@ -150,6 +150,7 @@ function DayRow({
   children: ReactNode;
 }) {
   const info = getWeatherInfo(outlook.weatherCode);
+  const { label: condition } = getWeatherInfo(outlook.briefRainCode ?? outlook.weatherCode);
   const panelId = `den-${id}`;
 
   return (
@@ -164,7 +165,7 @@ function DayRow({
         >
           <span className="min-w-0">
             <span className="block text-sm font-semibold sm:text-base">{label}</span>
-            <span className="line-clamp-3 text-xs leading-tight text-muted-foreground">{conditionText(info.label, outlook.rainPart)}</span>
+            <span className="line-clamp-3 text-xs leading-tight text-muted-foreground">{conditionText(condition, outlook.rainPart)}</span>
           </span>
           <info.Icon className="size-8 text-foreground/90" aria-hidden="true" />
           <RainCell probability={outlook.probability} amount={outlook.amount} />
@@ -188,7 +189,7 @@ function chartRows(hours: HourlyPoint[], timeZone: string) {
     windSpeed: hour.windSpeed,
     windDirection: hour.windDirection,
     calculations: hour.calculations,
-    precipLabel: isWetHour(hour) ? formatDecimal(hour.precipMm, hour.precipMm! >= 10 ? 0 : 1) : '',
+    precipLabel: hasWetAmount(hour) ? formatDecimal(hour.precipMm, hour.precipMm! >= 10 ? 0 : 1) : '',
   }));
 }
 

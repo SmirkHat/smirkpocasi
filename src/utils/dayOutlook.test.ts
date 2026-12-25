@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { dayOutlook, dayRainTotal, temperatureRange } from './dayOutlook'
 import type { ForecastDay, HourlyPoint } from './hourlyForecast'
-import { isWetHour, rainOutlook, hourlyRainSteps, upcomingHours } from './rainOutlook'
+import { rainOutlook, hourlyRainSteps, upcomingHours } from './rainOutlook'
 
 const HOUR = 3_600_000
 const MIDNIGHT = Date.parse('2026-12-24T00:00:00+01:00')
@@ -53,13 +53,14 @@ describe('dayOutlook', () => {
       probability: 18,
       amount: null,
       weatherCode: 3,
+      briefRainCode: null,
       rainPart: null,
     })
   })
 
   it('describes the whole day before it starts', () => {
     const outlook = dayOutlook(wetMorning, at(-2), ZONE)
-    expect(outlook).toMatchObject({ partial: false, tempMax: 8, probability: 95, weatherCode: 63, rainPart: 'ráno' })
+    expect(outlook).toMatchObject({ partial: false, tempMax: 8, probability: 95, weatherCode: 61, rainPart: 'ráno' })
     expect(outlook.amount).toBeCloseTo(5.44)
   })
 
@@ -79,13 +80,12 @@ describe('dayOutlook', () => {
     }
   })
 
-  it('shows an amount and a rain icon together or not at all, and agrees with the sentence', () => {
+  it('never shows a rain icon without an amount, and agrees with the sentence', () => {
     for (let hour = 0; hour < 24; hour += 1) {
       const now = at(hour, 40)
       const outlook = dayOutlook(wetMorning, now, ZONE)
-      const ahead = upcomingHours(wetMorning.hours, now)
-      expect(outlook.amount != null).toBe(ahead.some(isWetHour))
-      expect(outlook.weatherCode! >= 51).toBe(outlook.amount != null)
+      expect(outlook.weatherCode).toBe(hour < 8 ? 61 : 3)
+      if (outlook.weatherCode! >= 51) expect(outlook.amount).toBeGreaterThanOrEqual(1)
       const sentence = rainOutlook({ steps: hourlyRainSteps(wetMorning.hours), currentRain: { state: 'not-raining' }, now })
       if (sentence?.wet) expect(outlook.amount).not.toBeNull()
     }
@@ -94,6 +94,60 @@ describe('dayOutlook', () => {
   it('does not tie rain that lasts most of the day to one part of it', () => {
     const wet = Object.fromEntries(Array.from({ length: 12 }, (_, index) => [index + 6, { precipMm: 1, precipProb: 90 }]))
     expect(dayOutlook(day(wet), at(-2), ZONE).rainPart).toBeNull()
+  })
+})
+
+describe('the icon, the words and the amount of a day', () => {
+  /** `hours` from the first one on, everything else dry and overcast. */
+  function rainyFrom(first: number, hours: Array<[precipMm: number, precipProb: number, weatherCode: number]>, temperature = 5) {
+    const dry = Object.fromEntries(Array.from({ length: 24 }, (_, hour) => [hour, { precipMm: 0, temperature }]))
+    return day({ ...dry, ...Object.fromEntries(hours.map(([precipMm, precipProb, weatherCode], index) => [first + index, { precipMm, precipProb, weatherCode, temperature }])) })
+  }
+  const whole = (forecast: ForecastDay) => dayOutlook(forecast, at(-2), ZONE)
+
+  // The first three are what the merged forecast said on 25 December 2026.
+  it('shows 1.7 mm for Praha although hardly any hour is likely to be wet', () => {
+    const praha = rainyFrom(13, [[0.24, 8, 71], [0.24, 8, 71], [0.24, 9, 71], [0.3, 9, 51], [0.3, 9, 51], [0.3, 10, 51], [0, 10, 3], [0, 10, 3], [0, 10, 3], [0, 10, 3], [0.1, 10, 3]])
+    const outlook = whole(praha)
+    expect(outlook).toMatchObject({ weatherCode: 71, briefRainCode: null, rainPart: 'odpoledne', probability: 10 })
+    expect(outlook.amount).toBeCloseTo(1.72)
+  })
+
+  it('shows 2 mm for London with a chance that never reaches 15 %', () => {
+    const london = rainyFrom(15, [[0.17, 13, 3], [0.17, 13, 3], [0.17, 13, 3], [0.26, 13, 51], [0.26, 13, 51], [0.26, 14, 51], [0.24, 14, 51], [0.24, 14, 51], [0.24, 14, 51]])
+    const outlook = whole(london)
+    expect(outlook).toMatchObject({ weatherCode: 51, rainPart: 'večer', probability: 14 })
+    expect(outlook.amount).toBeCloseTo(2.01)
+  })
+
+  it('keeps Sněžka overcast for one wet hour, names it and shows its 0.6 mm', () => {
+    const snezka = rainyFrom(4, [[0.14, 12, 3], [0.15, 14, 3], [0.33, 17, 51]], 1)
+    const outlook = whole(snezka)
+    expect(outlook).toMatchObject({ weatherCode: 3, briefRainCode: 51, rainPart: 'ráno', probability: 17 })
+    expect(outlook.amount).toBeCloseTo(0.62)
+  })
+
+  it('leaves the icon dry after a wet night and says when it rained', () => {
+    const night = rainyFrom(1, [[1, 80, 61], [2, 90, 63], [1, 70, 61]])
+    expect(whole(night)).toMatchObject({ weatherCode: 3, briefRainCode: 63, rainPart: 'v noci', amount: 4 })
+    // Once that is over, nothing about it is left in the row.
+    expect(dayOutlook(night, at(8), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: null, rainPart: null, amount: null })
+  })
+
+  it('judges a day that has begun by the hours still ahead', () => {
+    const evening = rainyFrom(8, [[3, 90, 61], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0.4, 40, 61]])
+    expect(dayOutlook(evening, at(7), ZONE).weatherCode).toBe(61)
+    expect(dayOutlook(evening, at(12), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: 61, rainPart: 'večer', amount: 0.4 })
+  })
+
+  it('draws snow in a frost, whatever code the models send', () => {
+    expect(whole(rainyFrom(10, [[1, 60, 51], [1, 60, 51]], -3)).weatherCode).toBe(71)
+  })
+
+  it('never hides millimetres that the opened day shows', () => {
+    const drizzle = rainyFrom(6, Array.from({ length: 7 }, () => [0.1, 40, 3]))
+    expect(whole(drizzle)).toMatchObject({ weatherCode: 3, briefRainCode: null, rainPart: null })
+    expect(whole(drizzle).amount).toBeCloseTo(dayRainTotal(drizzle, at(-2))!.total)
   })
 })
 

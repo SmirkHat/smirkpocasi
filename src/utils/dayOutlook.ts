@@ -1,10 +1,12 @@
 import type { ForecastDay, HourlyPoint } from './hourlyForecast';
 import { hourOfDay } from './formatters';
-import { hourWeatherCode, isWetHour, upcomingHours } from './rainOutlook';
-import { weatherCodeConsensus } from './robustAggregate';
+import { dayWeatherCode } from './hourlyForecast';
+import { hasWetAmount, hourWeatherCode, isWetCode, isWetHour, upcomingHours } from './rainOutlook';
 
 /** Rain spread over more of the day than this is not tied to one part of it. */
 const MAX_WET_HOURS_FOR_PART = 8;
+/** Less would be written as "0,0 mm". */
+const MIN_SHOWN_MM = 0.05;
 
 export type DayOutlook = {
   /** Part of the day is over, so everything here describes only what is left of it. */
@@ -12,9 +14,12 @@ export type DayOutlook = {
   tempMin: number | null;
   tempMax: number | null;
   probability: number | null;
-  /** Expected millimetres; null when no hour is wet and the sum would only be traces from averaging. */
+  /** Expected millimetres; null only when the opened day has none to show either. */
   amount: number | null;
+  /** Rain as soon as 1 mm falls while people are up: over a year that rule was right about most rainy days. */
   weatherCode: number | null;
+  /** What falls in a few hours of a day whose icon stays dry, for the words next to it. */
+  briefRainCode: number | null;
   /** "v noci", "odpoledne"…; null without rain or when it lasts most of the day. */
   rainPart: string | null;
 };
@@ -61,26 +66,28 @@ function partOfDay(hour: number) {
 
 /**
  * One day of the week list. Temperatures, probability, amount and icon all come from the same hours, the
- * ones that are not over yet, so the row can never disagree with the hourly strip above it.
+ * ones that are not over yet.
  */
 export function dayOutlook(day: ForecastDay, now: number, timeZone: string): DayOutlook {
   const ahead = upcomingHours(day.hours, now, day.hours.length);
   const { min, max } = rangeWithin(day, ahead);
-  const wet = ahead.filter(isWetHour);
+  const weatherCode =
+    dayWeatherCode(ahead.map((hour) => ({ ...hour, weatherCode: hourWeatherCode(hour, hasWetAmount(hour)) })), timeZone) ?? day.weatherCode;
+  // Beside a wet icon every wet hour counts, beside a dry one only rain that is likely enough to mention.
+  const wet = ahead.filter(isWetCode(weatherCode) ? hasWetAmount : isWetHour);
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null);
-  const codes = ahead.flatMap((hour) => {
-    const value = hourWeatherCode(hour);
-    return value == null ? [] : [{ value, weight: 1 }];
-  });
+  const rainPart = wettest && wet.length <= MAX_WET_HOURS_FOR_PART ? partOfDay(hourOfDay(wettest.time, timeZone)) : null;
+  const amount = sumMm(ahead);
 
   return {
     partial: ahead.length < day.hours.length,
     tempMin: min ?? day.tempMin,
     tempMax: max ?? day.tempMax,
     probability: extremes(ahead.map((hour) => hour.precipProb)).max,
-    amount: wet.length ? sumMm(ahead) : null,
-    weatherCode: wettest ? hourWeatherCode(wettest) : (weatherCodeConsensus(codes) ?? day.weatherCode),
-    rainPart: wettest && wet.length <= MAX_WET_HOURS_FOR_PART ? partOfDay(hourOfDay(wettest.time, timeZone)) : null,
+    amount: amount >= MIN_SHOWN_MM ? amount : null,
+    weatherCode,
+    briefRainCode: rainPart && !isWetCode(weatherCode) ? hourWeatherCode(wettest!) : null,
+    rainPart,
   };
 }
 

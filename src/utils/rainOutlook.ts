@@ -82,6 +82,11 @@ function isWet(step: RainStep) {
   return step.probability == null || step.probability >= MIN_WET_PROBABILITY;
 }
 
+/** Enough rain for a wet icon, however unlikely it is. */
+export function hasWetAmount({ precipMm }: Pick<HourlyPoint, 'precipMm'>) {
+  return (precipMm ?? 0) >= WET_MM_PER_HOUR;
+}
+
 export function isWetHour({ precipMm, precipProb }: HourAmount) {
   return isWet({ time: new Date(0), minutes: 60, mm: precipMm, probability: precipProb });
 }
@@ -91,14 +96,18 @@ export function upcomingHours<T extends { time: Date }>(hours: T[], now: number,
   return hours.filter((hour) => hour.time.getTime() > now - HOUR_MS).slice(0, limit);
 }
 
+export function isWetCode(code: number | null | undefined): code is number {
+  return code != null && code >= FIRST_PRECIPITATION_CODE;
+}
+
 /**
  * Weather code for an icon that stands next to the rain text and bars. The consensus code is a separate vote:
  * it can stay "cloudy" while the models split over the amount, or say "drizzle" over an unmeasurable trace.
  */
-export function hourWeatherCode(hour: HourAmount & Pick<HourlyPoint, 'temperature' | 'weatherCode'>) {
+export function hourWeatherCode(hour: HourAmount & Pick<HourlyPoint, 'temperature' | 'weatherCode'>, isWet = isWetHour(hour)) {
   const code = hour.weatherCode;
-  const saysPrecipitation = code != null && code >= FIRST_PRECIPITATION_CODE;
-  if (isWetHour(hour)) {
+  const saysPrecipitation = isWetCode(code);
+  if (isWet) {
     const light = hour.precipMm! < LIGHT_MM_PER_HOUR;
     const frost = hour.temperature != null && hour.temperature <= 0;
     if (frost && !(code != null && (SNOW_CODES.has(code) || FREEZING_CODES.has(code) || code >= FIRST_STORM_CODE))) return light ? 71 : 73;

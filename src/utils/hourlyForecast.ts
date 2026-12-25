@@ -401,8 +401,11 @@ function weatherCodeFor(codes: WeightedValue[], isWet: boolean): number | null {
   return weatherCodeConsensus(wet.length ? wet : codes);
 }
 
-/** The most common hour misses most rainy days, because even those are mostly dry. */
-function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
+/**
+ * The most common hour misses most rainy days, because even those are mostly dry. Takes a whole day or what is
+ * left of it.
+ */
+export function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
   const daytime = hours.filter(({ time }) => {
     const localHour = Number(hourKey(time, timeZone).slice(11));
     return localHour >= DAYTIME.from && localHour < DAYTIME.to;
