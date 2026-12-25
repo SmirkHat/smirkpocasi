@@ -4,6 +4,7 @@ import { chmiReadings, chmiStations } from '../../handlers/chmi'
 import { chmiRadarFrames } from '../../handlers/chmi-radar'
 import { warningsFeed } from '../../handlers/warnings'
 import { lastHoursOfRain } from './fallenRain'
+import { keepMosmixFresh } from './mosmix'
 import { keepMountainsFresh } from './mountains'
 import { radarForecast, radarPicture } from './radarRain'
 import { writtenForecasts } from './writtenForecast'
@@ -29,4 +30,5 @@ export function keepNationalDataFresh() {
   ]
   for (const dataset of datasets) dataset.refreshAhead()
   keepMountainsFresh()
+  keepMosmixFresh()
 }

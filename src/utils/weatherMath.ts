@@ -295,7 +295,7 @@ const SUN_TZ = 'Europe/Prague';
 let pragueOffsetFormat: Intl.DateTimeFormat | undefined;
 const pragueTimeCache = new Map();
 
-function pragueOffsetMs(utcMs) {
+export function pragueOffsetMs(utcMs: number) {
   // Not at module scope: names of time zones take a phone over 100 ms to load, and the home page needs none.
   pragueOffsetFormat ??= new Intl.DateTimeFormat('en-US', { timeZone: SUN_TZ, timeZoneName: 'longOffset' });
   const zone = pragueOffsetFormat.formatToParts(utcMs).find((part) => part.type === 'timeZoneName')?.value;
