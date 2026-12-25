@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { HiChevronDown } from 'react-icons/hi2';
-import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -627,6 +627,7 @@ export default function ForecastExplorer({
   days,
   now,
   timeZone = DEFAULT_TIME_ZONE,
+  note = null,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -635,6 +636,8 @@ export default function ForecastExplorer({
   days: ForecastDay[];
   now: number;
   timeZone?: string;
+  /** What is worth knowing before reading the list; nothing on an ordinary day. */
+  note?: string | null;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -670,6 +673,7 @@ export default function ForecastExplorer({
           Týden
           {clocksDiffer(new Date(now), timeZone) ? <span className="text-sm font-normal text-muted-foreground"> v místním čase</span> : null}
         </CardTitle>
+        {note ? <CardDescription render={<p />} className="text-pretty text-foreground/90">{note}</CardDescription> : null}
       </CardHeader>
       <CardPanel className="px-4 pb-2 sm:px-6">
         <ul>
