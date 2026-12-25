@@ -1,39 +1,33 @@
-import { useMemo } from 'react';
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { floodFill, getChartTheme } from './chartTheme';
+import { monotonePath } from '../../utils/chartScale';
+import { floodFill } from './chartTheme';
 
+const WIDTH = 100;
+const HEIGHT = 36;
+const TOP = 2;
+const COLORS = { destructive: 'var(--destructive)', warning: 'var(--warning)', info: 'var(--info)' };
+
+/** Plain SVG, because the list shows up to fifty of them. */
 export default function HydroSparkline({ history, floodLevel = 0, className }) {
-  const theme = useMemo(() => getChartTheme(), []);
-  const data = useMemo(
-    () => (Array.isArray(history) ? history.map((p, i) => ({ i, v: p.v, t: p.t })) : []),
-    [history],
-  );
+  const values: number[] = Array.isArray(history) ? history.map((point) => point.v) : [];
+  if (values.length < 3) return null;
 
-  if (data.length < 3) return null;
-
-  const stroke = floodFill(floodLevel, theme);
-  const min = Math.min(...data.map((d) => d.v));
-  const max = Math.max(...data.map((d) => d.v));
+  const min = Math.min(...values);
+  const max = Math.max(...values);
   const pad = Math.max(1, (max - min) * 0.15);
+  const line = monotonePath(
+    values.map((value, index) => ({
+      x: (index / (values.length - 1)) * WIDTH,
+      y: HEIGHT - ((value - min + pad) / (max - min + 2 * pad)) * (HEIGHT - TOP),
+    })),
+  );
+  const color = floodFill(floodLevel, COLORS);
 
   return (
-    <div className={className} style={{ height: 36 }} role="img" aria-label="Průběh vodního stavu">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-          <YAxis domain={[min - pad, max + pad]} hide />
-          <XAxis dataKey="i" hide />
-          <Area
-            type="monotone"
-            dataKey="v"
-            stroke={stroke}
-            fill={stroke}
-            fillOpacity={0.18}
-            strokeWidth={1.5}
-            isAnimationActive={false}
-            dot={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+    <div className={className} style={{ height: HEIGHT }} role="img" aria-label="Průběh vodního stavu">
+      <svg className="size-full" viewBox={`0 0 ${WIDTH} ${HEIGHT}`} preserveAspectRatio="none">
+        <path d={`${line}L${WIDTH},${HEIGHT}L0,${HEIGHT}Z`} fill={color} fillOpacity={0.18} />
+        <path d={line} fill="none" stroke={color} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+      </svg>
     </div>
   );
 }

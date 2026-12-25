@@ -9,7 +9,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
 import HydroMap from '../components/HydroMap'
-import MarinePanel from '../components/MarinePanel'
+import { LazyPart } from '../components/LazyPart'
 import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
@@ -18,6 +18,9 @@ import { useWeatherStore } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
 import { rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
 import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type WaterPriorityMode } from '../utils/waterPriority'
+
+/** Brings the chart library along, the largest script of the app; the rivers do not wait for it. */
+const loadMarinePanel = () => import('../components/MarinePanel')
 
 const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
 
@@ -158,7 +161,19 @@ export default function HydroPage() {
           )}
         </TabsPanel>
         <TabsPanel value="seas">
-          <MarinePanel data={marine.data} loading={marine.loading} error={marine.error} />
+          <LazyPart
+            load={loadMarinePanel}
+            props={{ data: marine.data, loading: marine.loading, error: marine.error }}
+            loading={<Skeleton className="h-48 w-full rounded-2xl" />}
+            failure={(retry) => (
+              <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+                <p>Teplotu moře se nepodařilo načíst.</p>
+                <Button type="button" variant="outline" size="sm" onClick={retry}>
+                  Zkusit znovu
+                </Button>
+              </div>
+            )}
+          />
         </TabsPanel>
       </Tabs>
     </AppPage>
