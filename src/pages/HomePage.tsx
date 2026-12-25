@@ -142,7 +142,7 @@ function Weather({ location }: { location: any }) {
                 showCalculations={showFieldSources && !home.forecast}
               />
             </section>
-            <section className="order-3 min-w-0" aria-label="Aktuální podmínky">
+            <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Aktuální podmínky">
               <CurrentDetails
                 title={isOffline ? `Podrobnosti z ${formatClock(home.updatedAt)}` : undefined}
                 weather={hasDetails ? home.weather : null}
@@ -158,21 +158,6 @@ function Weather({ location }: { location: any }) {
                 now={now}
               />
             </section>
-            {hasAnswer ? (
-              <div className="order-6 min-w-0">
-                <NerdZone
-                  consensus={consensus}
-                  updatedAt={home.weather ? home.updatedAt : null}
-                  offline={isOffline}
-                  clientMeta={home.clientMeta}
-                  showFieldSources={showFieldSources}
-                  onShowFieldSourcesChange={setShowFieldSources}
-                  fieldSourcesError={showFieldSources && home.forecast ? error : null}
-                  timeZone={view.timeZone}
-                  now={now}
-                />
-              </div>
-            ) : null}
           </div>
         )}
         <div className={COLUMN_CLASS}>
@@ -191,6 +176,21 @@ function Weather({ location }: { location: any }) {
       </div>
 
       <div className={cn(PAGE_CLASS, 'max-sm:px-0')}>
+        {hasAnswer ? (
+          <div className="mt-2 sm:mt-4">
+            <NerdZone
+              consensus={consensus}
+              updatedAt={home.weather ? home.updatedAt : null}
+              offline={isOffline}
+              clientMeta={home.clientMeta}
+              showFieldSources={showFieldSources}
+              onShowFieldSourcesChange={setShowFieldSources}
+              fieldSourcesError={showFieldSources && home.forecast ? error : null}
+              timeZone={view.timeZone}
+              now={now}
+            />
+          </div>
+        ) : null}
         <DataUpdateFooter updatedAt={hasAnswer ? home.updatedAt : null} offline={isOffline} now={now} measured={measured} isEstimate={stage === 'first' || stage === 'rough'} className="mb-2" />
         <InstallPrompt />
       </div>
