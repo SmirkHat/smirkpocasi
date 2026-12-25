@@ -1,30 +1,14 @@
 @import "tailwindcss" source("./");
 @source not "./**/*.test.tsx";
 
-/* Apfel Grotezk (Collletttivo / Luigi Gorlero, SIL OFL 1.1) via uncut.wtf.
+/* Inclusive Sans (Olivia King, SIL OFL 1.1) via uncut.wtf — open, friendly rounded sans covering Czech and weather symbols.
    Geist stays only for italic and non-Latin place names (Cyrillic, Greek, Vietnamese). */
 @font-face {
-  font-family: "Apfel Grotezk";
-  src: url("./assets/fonts/ApfelGrotezk-Regular.woff2") format("woff2");
+  font-family: "Inclusive Sans";
+  src: url("./assets/fonts/InclusiveSans-Variable.woff2") format("woff2");
   font-display: swap;
   font-style: normal;
-  font-weight: 400;
-}
-
-@font-face {
-  font-family: "Apfel Grotezk";
-  src: url("./assets/fonts/ApfelGrotezk-Mittel.woff2") format("woff2");
-  font-display: swap;
-  font-style: normal;
-  font-weight: 500;
-}
-
-@font-face {
-  font-family: "Apfel Grotezk";
-  src: url("./assets/fonts/ApfelGrotezk-Fett.woff2") format("woff2");
-  font-display: swap;
-  font-style: normal;
-  font-weight: 600 700;
+  font-weight: 300 700;
 }
 
 @font-face {
@@ -63,8 +47,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Apfel Grotezk", "Geist", sans-serif;
-  --font-heading: "Apfel Grotezk", "Geist", sans-serif;
+  --font-sans: "Inclusive Sans", "Geist", sans-serif;
+  --font-heading: "Inclusive Sans", "Geist", sans-serif;
   --font-mono: "Geist Mono", monospace;
   --color-app: var(--app-bg);
   --color-background: var(--background);

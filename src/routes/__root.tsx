@@ -15,8 +15,7 @@ import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { headPrefetchScript } from '@/lib/headPrefetch'
 import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
-import textFont from '../assets/fonts/ApfelGrotezk-Regular.woff2'
-import boldFont from '../assets/fonts/ApfelGrotezk-Fett.woff2'
+import textFont from '../assets/fonts/InclusiveSans-Variable.woff2'
 import styles from 'virtual:page-styles'
 
 const STYLES_ID = 'page-styles'
@@ -32,7 +31,6 @@ export const Route = createRootRoute({
     links: [
       // Otherwise it is found only when the first text is laid out, and everything is laid out again when it comes.
       { rel: 'preload', as: 'font', type: 'font/woff2', href: textFont, crossOrigin: 'anonymous' },
-      { rel: 'preload', as: 'font', type: 'font/woff2', href: boldFont, crossOrigin: 'anonymous' },
       { rel: 'icon', type: 'image/png', href: '/favicon-96x96.png', sizes: '96x96' },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
       { rel: 'shortcut icon', href: '/favicon.ico' },
