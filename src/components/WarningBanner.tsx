@@ -152,7 +152,8 @@ export default function WarningBanner({ warnings, attribution, now }) {
           <HiExclamationTriangle className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-sm font-semibold">{title}</span>
-            <span className="line-clamp-2 text-xs text-muted-foreground">{levelAndTimes(sorted, now)}</span>
+            {/* As long as it needs to be: a name whose start is cut off reads as in force. */}
+            <span className="block text-xs text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
           </span>
           <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
         </button>

@@ -44,6 +44,20 @@ describe('the line of the warnings', () => {
   })
 })
 
+it('never cuts off when a warning starts', () => {
+  const coming = (headline: string, onset: string) => ({ ...wind, id: headline, headline, onset, expires: '2026-12-27T12:00:00+01:00' })
+  const { html } = banner({
+    warnings: [
+      coming('Extrémně silné sněžení a závěje', '2026-12-26T01:00:00+01:00'),
+      coming('Velmi silný vítr', '2026-12-25T20:00:00+01:00'),
+      coming('Náledí', '2026-12-25T02:00:00+01:00'),
+    ],
+  })
+  const [, classes, times] = html.match(/<span class="([^"]*)">(nízký stupeň[^<]*)</)!
+  expect(times).toContain('závěje od soboty 1:00')
+  expect(classes).not.toMatch(/line-clamp|truncate|overflow/)
+})
+
 it('keeps each date of a warning on one line', () => {
   const { text } = banner({ warnings: [{ ...wind, onset: '2026-12-24T12:00:00Z', expires: '2026-12-25T12:00:00Z' } as typeof wind] })
   expect(text).toMatch(/do 25\.\u00a012\.\u00a0\d+:00$/)
