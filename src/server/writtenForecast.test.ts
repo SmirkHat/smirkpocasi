@@ -147,6 +147,60 @@ describe('words of ČHMÚ', () => {
     expect((await writtenForecastAt(...PEC, WAIT_MS)).map(({ to }) => to.slice(5, 13))).toEqual(['12-26T23'])
   })
 
+  describe('when files hang', () => {
+    let network: typeof fetch
+
+    /** Everything about the offices that match never answers, until it is given up. */
+    function hang(offices: RegExp) {
+      network = globalThis.fetch
+      vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+        if (!offices.test(url)) return network(url, init)
+        return new Promise((_, reject) => {
+          const giveUp = () => reject(init.signal!.reason)
+          if (init.signal!.aborted) giveUp()
+          else init.signal!.addEventListener('abort', giveUp)
+        })
+      })
+      // The real one does not follow the fake clock.
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+        const controller = new AbortController()
+        setTimeout(() => controller.abort(new Error('Timeout')), ms)
+        return controller.signal
+      })
+    }
+
+    afterEach(() => vi.restoreAllMocks())
+
+    it('keeps what arrived, in time for the visitor who waits, and asks only for the rest later', async () => {
+      hang(/RPSC/)
+      const { writtenForecastAt } = await freshModule()
+      const first = writtenForecastAt(...HRADEC, 6000)
+      await vi.advanceTimersByTimeAsync(6000)
+      expect(await first).toHaveLength(3)
+
+      requests = []
+      vi.stubGlobal('fetch', network)
+      vi.setSystemTime(EVENING + 11 * 60_000)
+      await writtenForecastAt(...HRADEC, WAIT_MS)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(requests.map(({ file }) => file).filter((file) => file && !file.includes('RPSC'))).toEqual([])
+    })
+
+    it.each([
+      ['more in front of the others than it asks for at once', 14, 0],
+      ['too many behind the others to wait for them all', 0, 40],
+    ])('keeps what arrived: %s', async (_, before, after) => {
+      const stuck = Array.from({ length: before + after }, (_, index) => `web_pCK1tx_RP${'QX'[index % 2]}${String.fromCharCode(65 + (index >> 1))}_241700.json`)
+      const lines = stuck.map((file) => `<a href="${file}">${file}</a>   24-Dec-2026 16:00   100\n`)
+      replace = (file) => (file ? null : lines.slice(0, before).join('') + recorded('index.html') + lines.slice(before).join(''))
+      hang(/RP[QX]/)
+      const { writtenForecasts } = await freshModule()
+      const load = writtenForecasts.current().then((entries) => [...entries.keys()].filter((slot) => slot.endsWith('RPHK')), () => [])
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(await load).toHaveLength(5)
+    })
+  })
+
   it('says nothing abroad, and nothing instead of an error when ČHMÚ is down', async () => {
     const { writtenForecastAt } = await freshModule()
     expect(await writtenForecastAt(48.2, 16.37, WAIT_MS)).toEqual([])
