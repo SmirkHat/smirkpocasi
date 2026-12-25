@@ -19,6 +19,12 @@ const IN_THE_MOUNTAINS_FROM_METERS = 500
 /** From this level on people below the mountains should know as well, because they go there. */
 const AVALANCHE_NEARBY = { km: 10, fromLevel: 3 }
 
+/**
+ * The borders are simplified, and they end on the ridge where the mountains go on into Poland: the summit of Sněžka lies
+ * 21 m outside, Harrachov 100 m.
+ */
+const BORDER_TOLERANCE_KM = 1.5
+
 type RegionId = keyof typeof AVALANCHE_REGIONS
 export type Bulletins = Partial<Record<RegionId, Omit<AvalancheReport, 'region' | 'url'>>>
 
@@ -79,7 +85,7 @@ export function avalancheNear(place: Place, bulletins: Bulletins, now: number): 
     const bulletin = currentBulletin(bulletins, id, now)
     if (!bulletin) continue
     const km = kmOutside(place, AVALANCHE_BORDERS[id])
-    const isInMountains = km === 0 && place.elevation >= IN_THE_MOUNTAINS_FROM_METERS
+    const isInMountains = km <= BORDER_TOLERANCE_KM && place.elevation >= IN_THE_MOUNTAINS_FROM_METERS
     if (!isInMountains && !(km <= AVALANCHE_NEARBY.km && bulletin.level >= AVALANCHE_NEARBY.fromLevel)) continue
     return { region: AVALANCHE_REGIONS[id].name, url: AVALANCHE_REGIONS[id].url, ...bulletin }
   }
@@ -89,5 +95,5 @@ export function avalancheNear(place: Place, bulletins: Bulletins, now: number): 
 /** Nobody is sent up for the sun into mountains with an avalanche danger that asks for experience. */
 export function hasAvalancheDanger(station: Station, bulletins: Bulletins, now: number) {
   return (Object.keys(AVALANCHE_REGIONS) as RegionId[]).some((id) =>
-    (currentBulletin(bulletins, id, now)?.level ?? 0) >= AVALANCHE_NEARBY.fromLevel && kmOutside(station, AVALANCHE_BORDERS[id]) === 0)
+    (currentBulletin(bulletins, id, now)?.level ?? 0) >= AVALANCHE_NEARBY.fromLevel && kmOutside(station, AVALANCHE_BORDERS[id]) <= BORDER_TOLERANCE_KM)
 }
