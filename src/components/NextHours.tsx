@@ -59,6 +59,12 @@ function labelVisibility(index: number, count: number, wettest: number) {
   return cn(phone, middle, '@min-[960px]:block');
 }
 
+/** How many hours after the start of an hour the sun rises or sets. Around midnight that may be on the other day. */
+function hoursUntil(minute: number, clock: number) {
+  const hours = minute / 60 - clock;
+  return hours - Math.round(hours / 24) * 24;
+}
+
 /** From when to when it is dark, in hours from the left edge, to the minute of sunset and sunrise. */
 function nightSpans(hours: HourlyPoint[], timeZone: string, sunrise: number | null, sunset: number | null) {
   const spans: Array<[number, number]> = [];
@@ -67,9 +73,9 @@ function nightSpans(hours: HourlyPoint[], timeZone: string, sunrise: number | nu
     const clock = hourOfDay(hour.time, timeZone);
     const dark = isNightHour(clock, sunrise, sunset);
     if (dark === (start != null)) return;
-    if (dark) start = index ? index + (sunset! - clock * 60) / 60 : -DUSK;
+    if (dark) start = index ? index + hoursUntil(sunset!, clock) : -DUSK;
     else {
-      spans.push([start!, index + (sunrise! - clock * 60) / 60]);
+      spans.push([start!, index + hoursUntil(sunrise!, clock)]);
       start = null;
     }
   });

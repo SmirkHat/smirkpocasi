@@ -49,3 +49,11 @@ it('stays with the forecast where nothing is measured today', () => {
   // Just after midnight the last day is measured already.
   expect(rainTexts({ total: 6.7, past: 0, measured: null }, 3)).toEqual({ today: ['6,7 mm'], lastDay: ['asi 3 mm', `do 13:00 ${CREDIT}`] })
 })
+
+it('says in words when the sun does not set or does not rise', () => {
+  const sun = (sunrise: number, sunset: number) =>
+    renderToString(<CurrentDetails sunrise={sunrise} sunset={sunset} timeZone="Europe/Oslo" now={UNTIL} />).match(/Slunce<\/dt>.*?<\/dd>/)![0].replace(/<[^>]+>/g, ' ')
+  expect(sun(0, 1440)).toMatch(/nezapadá +polární den/)
+  expect(sun(0, 0)).toMatch(/nevychází +polární noc/)
+  expect(sun(177, 1442)).toMatch(/02:57–00:02 +východ a západ/)
+})

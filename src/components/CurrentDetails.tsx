@@ -71,6 +71,15 @@ function rainTotal(total, currentRain) {
   return isRaining && total < 0.05 ? 'pod 0,1 mm' : formatPrecipitation(total);
 }
 
+/** Beyond the polar circle the sun may stay up or down all day; the same midnight twice would say neither. */
+function sunWords(sunrise: number | null, sunset: number | null) {
+  if (sunrise !== null && sunset !== null) {
+    if (sunrise === sunset) return { value: 'nevychází', note: 'polární noc' }
+    if (sunset - sunrise >= 24 * 60) return { value: 'nezapadá', note: 'polární den' }
+  }
+  return { value: `${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`, note: 'východ a západ' }
+}
+
 function Detail({
   label,
   value,
@@ -236,7 +245,7 @@ export default function CurrentDetails({
           <Detail label="UV index" value={formatUvIndex(uvIndex)} note={uvLevel(uvIndex)}>
             <FieldSources label="UV index" formatValue={formatUvIndex} sources={fieldSources?.uvIndex} />
           </Detail>
-          <Detail label="Slunce" value={`${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`} note="východ a západ">
+          <Detail label="Slunce" {...sunWords(sunrise, sunset)}>
             {/* Both times come from the same one. */}
             <FieldSources label="Východ slunce" formatValue={formatSunTime} sources={fieldSources?.sunrise} />
           </Detail>
