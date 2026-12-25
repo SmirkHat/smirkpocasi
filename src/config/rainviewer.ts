@@ -1,4 +1,3 @@
-export const RAINVIEWER_RECOLOR_SOURCE_SCHEME = 2;
 export const SMIRKHAT_RAINVIEWER_COLOR_SCHEME = {
   value: 'smirkhat',
   name: 'SmirkHat.org',

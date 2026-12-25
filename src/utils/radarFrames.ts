@@ -14,11 +14,10 @@ export type RadarFrame = {
   run?: number
   /** ČHMÚ: the one image of this moment. */
   url?: string
-  /** Computed on this device from the last measured frame by moving it. */
+  /** The last measured frame, moved on with the wind on this device. */
   extrapolated?: boolean
   shiftLat?: number
   shiftLon?: number
-  motionMethod?: string
 }
 
 const STEP_MS = 10 * 60 * 1000

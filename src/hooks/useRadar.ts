@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RADAR_SOURCES, type RadarSource } from '../config/radar'
-import { buildExtrapolatedRainviewerFrames, estimateRainviewerMotion } from '../utils/radarExtrapolate'
+import { estimateMotion, moveFrame } from '../utils/radarExtrapolate'
 import {
   isCurrent,
   isForecast,
@@ -86,8 +86,7 @@ export function useRadarEstimate(
   pictureShown: boolean,
   { lat, lon }: { lat: number; lon: number },
 ) {
-  const measured = useMemo(() => measuredPart(radar?.frames ?? []), [radar])
-  const last = measured.at(-1)
+  const last = measuredPart(radar?.frames ?? []).at(-1)
   const lastId = last?.id
   const estimated = radar?.frames.some((frame) => frame.extrapolated && frame.id.startsWith(`${lastId}+`))
   const needed = radar?.source === 'rainviewer' && pictureShown && !estimated
@@ -95,18 +94,17 @@ export function useRadarEstimate(
   useEffect(() => {
     if (!needed) return undefined
     let alive = true
-    const [previous, latest] = [measured.at(-2) ?? last, last]
     whenIdle(async () => {
       if (!alive) return
-      const motion = await estimateRainviewerMotion(previous, latest, lat, lon)
-      if (!alive) return
-      const estimate = buildExtrapolatedRainviewerFrames(latest, motion).map((frame) => ({ ...frame, id: `${lastId}+${frame.lead}` }))
+      const motion = await estimateMotion(lat, lon).catch(() => null)
+      if (!alive || !motion) return
+      const estimate = moveFrame(last, motion)
       setRadar((current) => (current?.source === 'rainviewer' ? { ...current, frames: [...measuredPart(current.frames), ...estimate] } : current))
     })
     return () => {
       alive = false
     }
-    // The estimate depends on the last two pictures and the place, not on every new frame list.
+    // The estimate depends on the last picture and the place, not on every new frame list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastId, lat, lon, needed, setRadar])
 }

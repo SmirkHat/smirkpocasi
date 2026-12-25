@@ -117,11 +117,6 @@ function statusLabel(frame, status, now) {
   return frameAgeLabel(frame, now);
 }
 
-function extrapolationNote(frame) {
-  if (!frame?.extrapolated) return undefined;
-  return frame.motionMethod === 'wind700' ? 'Odhad posunu srážek podle větru ve výšce' : 'Odhad posunu srážek podle posledních snímků';
-}
-
 function rememberSource(source) {
   try {
     localStorage.setItem(RADAR_SOURCE_KEY, source);
@@ -412,7 +407,7 @@ export default function RadarMap({ location, fullscreen = false }) {
               <button
                 type="button"
                 className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
-                title={extrapolationNote(activeFrame) ?? 'Zpátky na poslední měření'}
+                title={activeFrame.extrapolated ? 'Odhad posunu srážek podle větru ve výšce' : 'Zpátky na poslední měření'}
                 onClick={() => showFrame(observationIndex)}
               >
                 <span className="block text-sm font-semibold tabular-nums leading-tight">{formatTime(new Date(activeFrame.timeMs), timeZone)}</span>
