@@ -1,5 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { PROVIDERS } from '../config/providers'
 import BenchmarkPage, { ArchiveConsensusNote } from './BenchmarkPage'
 
 const answer = vi.hoisted(() => ({ consensusChangedAt: null as number | null }))
@@ -39,4 +40,12 @@ it('says that the consensus of the archive is not the one of the website', () =>
   const note = 'Konsenzus archivu tvoří každý měsíc stejných deset modelů, aby šly měsíce porovnat. Na webu dnes některé z nich nahradily novější.'
   expect(renderToString(<ArchiveConsensusNote />)).toContain(note)
   expect(page(null)).not.toContain('Konsenzus archivu')
+})
+
+it('tells the run of C-LAEF in the forecast from its ensemble, which is only measured', () => {
+  const single = PROVIDERS.find(({ id }) => id === 'claef')!
+  expect(single.enabled).toBe(true)
+  const text = page(null)
+  expect(text).toContain('ansámbl C-LAEF: GeoSphere Austria')
+  expect(text).toContain(`Do předpovědi na webu zatím nevstupují. Jednotlivý běh C-LAEF, v tabulce „${single.name}“, v ní už je.`)
 })

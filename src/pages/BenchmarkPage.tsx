@@ -542,7 +542,7 @@ export default function BenchmarkPage() {
           <Methodology />
 
           <p className="mb-4 text-xs text-muted-foreground">
-            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Předpověď MOSMIX: Deutscher Wetterdienst (CC BY 4.0, opendata.dwd.de), ansámbl C-LAEF: GeoSphere Austria (CC BY 4.0, data.hub.geosphere.at). Do předpovědi na webu zatím nevstupují. Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
+            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Předpověď MOSMIX: Deutscher Wetterdienst (CC BY 4.0, opendata.dwd.de), ansámbl C-LAEF: GeoSphere Austria (CC BY 4.0, data.hub.geosphere.at). Do předpovědi na webu zatím nevstupují. Jednotlivý běh C-LAEF, v tabulce „GeoSphere C-LAEF“, v ní už je. Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
           </p>
         </div>
       ) : null}
