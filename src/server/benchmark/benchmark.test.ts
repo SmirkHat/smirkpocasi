@@ -332,6 +332,15 @@ describe('sources the page does not merge', () => {
     expect(hourlyValues({ series: [series] }).get(epoch)).toEqual({ temperature: 20, wind: 10, rain: 1 })
   })
 
+  it('keeps DWD MOSMIX out of the consensus and its rain under the end of the hour', () => {
+    const epoch = Date.UTC(2026, 6, 15, 12) / 1000
+    const step = (seconds: number, precipitation: number) => ({ time: new Date(seconds * 1000).toISOString(), temperature: 20, windSpeed: 10, precipitation })
+    for (const id of ['mosmix', 'mosmix_around']) {
+      const series = ownSeries({ id, name: id, weight: 1 }, { steps: [step(epoch, 0.4), step(epoch + HOUR, 0)] })
+      expect(hourlyValues({ series: [series] }).get(epoch)).toEqual({ temperature: 20, wind: 10, rain: 0.4 })
+    }
+  })
+
   it('reads Pirate Weather seconds and m/s', () => {
     const epoch = Date.UTC(2026, 6, 15, 12) / 1000
     const series = ownSeries(

@@ -2,6 +2,7 @@ import { OBSERVATION_SOURCE_IDS } from '../../utils/consensusCore'
 import { extractForecastSeries } from '../../utils/forecastSeries'
 import { buildMergedForecastDays, pragueHourKey } from '../../utils/hourlyForecast'
 import { parsePragueTime } from '../../utils/weatherMath'
+import { isCandidateSource } from './candidates'
 import { RAIN_WINDOW_HOURS } from './config'
 
 const SECONDS_PER_HOUR = 3600
@@ -103,6 +104,7 @@ function numberTimesOrNull(value: unknown, factor: number) {
  * do have a forecast to verify. Kept here so that measuring them does not change what visitors see.
  */
 function benchmarkOnlySeries(provider: { id: string; name: string; weight: number }, raw: any) {
+  if (isCandidateSource(provider.id) && Array.isArray(raw?.steps)) return stepSeries(provider, raw.steps)
   if (provider.id === 'pocasicz' && Array.isArray(raw?.entries)) {
     return stepSeries(
       provider,

@@ -19,6 +19,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 | --- | --- | --- |
 | Snapshot | 01:20, 07:20, 13:20 and 19:20 UTC | Stores each source's hourly forecast for 18 Czech and 3 Slovak stations, using the same parsing and merging as the home page. |
 | Commercial and unofficial sources | 07:20 and 19:20 UTC, Praha and Brno only | Four loads a day per source, because of daily quotas and unclear terms. |
+| Candidate sources | Every snapshot, all stations | Sources that visitors do not get yet, stored to decide their weight from data. Now DWD MOSMIX, twice: with the forecast for the station itself (`mosmix`) and only from the stations around (`mosmix_around`). About 1 MB per snapshot from DWD's open data, no quota. |
 | Measurements | After each snapshot | Czech stations from ČHMÚ's 10-minute feed, which keeps three days, so a short outage loses nothing. Slovak stations from SHMÚ's per-minute feed: temperature and wind at the full hour, a few shared files per hour. Slovak stations get no rain score (the feed has no trustworthy hourly totals) and no archive (SHMÚ publishes no hourly history), and they stay out of the page's headline average until picked one by one. |
 | Scoring | After each snapshot | Adds forecasts whose time has come to the error totals. A row is marked in the same transaction, so nothing is counted twice. |
 | Archive | In the background | Scores Open-Meteo's Previous Runs for the last twelve finished months, one request per station and month, 30 s apart. New months join by themselves. |
@@ -34,6 +35,8 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 - **Not scored:** the shift from current station readings that the home page adds to the first hours. The benchmark's stations are the ones it would be measured against, so the score would only show that a station agrees with itself.
 - **Baseline:** "the same hour on the latest whole day known at issue". A source that does not beat it adds nothing.
 - **Fair comparison:** commercial sources run at two stations only, so "Proti konsenzu" compares each source with the open consensus only on the station-months and leads where that source was measured.
+
+**MOSMIX looks better here than it is.** DWD corrects it with the measurements of its stations, and the benchmark stands on the same ones. `mosmix_around` leaves out every station within 10 km, which is what most places would get. Decide its weight from that line. On 23 and 24 December 2026, the only days whose runs were still online, its temperature was off by 0.5 °C at its own stations and by 0.6 °C between them, no better than the consensus. Its wind is useless away from the station (off by 5 to 6 km/h instead of 3 to 4).
 
 Two consensus lines answer whether the commercial sources help: `consensus` uses every source and exists only at the two stations and two slots above, while `consensus_open` uses open sources and exists in every snapshot.
 
@@ -64,7 +67,7 @@ Forecasts of both that were stored before the start and verified after it join t
 
 ## Terms
 
-Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. Measured data is credited to ČHMÚ on the page, and to SHMÚ Open Data (CC BY 4.0) for the Slovak stations, and the archive to Open-Meteo (CC BY 4.0).
+Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. DWD MOSMIX is CC BY 4.0, source Deutscher Wetterdienst. Measured data is credited to ČHMÚ on the page, and to SHMÚ Open Data (CC BY 4.0) for the Slovak stations, and the archive to Open-Meteo (CC BY 4.0).
 
 ## Storage
 

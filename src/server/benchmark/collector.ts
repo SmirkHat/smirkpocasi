@@ -5,6 +5,7 @@ import { OBSERVATION_SOURCE_IDS } from '../../utils/consensusCore'
 import { fetchProviderValues } from '../fetchProvidersServer'
 import { runLegacyHandler } from '../runLegacyHandler'
 import { backfillArchive } from './archive'
+import { fetchCandidateValues } from './candidates'
 import {
   LIMITED_SOURCE_SLOT_HOURS_UTC,
   LIMITED_SOURCE_STATION_IDS,
@@ -69,14 +70,16 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     (provider) => !OBSERVATION_SOURCE_IDS.has(provider.id) && (limited || isOpenSource(provider)),
   )
   const baseline = await runLegacyHandler(handlerWeather, { lat: String(station.lat), lon: String(station.lon) })
-  const { hourly, utc_offset_seconds: utcOffsetSeconds } = (baseline.ok ? baseline.body : {}) as {
+  const { hourly, utc_offset_seconds: utcOffsetSeconds, elevation } = (baseline.ok ? baseline.body : {}) as {
     hourly?: unknown
     utc_offset_seconds?: number
+    elevation?: number
   }
+  const candidates = await fetchCandidateValues(station, elevation)
 
   const forConsensus: { open: boolean; series: any }[] = []
   inTransaction(db, () => {
-    for (const { provider, result } of answers) {
+    for (const { provider, result } of [...answers, ...candidates]) {
       const value: any = result.status === 'fulfilled' ? result.value : null
       if (value?.providerStatus === 'not-applicable') continue
       const verified = value ? seriesToVerify(provider, value) : null

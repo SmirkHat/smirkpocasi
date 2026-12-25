@@ -56,6 +56,7 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | Open-Meteo | Forecast models and selected historical data | Free, no key | Yes | Already used. Best base for model consensus. Community feedback is consistently positive. |
 | Yr.no / MET Norway | Forecast, weather symbol, cloud layers, fog fraction, UV clear-sky | Free, no key | Proxy recommended | Already used through `handlers/yr.ts` because of User-Agent policy. Uses official MET Norway Locationforecast `complete` JSON, not Yr.no HTML scraping. |
 | Aladin / ČHMÚ mirror | Nowcasting and model data | Free, no key | Proxy used | Already used through `handlers/aladin.ts`; browser CORS was unreliable. |
+| DWD MOSMIX | Station forecasts, 10 days | Free, no key | Proxy | Collected by the benchmark only, see [benchmark.md](benchmark.md). 47 stations in Czechia and Slovakia, 18 kB each, four runs a day, out 75 minutes after the run. CC BY 4.0. |
 | DWD / Brightsky | Observations and DWD data wrapper | Free, no key | Yes | Good future source for station observations near Czech border and ICON context. |
 | ČHMÚ open data | Stations, hydro, radar, lightning, AQI, warnings | Free, no key | Proxy likely | Highest priority for replacing scraping once stable endpoints are confirmed. |
 | AviationWeather / NOAA | METAR, TAF, aviation weather | Free, no key | Proxy | Used through `handlers/aviation.ts`. METAR feeds consensus; TAF is shown in source attribution. |
