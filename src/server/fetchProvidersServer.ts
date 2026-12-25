@@ -134,16 +134,16 @@ const ENSEMBLE_MEAN_FIELDS = [
 const NEVER_SENT: Record<string, string[]> = {
   ecmwf_ifs: ['visibility', 'uv_index'],
   ecmwf_aifs: ['wind_gusts_10m', 'visibility', 'uv_index'],
+  ecmwf_aifs_eps_mean: ['precipitation_probability', 'wind_gusts_10m', 'visibility', 'uv_index'],
   // DWD stopped sending visibility on 30 November 2026.
   icon_seamless: ['visibility', 'uv_index'],
   icon_d2: ['visibility', 'uv_index'],
+  aicon: ['apparent_temperature', 'precipitation_probability', 'weather_code', 'wind_gusts_10m', 'cloud_cover', 'visibility', 'uv_index'],
   icon_eu_eps_mean: ['apparent_temperature', 'dew_point_2m', 'relative_humidity_2m', 'precipitation_probability', 'visibility', 'uv_index'],
   arome: ['precipitation_probability', 'visibility', 'uv_index'],
   arpege: ['precipitation_probability', 'visibility', 'uv_index'],
   ecmwf_ifs_eps_mean: ['precipitation_probability', 'visibility', 'uv_index'],
-  gem: ['visibility', 'uv_index'],
-  gem_geps_mean: ['precipitation_probability', 'wind_gusts_10m', 'visibility', 'uv_index'],
-  gefs025_mean: ['precipitation_probability', 'uv_index'],
+  claef: ['precipitation_probability', 'visibility', 'uv_index'],
   knmi_harmonie: ['precipitation_probability', 'pressure_msl', 'uv_index'],
   dmi_harmonie: ['precipitation_probability', 'uv_index'],
 }
