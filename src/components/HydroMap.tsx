@@ -86,6 +86,8 @@ function StationMarker({ station, theme, selected, onSelect }) {
       pathOptions={style}
       radius={style.radius}
       eventHandlers={{
+        // The list next to the map has the same stations with names. Here each would be one more nameless stop for Tab.
+        add: (event) => event.target.getElement()?.setAttribute('tabindex', '-1'),
         click: (event) => {
           event.originalEvent?.stopPropagation?.()
           onSelect?.(station)
