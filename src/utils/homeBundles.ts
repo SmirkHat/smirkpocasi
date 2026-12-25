@@ -2,6 +2,10 @@ import { distanceMeters } from './locationPolicy'
 
 type Place = { lat?: number | null; lon?: number | null } | null | undefined
 
+export const HOME_CACHE_KEY = 'smirkpocasi:last-home:v2'
+/** Older data is never shown as current: skeleton until fresh numbers arrive. */
+export const INSTANT_MAX_AGE_MS = 5 * 60 * 1000
+
 /** GPS refining a position by a few hundred metres is still the same place: no skeleton flash. */
 const SAME_PLACE_M = 2000
 /** How old an answer can be when it arrives, by the API's own rules (handlers/home.ts). */

@@ -202,7 +202,7 @@ export default function HomePage() {
             staleSince={home.offline ? home.updatedAt : null}
             current={
               showPageSkeleton ? (
-                <CurrentWeatherSkeleton />
+                <CurrentWeatherSkeleton isEarly={!readyLocation} />
               ) : nothingLoaded ? null : (
                 <CurrentWeather
                   info={info}

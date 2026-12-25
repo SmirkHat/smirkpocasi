@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { MapPin, RefreshCw, Umbrella, UmbrellaOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EARLY_HERO } from '@/lib/earlyHero';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { NextHoursSkeleton } from './NextHours';
@@ -90,6 +91,10 @@ const PHOTO_CLASS =
 const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:px-8';
 /** Room for two lines on a phone, so the page does not jump when the sentence replaces its placeholder. */
 const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:min-h-13';
+const PLACE_NAME_CLASS =
+  'min-w-0 text-[clamp(1.375rem,3.5vw,2rem)] font-bold leading-tight tracking-tight text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.55)]';
+const TEMPERATURE_CLASS =
+  'text-[clamp(4rem,13vw,6.5rem)] font-bold leading-none tracking-tighter text-white tabular-nums [text-shadow:0_4px_24px_rgb(0_0_0/0.5)]';
 const PANEL_CLASS = 'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:px-8';
 
 function HeroFrame({ children, ...props }: { children: ReactNode } & React.ComponentProps<'section'>) {
@@ -107,7 +112,7 @@ function PlaceName({ placeName, children }: { placeName: string; children?: Reac
 
   return (
     <div className="flex min-w-0 items-center gap-2">
-      <h1 className="min-w-0 text-[clamp(1.375rem,3.5vw,2rem)] font-bold leading-tight tracking-tight text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.55)]">
+      <h1 className={PLACE_NAME_CLASS}>
         <button
           type="button"
           onClick={openLocationPicker}
@@ -134,14 +139,38 @@ function Placeholder({ className }: { className: string }) {
   return <div className={cn('animate-pulse rounded-md bg-white/15', className)} aria-hidden="true" />;
 }
 
-export function CurrentWeatherSkeleton() {
+/**
+ * A placeholder until the head script writes into it (src/lib/earlyHero.ts), which happens before React runs.
+ * React leaves the content alone, because it is not told about any.
+ */
+function EarlyText({ id, className }: { id: string; className: string }) {
+  return (
+    <p
+      id={id}
+      className={cn('empty:animate-pulse empty:rounded-md empty:bg-white/15', className)}
+      dangerouslySetInnerHTML={{ __html: '' }}
+      suppressHydrationWarning
+    />
+  );
+}
+
+/** `isEarly` until React knows the place: so long the head script may write into it. */
+export function CurrentWeatherSkeleton({ isEarly = false }: { isEarly?: boolean }) {
   return (
     <>
       <div className="flex items-end justify-between gap-4">
-        <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
-        <Placeholder className="size-16 shrink-0 rounded-full sm:size-24" />
+        {isEarly ? (
+          <EarlyText id={EARLY_HERO.temperature} className={cn(TEMPERATURE_CLASS, 'empty:h-[clamp(4rem,13vw,6.5rem)] empty:w-32 sm:empty:w-44')} />
+        ) : (
+          <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
+        )}
+        <Placeholder className="size-[clamp(4.5rem,12vw,7rem)] shrink-0 rounded-full" />
       </div>
-      <Placeholder className="mt-1.5 h-7 w-48" />
+      {isEarly ? (
+        <EarlyText id={EARLY_HERO.note} className="mt-1.5 h-7 text-lg font-semibold text-white empty:w-48 [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]" />
+      ) : (
+        <Placeholder className="mt-1.5 h-7 w-48" />
+      )}
     </>
   );
 }
@@ -214,7 +243,7 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
   return (
     <>
       <div className="flex items-end justify-between gap-4 text-white">
-        <p className="text-[clamp(4rem,13vw,6.5rem)] font-bold leading-none tracking-tighter tabular-nums [text-shadow:0_4px_24px_rgb(0_0_0/0.5)]">
+        <p className={TEMPERATURE_CLASS}>
           <span className="sr-only">Teď </span>
           {formatDegrees(temperature)}
         </p>
@@ -296,7 +325,9 @@ export default function WeatherHero({ location, image, credit, state, staleSince
               ) : null}
             </PlaceName>
           ) : (
-            <Placeholder className="my-2 h-7 w-40 sm:w-52" />
+            <div className="flex min-h-11 items-center">
+              <EarlyText id={EARLY_HERO.place} className={cn(PLACE_NAME_CLASS, 'empty:h-7 empty:w-40 sm:empty:w-52')} />
+            </div>
           )}
           {current}
         </div>

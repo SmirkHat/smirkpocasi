@@ -8,7 +8,9 @@ import {
 } from '@/config/radar'
 import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
 import { DEFAULT_LOCATION, LOCATION_KEY } from '@/store/weatherStore'
+import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS } from '@/utils/homeBundles'
 import { apiUrl, getApiBase } from './apiBase'
+import { earlyHeroScript } from './earlyHero'
 
 const MAX_AGE_MS = 60 * 1000
 
@@ -50,6 +52,13 @@ export function takePrefetched(kind: keyof PrefetchSlots, url: string): Promise<
   return prefetched.response
 }
 
+/** The weather the head script has read before React started, or null. The request itself still waits to be taken. */
+export function earlyHomeAnswer(url: string) {
+  const prefetched = typeof window === 'undefined' ? null : window.__prefetch?.home
+  if (prefetched?.url !== url || Date.now() - prefetched.at > MAX_AGE_MS) return null
+  return prefetched.answer ?? null
+}
+
 /**
  * Starts the first requests while the HTML is still parsing, before the app bundle has even
  * downloaded. The hooks pick the responses up; any failure just means a normal fetch.
@@ -62,13 +71,16 @@ export function takePrefetched(kind: keyof PrefetchSlots, url: string): Promise<
  * set up. The map asks for the same addresses and finds them in the HTTP cache.
  *
  * Has to run as an async module: a classic inline script waits for the stylesheet above it.
+ *
+ * What it learns it also writes into the page, see earlyHero.ts.
  */
 export function headPrefetchScript() {
   return `(()=>{try{
 const slots=window.__prefetch??={};
-const start=(kind,url)=>{if(slots[kind]!==undefined)return;const response=fetch(url);response.catch(()=>{});slots[kind]={url,response,at:Date.now()}};
-const place=(l)=>{
+const start=(kind,url)=>{if(slots[kind]!==undefined)return;const response=fetch(url);response.catch(()=>{});slots[kind]={url,response,at:Date.now()}};${earlyHeroScript({ storageKey: HOME_CACHE_KEY, maxAgeMs: INSTANT_MAX_AGE_MS })}
+const place=(l,isEstimate)=>{
 start('home',${JSON.stringify(apiUrl('/api/home'))}+'?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'full':'compact'));
+try{showEarly(l,isEstimate)}catch{}
 const near=(+l.lat).toFixed(1)+','+(+l.lon).toFixed(1)+':';
 if(Object.keys(JSON.parse(localStorage.getItem(${JSON.stringify(IMAGE_CACHE_KEY)}))||{}).some((key)=>key.startsWith(near)))return;
 start('image',${JSON.stringify(apiUrl('/api/place-image'))}+'?'+new URLSearchParams({lat:l.lat,lon:l.lon,name:l.fullName||l.name||'',version:${JSON.stringify(IMAGE_LOOKUP_VERSION)}}))};
@@ -94,7 +106,7 @@ const permission=navigator.permissions?.query({name:'geolocation'}).catch(()=>nu
 Promise.resolve(permission).then((status)=>{
 if(status?.state==='granted')return;
 start('geo',${JSON.stringify(apiUrl('/api/geo'))});
-return slots.geo?.response.then((r)=>r.ok?r.clone().json():null).then((l)=>{if(l?.accuracy==='ip'&&isFinite(l.lat)&&isFinite(l.lon))place(l)})
+return slots.geo?.response.then((r)=>r.ok?r.clone().json():null).then((l)=>{if(l?.accuracy==='ip'&&isFinite(l.lat)&&isFinite(l.lon))place(l,true)})
 }).catch(()=>{});
 }catch{}})()`
 }

@@ -16,7 +16,15 @@ interface ImportMeta {
 }
 
 /** A missing slot was never asked for; null means the app already took it. */
-type PrefetchSlots = Partial<Record<'home' | 'geo' | 'image' | 'radar', { url: string; response: Promise<Response>; at: number } | null>>
+type PrefetchSlots = Partial<Record<'home' | 'geo' | 'image' | 'radar', Prefetched | null>>
+
+type Prefetched = {
+  url: string
+  response: Promise<Response>
+  at: number
+  /** Only for the weather, once it has arrived. */
+  answer?: { body: any; headers: Headers; receivedAt: number }
+}
 
 interface Window {
   /** Filled by the inline head script, see src/lib/headPrefetch.ts. */
