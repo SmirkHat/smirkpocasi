@@ -198,6 +198,7 @@ export default function HomePage() {
             location={readyLocation}
             image={placeImage}
             credit={photoCredit(placeImage)}
+            now={now}
             state={showPageSkeleton ? 'loading' : nothingLoaded ? 'failed' : 'ready'}
             staleSince={home.offline ? home.updatedAt : null}
             current={

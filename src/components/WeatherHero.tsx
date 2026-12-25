@@ -10,6 +10,7 @@ import { useWeatherStore } from '../store/weatherStore';
 import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy';
 import type { RainOutlook } from '../utils/rainOutlook';
+import { sunElevation } from '../utils/sunElevation';
 import { HERO_IMAGE_SIZES, heroImageSources } from '../utils/wikimediaThumb';
 
 function CreditLine({ image, credit }) {
@@ -20,7 +21,7 @@ function CreditLine({ image, credit }) {
 
   return (
     <a
-      className="absolute top-2.5 right-2.5 z-1 max-w-[min(70%,18rem)] rounded-md bg-black/60 px-1.5 py-1 text-[0.6875rem] leading-snug text-white/90 no-underline hover:underline hover:underline-offset-2 sm:top-3 sm:right-3"
+      className="absolute top-0 right-0 z-1 max-w-[min(70%,18rem)] rounded-bl-xl bg-black/60 px-3 py-1.5 text-[0.6875rem] leading-snug text-white/90 no-underline hover:underline hover:underline-offset-2"
       href={image.pageUrl || image.fileUrl}
       rel="noreferrer"
       target="_blank"
@@ -31,8 +32,14 @@ function CreditLine({ image, credit }) {
   );
 }
 
+/** 0 in daylight, 1 once the sun is 7° under the horizon. */
+function darkness({ lat, lon }: { lat?: number; lon?: number }, now: number) {
+  if (lat == null || lon == null) return 0;
+  return Math.min(1, Math.max(0, (2 - sunElevation(now, lat, lon)) / 9));
+}
+
 /** Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. */
-function HeroPhoto({ image, credit }) {
+function HeroPhoto({ image, credit, night }) {
   const [loaded, setLoaded] = useState(false);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -61,13 +68,8 @@ function HeroPhoto({ image, credit }) {
           loaded ? 'opacity-100' : 'opacity-0',
         )}
       />
-      <div
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.1)_0%,rgb(0_0_0/0.45)_35%,rgb(0_0_0/0.72)_75%,var(--card)_100%)] transition-opacity duration-300',
-          loaded ? 'opacity-100' : 'opacity-0',
-        )}
-      />
+      {/* Every photo was taken by day. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-[#070c22]" style={{ opacity: night * 0.55 }} />
       {loaded ? <CreditLine credit={credit} image={image} /> : null}
     </>
   );
@@ -88,6 +90,18 @@ const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-
 const PHOTO_CLASS =
   'relative flex min-h-56 flex-col justify-end bg-[linear-gradient(150deg,var(--card)_0%,var(--app-bg)_50%,var(--card)_100%)] sm:min-h-72 lg:min-h-80';
 const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:px-8';
+/**
+ * Dark enough for white text on a white photo (WCAG AA): 3:1 from the first line of the name, 4.5:1 for the small
+ * line at the bottom. It belongs to the text and not to the photo, because a name of two lines starts higher.
+ */
+const SCRIM_CLASS =
+  'pointer-events-none absolute inset-0 -z-1 bg-[linear-gradient(180deg,transparent,rgb(0_0_0/0.47)_3.5rem,rgb(0_0_0/0.62)_calc(100%-3.5rem),var(--card))]';
+const PLACE_NAME_CLASS =
+  'min-w-0 text-[clamp(1.375rem,3.5vw,2rem)] font-bold leading-tight tracking-tight text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.45)]';
+/** Moved left by the empty space in front of a digit of this size, so it lines up with the name. */
+const TEMPERATURE_CLASS =
+  '-ml-[0.045em] font-temperature text-[clamp(5rem,14vw,7rem)] font-semibold leading-[0.95] tracking-[-0.055em] text-white tabular-nums [font-synthesis:none] [text-shadow:0_2px_24px_rgb(0_0_0/0.35)]';
+const ICON_SIZE_CLASS = 'size-[clamp(5rem,14vw,7rem)]';
 /** Room for two lines on a phone, so the page does not jump when the sentence replaces its placeholder. */
 const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:min-h-13';
 const PANEL_CLASS = 'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:px-8';
@@ -106,8 +120,9 @@ function PlaceName({ placeName, children }: { placeName: string; children?: Reac
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
 
   return (
-    <div className="flex min-w-0 items-center gap-2">
-      <h1 className="min-w-0 text-[clamp(1.375rem,3.5vw,2rem)] font-bold leading-tight tracking-tight text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.55)]">
+    // Above the temperature, whose tall line would take the lower part of the button away from the finger.
+    <div className="relative z-1 flex min-w-0 items-center gap-2">
+      <h1 className={PLACE_NAME_CLASS}>
         <button
           type="button"
           onClick={openLocationPicker}
@@ -138,8 +153,8 @@ export function CurrentWeatherSkeleton() {
   return (
     <>
       <div className="flex items-end justify-between gap-4">
-        <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
-        <Placeholder className="size-16 shrink-0 rounded-full sm:size-24" />
+        <Placeholder className="h-[calc(clamp(5rem,14vw,7rem)*0.95)] w-32 sm:w-44" />
+        <Placeholder className={cn(ICON_SIZE_CLASS, 'shrink-0 rounded-full')} />
       </div>
       <Placeholder className="mt-1.5 h-7 w-48" />
     </>
@@ -214,13 +229,13 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
   return (
     <>
       <div className="flex items-end justify-between gap-4 text-white">
-        <p className="text-[clamp(4rem,13vw,6.5rem)] font-bold leading-none tracking-tighter tabular-nums [text-shadow:0_4px_24px_rgb(0_0_0/0.5)]">
+        <p className={TEMPERATURE_CLASS}>
           <span className="sr-only">Teď </span>
           {formatDegrees(temperature)}
         </p>
         <WeatherIcon
           aria-hidden="true"
-          className="size-[clamp(4.5rem,12vw,7rem)] shrink-0 drop-shadow-[0_4px_20px_rgb(0_0_0/0.5)]"
+          className={cn(ICON_SIZE_CLASS, 'shrink-0 drop-shadow-[0_2px_12px_rgb(0_0_0/0.35)]')}
         />
       </div>
 
@@ -264,11 +279,12 @@ export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources
  * component for every state of the page: a hero of its own for each would take the place name away in the moment when
  * the closing dialog gives the keyboard focus back to it.
  */
-export default function WeatherHero({ location, image, credit, state, staleSince = null, current, children }: {
+export default function WeatherHero({ location, image, credit, now, state, staleSince = null, current, children }: {
   /** Null until the saved place has been read. */
   location?: any
   image?: any
   credit?: string | null
+  now: number
   state: 'loading' | 'failed' | 'ready'
   /** Set when the last request failed and these are saved numbers. */
   staleSince?: string | null
@@ -284,8 +300,9 @@ export default function WeatherHero({ location, image, credit, state, staleSince
   return (
     <HeroFrame aria-busy={isLoading || undefined} aria-label={isLoading ? 'Načítání aktuálního počasí' : `Počasí pro ${placeName}`}>
       <div className={PHOTO_CLASS}>
-        {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} /> : null}
+        {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} night={darkness(location ?? {}, now)} /> : null}
         <div className={PHOTO_TEXT_CLASS}>
+          <div className={SCRIM_CLASS} aria-hidden="true" />
           {location ? (
             <PlaceName placeName={placeName}>
               {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
