@@ -1,47 +1,29 @@
-const RAINVIEWER_URL = 'https://api.rainviewer.com/public/weather-maps.json';
-const CACHE_TTL = 10 * 60 * 1000;
+import { createDataset } from '../src/server/dataset';
 
-let cachedPayload = null;
-let cachedAt = 0;
-let pendingRequest = null;
+const RAINVIEWER_URL = 'https://api.rainviewer.com/public/weather-maps.json';
+const UPSTREAM_TIMEOUT_MS = 5000;
+
+async function loadCatalog() {
+  const response = await fetch(RAINVIEWER_URL, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(`RainViewer responded with ${response.status}.`);
+  const { host, generated, radar } = await response.json();
+  if (!radar?.past?.length) throw new Error('RainViewer returned no radar frames.');
+  return { host, generated, radar };
+}
+
+const catalog = createDataset({
+  // A picture comes every 10 minutes. Keeping the list for ten more made the newest one up to twice as old.
+  ttlMs: 2 * 60 * 1000,
+  keepOnErrorMs: 30 * 60 * 1000,
+  load: loadCatalog,
+});
 
 export default async function handler(req, res) {
-  const now = Date.now();
-
-  if (cachedPayload && now - cachedAt < CACHE_TTL) {
-    res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=1800');
-    res.status(200).json(cachedPayload);
-    return;
-  }
-
   try {
-    pendingRequest ||= fetch(RAINVIEWER_URL).then(async (response) => {
-      const payload = await response.json();
-      if (!response.ok) {
-        const error: any = new Error('RainViewer request failed.');
-        error.status = response.status;
-        error.payload = payload;
-        throw error;
-      }
-      return payload;
-    });
-
-    const payload = await pendingRequest;
-    cachedPayload = payload;
-    cachedAt = Date.now();
-    pendingRequest = null;
-
-    res.setHeader('Cache-Control', 's-maxage=600, stale-while-revalidate=1800');
-    res.status(200).json(payload);
+    const frames = await catalog.current();
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=120');
+    res.status(200).json(frames);
   } catch (error) {
-    pendingRequest = null;
-
-    if (cachedPayload) {
-      res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=1800');
-      res.status(200).json({ ...cachedPayload, stale: true });
-      return;
-    }
-
-    res.status(error.status || 502).json(error.payload || { error: 'RainViewer je dočasně nedostupný.', detail: error.message });
+    res.status(502).json({ error: 'RainViewer je dočasně nedostupný.', detail: error.message });
   }
 }

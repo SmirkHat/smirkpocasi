@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { IMAGE_CACHE_KEY } from '@/config/placeImage'
+import { RADAR_PAGE_ZOOM, RADAR_SOURCE_KEY, type RadarSource } from '@/config/radar'
 import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
 import { LOCATION_KEY } from '@/store/weatherStore'
+import { framesFromCatalog, latestObservationIndex } from '@/utils/radarFrames'
+import { piecesOf, tilesInView } from '@/utils/radarTiles'
 import { headPrefetchScript, homeUrl, placeImageUrl, takePrefetched } from './headPrefetch'
 
 // What the hooks will ask for: a different URL would mean paying for every request twice.
@@ -14,20 +17,23 @@ type Page = {
   pathname?: string
   permission?: PermissionState | 'unsupported'
   geo?: object
+  radar?: object
 }
 
-async function runScript({ storage = {}, pathname = '/', permission = 'prompt', geo = {} }: Page) {
+async function runScript({ storage = {}, pathname = '/', permission = 'prompt', geo = {}, radar = {} }: Page) {
   const fetched: string[] = []
   vi.stubGlobal('window', {})
   const permissions = permission === 'unsupported' ? undefined : { query: async () => ({ state: permission }) }
-  new Function('window', 'location', 'localStorage', 'navigator', 'fetch', headPrefetchScript())(
+  new Function('window', 'location', 'localStorage', 'navigator', 'innerWidth', 'innerHeight', 'fetch', headPrefetchScript())(
     window,
     { pathname },
     { getItem: (key: string) => storage[key] ?? null },
     { permissions },
+    390,
+    844,
     async (url: string) => {
       fetched.push(url)
-      return Response.json(url.startsWith('/api/geo') ? geo : {})
+      return Response.json(url.startsWith('/api/geo') ? geo : radar)
     },
   )
   await new Promise((resolve) => setTimeout(resolve, 5))
@@ -63,8 +69,45 @@ describe('head prefetch with a saved place', () => {
   })
 
   it('stays quiet on other pages and never throws on broken storage', async () => {
-    expect(await runScript({ storage: saved, pathname: '/radar' })).toEqual([])
+    expect(await runScript({ storage: saved, pathname: '/hydro' })).toEqual([])
     expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual([])
+  })
+})
+
+describe('head prefetch on the radar page', () => {
+  const tileList = { host: 'https://tiles.test', radar: { past: [{ time: 600, path: '/a' }, { time: 1200, path: '/b' }], nowcast: [{ time: 1800, path: '/c' }] } }
+  const imageList = {
+    frames: [
+      { id: 'h', type: 'history', time: '2026-12-24T22:15:00Z', url: '/api/chmi-radar?action=image&file=h' },
+      { id: 'f', type: 'nowcast', time: '2026-12-24T22:25:00Z', url: '/api/chmi-radar?action=image&file=f' },
+    ],
+  }
+
+  /** What the map itself will ask for first. */
+  function newestPictures(source: RadarSource, catalog: object, place: { lat: number; lon: number }) {
+    const frames = framesFromCatalog(source, catalog)
+    const newest = frames[latestObservationIndex(frames)]
+    if (source === 'chmi') return [newest.url]
+    return piecesOf(newest, tilesInView(place, RADAR_PAGE_ZOOM, 390, 844), place).map(({ url }) => url)
+  }
+
+  it.each([
+    [undefined, 'librewxr', '/api/librewxr', tileList],
+    ['librewxr', 'librewxr', '/api/librewxr', tileList],
+    ['rainviewer', 'rainviewer', '/api/rainviewer', tileList],
+    ['chmi', 'chmi', '/api/chmi-radar?action=frames', imageList],
+  ] as const)('with %s chosen loads the list and exactly the pictures the map shows first', async (stored, source, list, catalog) => {
+    for (const place of [{ lat: 50.0755, lon: 14.4 }, { lat: 49.195, lon: 16.607 }, { lat: -33.87, lon: 151.21 }]) {
+      const storage = { [LOCATION_KEY]: JSON.stringify(place), ...(stored ? { [RADAR_SOURCE_KEY]: stored } : {}) }
+      const [first, ...pictures] = await runScript({ storage, pathname: '/radar', radar: catalog })
+      expect(first).toBe(list)
+      expect(pictures.sort()).toEqual(newestPictures(source, catalog, place).sort())
+    }
+  })
+
+  it('looks at the default place until there is another, and survives a list without pictures', async () => {
+    expect((await runScript({ pathname: '/radar', radar: tileList })).length).toBeGreaterThan(1)
+    expect(await runScript({ pathname: '/radar', radar: { radar: { past: [] } } })).toEqual(['/api/librewxr'])
   })
 })
 

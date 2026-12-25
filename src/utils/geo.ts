@@ -8,13 +8,24 @@ export const HYDRO_COVERAGE_REGIONS = [
   { latMin: 45.7, latMax: 47.9, lonMin: 5.8, lonMax: 10.6 },
 ];
 
-/** CHMI MAX_Z composite footprint (EPSG:4326) for radar ImageOverlay. */
+/** Corners of the whole 680×460 px ČHMÚ radar image (EPSG:3857), from their radar documentation. */
 export const CHMI_RADAR_BOUNDS = {
   latMin: 48.047,
   latMax: 52.167,
   lonMin: 11.267,
   lonMax: 20.77
 };
+
+/** Only this part of it is a map. The strips above and right of it are side views of the storms. */
+export const CHMI_RADAR_MAP_BOUNDS = {
+  latMin: 48.047,
+  latMax: 51.458,
+  lonMin: 11.267,
+  lonMax: 19.624
+};
+
+/** Where the map is in the image, in pixels. */
+export const CHMI_RADAR_IMAGE = { left: 0, top: 82, width: 598, height: 378 };
 
 /** Reject CHMI station hits farther than this even inside the bbox. */
 export const CHMI_MAX_STATION_KM = 150;
@@ -39,5 +50,5 @@ export function locationInChmiRadarCoverage(location) {
   const lat = Number(location?.lat);
   const lon = Number(location?.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
-  return pointInBounds(lat, lon, CHMI_RADAR_BOUNDS);
+  return pointInBounds(lat, lon, CHMI_RADAR_MAP_BOUNDS);
 }

@@ -1,75 +1,46 @@
-const HISTORY_INDEX_URL = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/maxz/png_masked/';
-const HISTORY_FILE_BASE = HISTORY_INDEX_URL;
-const FORECAST_INDEX_URL = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/fct_maxz/png_masked/';
-const FORECAST_FILE_BASE = FORECAST_INDEX_URL;
-const HISTORY_HOURS = 3;
-const FILE_RE = /^pacz2gmaps3\.z_max3d\.(\d{8})\.(\d{4})\.0\.png$/;
-const FORECAST_TAR_RE = /^pacz2gmaps3\.fct_z_max\.(\d{8})\.(\d{4})\.ft60s10\.tar$/;
-const FORECAST_PNG_RE = /^pacz2gmaps3\.fct_z_max\.(\d{8})\.(\d{4})\.(\d+)\.png$/;
+import { createDataset } from '../src/server/dataset';
 
-// Whole-image bounds from ČHMÚ radar documentation (EPSG:4326 for Leaflet ImageOverlay).
-export const CHMI_RADAR_BOUNDS = [
+const HISTORY_URL = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/maxz/png_masked/';
+const FORECAST_URL = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/fct_maxz/png_masked/';
+const HISTORY_HOURS = 3;
+const FORECAST_LEADS_MIN = [10, 20, 30, 40, 50, 60];
+const STEP_MS = 5 * 60 * 1000;
+/** Without a picture from the last half hour the radar is out of order and the map should use another source. */
+const NEWEST_MAX_AGE_STEPS = 6;
+const UPSTREAM_TIMEOUT_MS = 8000;
+const FILE_RE = /^pacz2gmaps3\.z_max3d\.\d{8}\.\d{4}\.0\.png$/;
+const FORECAST_PNG_RE = /^pacz2gmaps3\.fct_z_max\.(\d{8})\.(\d{4})\.(\d{1,2})\.png$/;
+
+/**
+ * Corners of the whole image, from ČHMÚ's radar documentation. Only a part of it is a map: above and right of it are
+ * side views of the storms. The client cuts the map out (CHMI_RADAR_IMAGE in src/utils/geo.ts).
+ */
+const IMAGE_BOUNDS = [
   [48.047, 11.267],
   [52.167, 20.77]
 ];
 
-let framesCache = null;
-let framesCacheAt = 0;
-const FRAMES_CACHE_TTL = 60 * 1000;
+/** Files never change once published. Enough for three hours of measurements and forecasts, about 9 MB. */
+const MAX_IMAGES = 260;
+const images = new Map<string, Buffer>();
+const pendingDownloads = new Map<string, Promise<void>>();
 
-let forecastBundle = null;
-let forecastBundleAt = 0;
-let pendingBundle = null;
-const FORECAST_CACHE_TTL = 60 * 1000;
-/** A missing image may ask for a newer bundle, but not on every request: each one downloads a whole archive. */
-const FORCED_RELOAD_MIN_AGE = 10 * 1000;
-
-function parseTimestamp(datePart, timePart) {
-  const year = Number(datePart.slice(0, 4));
-  const month = Number(datePart.slice(4, 6)) - 1;
-  const day = Number(datePart.slice(6, 8));
-  const hour = Number(timePart.slice(0, 2));
-  const minute = Number(timePart.slice(2, 4));
-  return Date.UTC(year, month, day, hour, minute, 0);
+/** `20261224.2215` in UTC, as ČHMÚ writes it in file names. */
+function stampOf(timeMs: number) {
+  const digits = new Date(timeMs).toISOString().replace(/\D/g, '');
+  return `${digits.slice(0, 8)}.${digits.slice(8, 12)}`;
 }
 
-function parseHistoryIndex(html) {
-  const matches = [...html.matchAll(/href="(pacz2gmaps3\.z_max3d\.\d{8}\.\d{4}\.0\.png)"/g)];
-  const seen = new Set();
-  const frames = [];
-
-  for (const match of matches) {
-    const file = match[1];
-    if (seen.has(file)) continue;
-    seen.add(file);
-
-    const parts = file.match(FILE_RE);
-    if (!parts) continue;
-
-    const timeMs = parseTimestamp(parts[1], parts[2]);
-    frames.push({
-      id: `h-${Math.floor(timeMs / 1000)}`,
-      type: 'history',
-      time: new Date(timeMs).toISOString(),
-      lead: 0,
-      file
-    });
-  }
-
-  frames.sort((a, b) => a.time.localeCompare(b.time));
-  return frames;
+function timeOf(day: string, time: string) {
+  return Date.parse(`${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}T${time.slice(0, 2)}:${time.slice(2)}:00Z`);
 }
 
-function latestForecastTar(html) {
-  const matches = [...html.matchAll(/href="(pacz2gmaps3\.fct_z_max\.\d{8}\.\d{4}\.ft60s10\.tar)"/g)];
-  const files = [...new Set(matches.map((match) => match[1]))].filter((file) => FORECAST_TAR_RE.test(file));
-  files.sort();
-  return files.at(-1) || null;
-}
+const observationFile = (timeMs: number) => `pacz2gmaps3.z_max3d.${stampOf(timeMs)}.0.png`;
+const forecastFile = (computedMs: number, lead: number) => `pacz2gmaps3.fct_z_max.${stampOf(computedMs + lead * 60000)}.${lead}.png`;
 
 /** Minimal USTAR reader — enough for ČHMÚ forecast PNG bundles. */
-function extractTarPngs(buffer) {
-  const files = new Map();
+function extractTarPngs(buffer: Buffer) {
+  const files = new Map<string, Buffer>();
   let offset = 0;
 
   while (offset + 512 <= buffer.length) {
@@ -94,184 +65,112 @@ function extractTarPngs(buffer) {
   return files;
 }
 
-function buildForecastFrames(pngFiles) {
-  const frames = [];
-
-  for (const file of pngFiles.keys()) {
-    const parts = file.match(FORECAST_PNG_RE);
-    if (!parts) continue;
-
-    const lead = Number(parts[3]);
-    if (!Number.isFinite(lead) || lead <= 0) continue;
-
-    const timeMs = parseTimestamp(parts[1], parts[2]);
-    frames.push({
-      id: `f-${Math.floor(timeMs / 1000)}-${lead}`,
-      type: 'nowcast',
-      time: new Date(timeMs).toISOString(),
-      lead,
-      file
-    });
-  }
-
-  frames.sort((a, b) => a.lead - b.lead || a.time.localeCompare(b.time));
-  return frames.map((frame) => ({
-    ...frame,
-    // Lead-based URL survives tar rotation; exact filenames go stale within minutes.
-    url: `/api/chmi-radar?action=image&lead=${frame.lead}`
-  }));
+function rememberImage(file: string, image: Buffer) {
+  images.delete(file);
+  images.set(file, image);
+  if (images.size > MAX_IMAGES) images.delete(images.keys().next().value);
 }
 
-async function loadForecastBundle({ force = false } = {}) {
-  const maxAge = force ? FORCED_RELOAD_MIN_AGE : FORECAST_CACHE_TTL;
-  if (forecastBundle && Date.now() - forecastBundleAt < maxAge) return forecastBundle;
-
-  pendingBundle ||= downloadForecastBundle().finally(() => {
-    pendingBundle = null;
-  });
-  return pendingBundle;
+/** Puts the images of one upstream file into memory. Concurrent requests for it share one download. */
+function downloadImages(url: string, unpack: (body: Buffer) => Map<string, Buffer>) {
+  const running = pendingDownloads.get(url);
+  if (running) return running;
+  const download = fetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) })
+    .then(async (response) => {
+      // Not published (yet): the image simply is not in memory afterwards.
+      if (response.status === 404) return;
+      if (!response.ok) throw new Error(`ČHMÚ radar file ${response.status}`);
+      for (const [name, image] of unpack(Buffer.from(await response.arrayBuffer()))) rememberImage(name, image);
+    })
+    .finally(() => pendingDownloads.delete(url));
+  pendingDownloads.set(url, download);
+  return download;
 }
 
-async function downloadForecastBundle() {
-  const indexResponse = await fetch(FORECAST_INDEX_URL, { cache: 'no-store' });
-  if (!indexResponse.ok) throw new Error(`ČHMÚ forecast index ${indexResponse.status}`);
-
-  const tarName = latestForecastTar(await indexResponse.text());
-  if (!tarName) {
-    forecastBundle = { tarName: null, files: new Map(), frames: [] };
-    forecastBundleAt = Date.now();
-    return forecastBundle;
+/** A forecast comes in an archive named by the time it was computed, which is its own time minus the lead. */
+async function loadImage(file: string) {
+  if (!images.has(file)) {
+    const forecast = file.match(FORECAST_PNG_RE);
+    if (forecast) {
+      const computedMs = timeOf(forecast[1], forecast[2]) - Number(forecast[3]) * 60000;
+      await downloadImages(`${FORECAST_URL}pacz2gmaps3.fct_z_max.${stampOf(computedMs)}.ft60s10.tar`, extractTarPngs);
+    } else {
+      await downloadImages(`${HISTORY_URL}${file}`, (body) => new Map([[file, body]]));
+    }
   }
+  const image = images.get(file);
+  if (image) rememberImage(file, image);
+  return image ?? null;
+}
 
-  if (forecastBundle?.tarName === tarName && forecastBundle.files.size) {
-    forecastBundleAt = Date.now();
-    return forecastBundle;
+/**
+ * ČHMÚ publishes a picture every five minutes under a predictable name. Asking for the newest one directly takes a tenth
+ * of a second; the directory listings weigh 330 kB each and took up to two seconds.
+ */
+async function newestObservationTime() {
+  const latestStep = Math.floor(Date.now() / STEP_MS) * STEP_MS;
+  for (let steps = 0; steps <= NEWEST_MAX_AGE_STEPS; steps += 1) {
+    const timeMs = latestStep - steps * STEP_MS;
+    if (await loadImage(observationFile(timeMs))) return timeMs;
   }
+  throw new Error('ČHMÚ has not published a radar picture for half an hour.');
+}
 
-  const tarResponse = await fetch(`${FORECAST_FILE_BASE}${tarName}`, { cache: 'no-store' });
-  if (!tarResponse.ok) throw new Error(`ČHMÚ forecast tar ${tarResponse.status}`);
+async function newestForecast(observedMs: number) {
+  for (const computedMs of [observedMs, observedMs - STEP_MS]) {
+    if (await loadImage(forecastFile(computedMs, FORECAST_LEADS_MIN[0]))) {
+      return FORECAST_LEADS_MIN.map((lead) => ({ file: forecastFile(computedMs, lead), lead, timeMs: computedMs + lead * 60000 }));
+    }
+  }
+  return [];
+}
 
-  const files = extractTarPngs(Buffer.from(await tarResponse.arrayBuffer()));
-  forecastBundle = {
-    tarName,
-    files,
-    frames: buildForecastFrames(files)
+function frame(type: 'history' | 'nowcast', timeMs: number, lead: number, file: string) {
+  return {
+    id: type === 'history' ? `h-${timeMs / 1000}` : `f-${timeMs / 1000}-${lead}`,
+    type,
+    time: new Date(timeMs).toISOString(),
+    lead,
+    file,
+    url: `/api/chmi-radar?action=image&file=${encodeURIComponent(file)}`
   };
-  forecastBundleAt = Date.now();
-  return forecastBundle;
 }
 
-async function listHistoryFrames() {
-  const response = await fetch(HISTORY_INDEX_URL, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`ČHMÚ radar index ${response.status}`);
-
-  const html = await response.text();
-  const all = parseHistoryIndex(html);
-  const cutoff = Date.now() - HISTORY_HOURS * 60 * 60 * 1000;
-  const recent = all.filter((frame) => new Date(frame.time).getTime() >= cutoff);
-  return (recent.length ? recent : all.slice(-24)).map((frame) => ({
-    ...frame,
-    url: `/api/chmi-radar?action=image&file=${encodeURIComponent(frame.file)}`
-  }));
-}
-
-async function listFrames() {
-  if (framesCache && Date.now() - framesCacheAt < FRAMES_CACHE_TTL) {
-    return framesCache;
+async function loadFrames() {
+  const newestMs = await newestObservationTime();
+  const history = [];
+  for (let timeMs = newestMs - HISTORY_HOURS * 60 * 60 * 1000; timeMs <= newestMs; timeMs += STEP_MS) {
+    history.push(frame('history', timeMs, 0, observationFile(timeMs)));
   }
-
-  const [history, forecast] = await Promise.all([
-    listHistoryFrames(),
-    loadForecastBundle().then((bundle) => bundle.frames).catch(() => [])
-  ]);
-
-  const frames = [...history, ...forecast];
-  framesCache = frames;
-  framesCacheAt = Date.now();
-  return frames;
+  const forecast = await newestForecast(newestMs).catch(() => []);
+  return [...history, ...forecast.map(({ file, lead, timeMs }) => frame('nowcast', timeMs, lead, file))];
 }
 
-const TRANSPARENT_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO5W3f0AAAAASUVORK5CYII=',
-  'base64'
-);
+export const chmiRadarFrames = createDataset({ ttlMs: 60 * 1000, keepOnErrorMs: 30 * 60 * 1000, load: loadFrames });
 
-function sendPng(res, buffer, { cacheControl, source }) {
-  res.setHeader('Content-Type', 'image/png');
-  res.setHeader('Cache-Control', cacheControl);
-  res.setHeader('X-Radar-Source', source);
-  res.statusCode = 200;
-  res.end(buffer);
-}
-
-async function findForecastByLead(lead, { force = false } = {}) {
-  const bundle = await loadForecastBundle({ force });
-  for (const [name, buffer] of bundle.files) {
-    const parts = name.match(FORECAST_PNG_RE);
-    if (parts && Number(parts[3]) === lead) return buffer;
-  }
-  return null;
-}
-
-async function proxyImage(req, res) {
+async function sendImage(req, res) {
+  // Pages opened before this version ask for a forecast by its lead time, and what that means changes every five minutes.
   const lead = Number(req.query.lead);
-  if (Number.isFinite(lead) && lead > 0) {
-    let buffer = await findForecastByLead(lead);
-    if (!buffer) buffer = await findForecastByLead(lead, { force: true });
-    if (!buffer) {
-      sendPng(res, TRANSPARENT_PNG, { cacheControl: 'no-store', source: 'chmi-opendata-fct-missing' });
-      return;
-    }
-    sendPng(res, buffer, {
-      cacheControl: 'public, max-age=120, s-maxage=180',
-      source: 'chmi-opendata-fct'
-    });
+  const file = lead > 0
+    ? (await chmiRadarFrames.current()).find((candidate) => candidate.lead === lead)?.file
+    : String(req.query.file || '');
+
+  if (!(lead > 0) && !FILE_RE.test(file) && !FORECAST_PNG_RE.test(file)) {
+    res.status(400).json({ error: 'Neplatný název radarového souboru.' });
     return;
   }
 
-  const file = String(req.query.file || '');
-
-  if (FILE_RE.test(file)) {
-    const upstream = await fetch(`${HISTORY_FILE_BASE}${file}`);
-    if (!upstream.ok) {
-      sendPng(res, TRANSPARENT_PNG, { cacheControl: 'no-store', source: 'chmi-opendata-missing' });
-      return;
-    }
-
-    sendPng(res, Buffer.from(await upstream.arrayBuffer()), {
-      cacheControl: 'public, max-age=300, s-maxage=600',
-      source: 'chmi-opendata'
-    });
+  const image = file ? await loadImage(file).catch(() => null) : null;
+  if (!image) {
+    // An empty picture instead of an error would read as "no rain anywhere".
+    res.status(404).json({ error: 'Radarový snímek není k dispozici.' });
     return;
   }
 
-  if (FORECAST_PNG_RE.test(file)) {
-    let bundle = await loadForecastBundle();
-    let buffer = bundle.files.get(file);
-    if (!buffer) {
-      bundle = await loadForecastBundle({ force: true });
-      buffer = bundle.files.get(file);
-    }
-    if (!buffer) {
-      const parts = file.match(FORECAST_PNG_RE);
-      const fileLead = parts ? Number(parts[3]) : NaN;
-      if (Number.isFinite(fileLead) && fileLead > 0) {
-        buffer = await findForecastByLead(fileLead, { force: true });
-      }
-    }
-    if (!buffer) {
-      sendPng(res, TRANSPARENT_PNG, { cacheControl: 'no-store', source: 'chmi-opendata-fct-missing' });
-      return;
-    }
-
-    sendPng(res, buffer, {
-      cacheControl: 'public, max-age=120, s-maxage=180',
-      source: 'chmi-opendata-fct'
-    });
-    return;
-  }
-
-  res.status(400).json({ error: 'Neplatný název radarového souboru.' });
+  res.setHeader('Content-Type', 'image/png');
+  res.setHeader('Cache-Control', lead > 0 ? 'public, max-age=60' : 'public, max-age=10800, immutable');
+  res.statusCode = 200;
+  res.end(image);
 }
 
 export default async function handler(req, res) {
@@ -279,7 +178,7 @@ export default async function handler(req, res) {
 
   try {
     if (action === 'image') {
-      await proxyImage(req, res);
+      await sendImage(req, res);
       return;
     }
 
@@ -288,12 +187,7 @@ export default async function handler(req, res) {
       return;
     }
 
-    const frames = await listFrames();
-    if (!frames.length) {
-      res.status(502).json({ error: 'ČHMÚ neposkytlo žádný použitelný snímek.' });
-      return;
-    }
-
+    const frames = await chmiRadarFrames.current();
     const historyCount = frames.filter((frame) => frame.type === 'history').length;
     const nowcastCount = frames.length - historyCount;
 
@@ -304,7 +198,7 @@ export default async function handler(req, res) {
       generatedAt: new Date().toISOString(),
       historyHours: HISTORY_HOURS,
       forecastMinutes: nowcastCount ? 60 : 0,
-      bounds: CHMI_RADAR_BOUNDS,
+      bounds: IMAGE_BOUNDS,
       attribution: 'Radar: ČHMÚ OpenData (MAX_Z + FCT_MAX_Z)',
       frames
     });

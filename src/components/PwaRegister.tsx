@@ -14,5 +14,10 @@ export function PwaRegister() {
     }
   }, [])
 
+  useEffect(() => {
+    // Older versions kept radar tiles here for a week; no service worker rule deletes them any more.
+    if ('caches' in window) void caches.delete('smirkpocasi-map-tiles').catch(() => false)
+  }, [])
+
   return null
 }

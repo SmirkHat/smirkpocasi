@@ -1,7 +1,14 @@
 import { IMAGE_CACHE_KEY, IMAGE_LOOKUP_VERSION } from '@/config/placeImage'
+import {
+  RADAR_CATALOG_PATHS,
+  RADAR_MAX_NATIVE_ZOOM,
+  RADAR_PAGE_ZOOM,
+  RADAR_SOURCE_KEY,
+  RADAR_TILE_SIZE,
+} from '@/config/radar'
 import { SHOW_FIELD_SOURCES_KEY } from '@/hooks/useShowFieldSources'
-import { LOCATION_KEY } from '@/store/weatherStore'
-import { apiUrl } from './apiBase'
+import { DEFAULT_LOCATION, LOCATION_KEY } from '@/store/weatherStore'
+import { apiUrl, getApiBase } from './apiBase'
 
 const MAX_AGE_MS = 60 * 1000
 
@@ -51,6 +58,9 @@ export function takePrefetched(kind: keyof PrefetchSlots, url: string): Promise<
  * exactly as useLocation would do. With GPS already allowed the estimate is usually thrown away,
  * and a home request costs provider quota, so that case is left to the app.
  *
+ * The radar page gets its list of pictures and the newest ones: on a phone they arrive while the map is still being
+ * set up. The map asks for the same addresses and finds them in the HTTP cache.
+ *
  * Has to run as an async module: a classic inline script waits for the stylesheet above it.
  */
 export function headPrefetchScript() {
@@ -62,9 +72,24 @@ start('home',${JSON.stringify(apiUrl('/api/home'))}+'?lat='+(+l.lat).toFixed(3)+
 const near=(+l.lat).toFixed(1)+','+(+l.lon).toFixed(1)+':';
 if(Object.keys(JSON.parse(localStorage.getItem(${JSON.stringify(IMAGE_CACHE_KEY)}))||{}).some((key)=>key.startsWith(near)))return;
 start('image',${JSON.stringify(apiUrl('/api/place-image'))}+'?'+new URLSearchParams({lat:l.lat,lon:l.lon,name:l.fullName||l.name||'',version:${JSON.stringify(IMAGE_LOOKUP_VERSION)}}))};
-if(location.pathname!=='/')return;
+const radar=(l)=>{
+const base=${JSON.stringify(getApiBase())},paths=${JSON.stringify(RADAR_CATALOG_PATHS)},source=localStorage.getItem(${JSON.stringify(RADAR_SOURCE_KEY)});
+start('radar',base+(paths[source]||paths.librewxr));
+slots.radar?.response.then((r)=>r.ok?r.clone().json():null).then((list)=>{
+if(!list)return;
+const image=list.frames?.findLast((f)=>f.type!=='nowcast');
+const load=(url)=>fetch(url,{priority:'high'}).catch(()=>{});
+if(image)return void load(base+image.url);
+const newest=list.radar.past.at(-1),world=${2 ** RADAR_MAX_NATIVE_ZOOM},shown=${RADAR_TILE_SIZE * 2 ** (RADAR_PAGE_ZOOM - RADAR_MAX_NATIVE_ZOOM)}*2;
+const sin=Math.sin(l.lat*Math.PI/180),x=(+l.lon+180)/360*world,y=(.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*world,w=innerWidth/shown,h=innerHeight/shown;
+for(let i=Math.floor(x-w);i<=x+w;i++)for(let j=Math.floor(y-h);j<=y+h;j++)
+load(list.host+newest.path+'/${RADAR_TILE_SIZE}/${RADAR_MAX_NATIVE_ZOOM}/'+i+'/'+j+(source==='rainviewer'?'/2/1_1.png':'/0/0_1.webp?measured'))
+}).catch(()=>{})};
 const saved=JSON.parse(localStorage.getItem(${JSON.stringify(LOCATION_KEY)}));
-if(saved&&isFinite(saved.lat)&&isFinite(saved.lon)){place(saved);return}
+const known=saved&&isFinite(saved.lat)&&isFinite(saved.lon);
+if(location.pathname==='/radar')return radar(known?saved:${JSON.stringify({ lat: DEFAULT_LOCATION.lat, lon: DEFAULT_LOCATION.lon })});
+if(location.pathname!=='/')return;
+if(known)return place(saved);
 const permission=navigator.permissions?.query({name:'geolocation'}).catch(()=>null);
 Promise.resolve(permission).then((status)=>{
 if(status?.state==='granted')return;
