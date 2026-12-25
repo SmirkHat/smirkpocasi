@@ -1,3 +1,4 @@
+import { daytimeHours } from './dayOutlook'
 import { hourOfDay } from './formatters'
 import { dayKey, type ForecastDay, type HourlyPoint } from './hourlyForecast'
 import { isWetHour } from './rainOutlook'
@@ -7,7 +8,6 @@ const SATURDAY = 6
 const MAX_DAYS_TO_SATURDAY = 2
 /** Later on Saturday there is nothing left to choose. */
 const LAST_HOUR_TO_CHOOSE = 10
-const DAYTIME = { from: 8, to: 20 }
 /**
  * Millimetres while people are out. Over a year at 15 stations the recommended day got less than 1 mm in 95 % of cases,
  * had more sun than the other one in 87 %, and was the wetter one in 4 %.
@@ -39,10 +39,7 @@ function weekday(day: ForecastDay) {
 }
 
 function daytimeWeather(day: ForecastDay, timeZone: string) {
-  const hours = day.hours.filter((hour) => {
-    const localHour = hourOfDay(hour.time, timeZone)
-    return localHour >= DAYTIME.from && localHour < DAYTIME.to
-  })
+  const hours = daytimeHours(day, timeZone)
   const wet = hours.filter(isWetHour)
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null)
   return {
