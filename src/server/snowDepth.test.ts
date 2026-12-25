@@ -16,7 +16,7 @@ const PEC = { lat: 50.694, lon: 15.733, elevation: 769 }
 const file = (values: Record<string, number>, time = '2026-12-24T06:00:00Z') => new Map(Object.entries(values).map(([id, value]) => [id, { value, time }]))
 
 describe('snow around a place', () => {
-  const depths = (today: Record<string, number>, before: Record<string, number> | null = null) => ({ measuredAt: at('06:00'), today: file(today), before: before && file(before) })
+  const depths = (today: Record<string, number>, before: Record<string, number> | null = null) => ({ measuredAt: at('06:00'), today: file(today), before: before && file(before, '2026-12-23T06:00:00Z') })
 
   const near = (place: typeof PEC, stations: typeof STATIONS, snow: ReturnType<typeof depths>, safeUntil: SafeUntil = () => Infinity) => snowNear(place, stations, snow, safeUntil)
 
@@ -45,6 +45,12 @@ describe('snow around a place', () => {
 
   it('never sends anybody into a closed part of the national park', () => {
     expect(near(STRAKONICE, STATIONS, depths({ C4ROKY01: 76 }))).toBeNull()
+  })
+
+  it('does not take readings of another day for the snow of this morning', () => {
+    const fresh = depths({ C1CHUR01: 30 }, { C1CHUR01: 22 })
+    expect(near(STRAKONICE, STATIONS, { ...fresh, today: file({ C1CHUR01: 30 }, '2026-12-21T06:00:00Z') })).toBeNull()
+    expect(near(STRAKONICE, STATIONS, { ...fresh, before: file({ C1CHUR01: 22 }, '2026-12-21T06:00:00Z') })?.stations[0]).toMatchObject({ cm: 30, change: null })
   })
 
   it('says nothing without snow or when the mountains are far', () => {

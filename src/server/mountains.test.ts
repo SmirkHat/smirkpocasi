@@ -20,13 +20,14 @@ describe('hints and avalanches', () => {
     const now = Date.parse(`${date}T10:30:00Z`)
     const newest = now - 20 * MINUTE
     const hour = (seconds: number) => new Map(Array.from({ length: 6 }, (_, step) => [newest - step * 10 * MINUTE, seconds]))
-    const file = (cm: number) => new Map([[mountain.id, { value: cm, time: `${date}T06:00:00Z` }]])
+    const measuredAt = Date.parse(`${date}T06:00:00Z`)
+    const file = (cm: number, time: number) => new Map([[mountain.id, { value: cm, time: new Date(time).toISOString() }]])
     const report = mountainReport(
       {
         now,
         stations: [{ id: 'LOW', ...place }, mountain],
         bulletins: bulletins ?? {},
-        snow: { measuredAt: Date.parse(`${date}T06:00:00Z`), today: file(140), before: file(95) },
+        snow: { measuredAt, today: file(140, measuredAt), before: file(95, measuredAt - 24 * 60 * MINUTE) },
         sun: { newest, stations: new Map([['LOW', hour(0)], [mountain.id, hour(600)]]) },
         temperatures: new Map([[mountain.id, { value: 1, time: new Date(newest).toISOString() }]]),
       },

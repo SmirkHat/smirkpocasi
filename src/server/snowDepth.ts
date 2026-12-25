@@ -42,14 +42,20 @@ const SNOW_HERE_FROM_CM = 5
 const SNOW_TRIP = { km: 60, fromCm: 10 }
 const LISTED_STATIONS = 4
 
+/** A file can have the name of one day and hold the readings of another. */
+function depthOn(day: number, depths: MapElement | null, id: string) {
+  const reading = depths?.get(id)
+  return reading && Math.floor(Date.parse(reading.time) / DAY_MS) === Math.floor(day / DAY_MS) ? reading.value : undefined
+}
+
 export function snowNear(place: Place, stations: Station[], { measuredAt, today, before }: SnowDepths, safeUntil: SafeUntil): SnowReport | null {
   const known = stations.flatMap((station) => {
     const { id, elevation, lat, lon } = station
-    const cm = MOUNTAIN_PLACES[id] && today.get(id)?.value
+    const cm = MOUNTAIN_PLACES[id] && depthOn(measuredAt, today, id)
     if (cm == null) return []
     const safe = safeUntil(station)
     if (safe === null) return []
-    const previous = before?.get(id)?.value
+    const previous = depthOn(measuredAt - DAY_MS, before, id)
     return [{
       ...MOUNTAIN_PLACES[id],
       cm: Math.round(cm),
