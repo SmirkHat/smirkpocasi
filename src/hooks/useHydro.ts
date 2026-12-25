@@ -109,7 +109,7 @@ export function useHydro(limit = 20, location: any = null, query = '') {
 
   // Stations from the previous place are dropped while rendering, before the effect above runs.
   const { data, loading, error } =
-    state.key === key ? state : { ...EMPTY_STATE, loading: key != null || location == null }
+    key && state.key === key ? state : { ...EMPTY_STATE, loading: key != null || location == null }
 
   const sortedProfiles = (data?.profiles || [])
     .map((p) => ({
