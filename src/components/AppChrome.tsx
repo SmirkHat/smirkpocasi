@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { CloudSun, Droplets, Radar } from 'lucide-react'
@@ -27,6 +27,14 @@ const pageNavItems = [
   { path: '/radar', label: 'Radar', Icon: Radar },
   { path: '/hydro', label: 'Voda', Icon: Droplets },
 ] as const
+
+/** On the page that is open already, its tab leads back to the top. */
+function scrollToTopWhenActive(event: MouseEvent, active: boolean) {
+  if (!active || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
+}
 
 function BrandLink({ className }: { className?: string }) {
   return (
@@ -79,6 +87,7 @@ function TopNav() {
                 key={path}
                 to={path}
                 aria-current={active ? 'page' : undefined}
+                onClick={(event) => scrollToTopWhenActive(event, active)}
                 className={cn(
                   'flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline transition-colors',
                   active
@@ -113,7 +122,10 @@ function BottomNav() {
               key={path}
               to={path}
               aria-current={active ? 'page' : undefined}
-              onClick={() => hapticLight()}
+              onClick={(event) => {
+                hapticLight()
+                scrollToTopWhenActive(event, active)
+              }}
               className={cn(
                 'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline transition-colors',
                 // The accent comes from the place photo, so it colours the icon and never carries the text.

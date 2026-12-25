@@ -19,6 +19,8 @@ export function getRouter() {
   const router = createTanStackRouter({
     routeTree,
     scrollRestoration: true,
+    // Each page keeps its position, as the tabs of an app do. By default only the back button returns to it.
+    getScrollRestorationKey: ({ pathname }) => pathname,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     trailingSlash: 'never',
