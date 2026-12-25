@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react'
-import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { useEffect, useMemo, useState } from 'react'
+import { CircleMarker, MapContainer, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { cn } from '@/lib/utils'
 import { floodFill, useChartTheme } from './charts/chartTheme'
-import { hasKnownFloodLevel } from '../utils/floodSummary'
+import { floodStateText, hasKnownFloodLevel } from '../utils/riverStations'
 import { formatHydroName, formatPlaceName } from '../utils/formatters'
 
 const OSM_MAX_NATIVE_ZOOM = 19
@@ -13,19 +13,15 @@ function Recenter({ center, zoom, bounds }) {
   const map = useMap()
 
   useEffect(() => {
-    window.requestAnimationFrame(() => map.invalidateSize())
-  }, [map])
-
-  useEffect(() => {
-    if (bounds?.length >= 2) {
-      map.fitBounds(bounds, { padding: [24, 28], maxZoom: 10 })
-      window.requestAnimationFrame(() => map.invalidateSize())
-      return
-    }
     const [lat, lon] = center || []
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return
-    map.setView([lat, lon], zoom, { animate: false })
-    window.requestAnimationFrame(() => map.invalidateSize())
+    if (bounds?.length >= 2) map.fitBounds(bounds, { padding: [24, 28], maxZoom: 10 })
+    else if (Number.isFinite(lat) && Number.isFinite(lon)) map.setView([lat, lon], zoom, { animate: false })
+
+    // Leaving the tab removes the map before the next frame, and measuring a removed map throws.
+    const frame = window.requestAnimationFrame(() => {
+      if (map.getContainer().isConnected) map.invalidateSize()
+    })
+    return () => window.cancelAnimationFrame(frame)
   }, [bounds, center, map, zoom])
 
   return null
@@ -101,9 +97,7 @@ function StationMarker({ station, theme, selected, onSelect }) {
           <div className="font-semibold">{formatHydroName(station.name)}</div>
           <div className="text-muted-foreground">
             {formatHydroName(station.river)}
-            {station.height != null ? ` · ${Math.round(station.height)} cm` : ''}
-            {station.country ? ` · ${station.country}` : ''}
-            {station.floodLevel > 0 ? ` · SPA ${station.floodLevel}` : ''}
+            {station.height != null ? `, ${Math.round(station.height)} cm` : ''}, {floodStateText(station)}
           </div>
         </div>
       </Tooltip>
@@ -119,6 +113,8 @@ export default function HydroMap({
   className = undefined,
 }) {
   const theme = useChartTheme()
+  // With one finger a map this tall would swallow every attempt to scroll past it.
+  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches)
   const center = useMemo((): [number, number] => {
     const lat = Number(location?.lat)
     const lon = Number(location?.lon)
@@ -149,7 +145,7 @@ export default function HydroMap({
     <div>
       <div
         className={cn(
-          'relative h-80 overflow-hidden rounded-md border border-border bg-[#0b0f14] sm:h-[28rem] lg:h-[36rem]',
+          'relative h-80 overflow-hidden rounded-md border border-border bg-[#0b0f14] sm:h-[28rem]',
           '[&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md',
           className,
         )}
@@ -158,12 +154,14 @@ export default function HydroMap({
           center={center}
           zoom={6}
           maxZoom={MAP_MAX_ZOOM}
-          scrollWheelZoom
+          dragging={!touch}
+          scrollWheelZoom={false}
           zoomControl={false}
           attributionControl={false}
           className="leaflet-map bg-[#0b0f14]"
         >
           <Recenter center={center} zoom={6} bounds={bounds} />
+          <ZoomControl position="topright" zoomInTitle="Přiblížit" zoomOutTitle="Oddálit" />
           <TileLayer
             className="osm-dark-tiles"
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -195,6 +193,7 @@ export default function HydroMap({
         </a>
       </div>
       <StateLegend theme={theme} />
+      {touch ? <p className="mt-1 text-sm text-muted-foreground">Mapa se posouvá dvěma prsty.</p> : null}
     </div>
   )
 }

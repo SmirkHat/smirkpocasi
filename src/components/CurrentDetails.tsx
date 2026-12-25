@@ -107,7 +107,7 @@ const GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-4';
 
 export function CurrentDetailsSkeleton() {
   return (
-    <Card aria-busy="true" aria-label="Načítám podrobnosti">
+    <Card aria-busy="true" aria-label="Načítání podrobností">
       <CardHeader className="px-4 sm:px-6">
         <CardTitle>Právě teď podrobně</CardTitle>
       </CardHeader>

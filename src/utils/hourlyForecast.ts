@@ -33,6 +33,8 @@ export type HourlyPoint = {
   windSpeed: number | null;
   windDirection: number | null;
   weatherCode: number | null;
+  /** Set where radar and models decided together, step by step; elsewhere the amount and the chance decide. */
+  rain?: 'dry' | 'unsure' | 'wet';
   sources: string[];
   calculations: () => HourlyCalculations;
 };
@@ -50,6 +52,8 @@ export type HourlyCalculation = {
   result: number | null;
   /** Part of `result` that comes from what stations measure right now, not from the inputs. */
   observedShift?: number;
+  /** `result` was corrected by the radar, the inputs are the models alone. */
+  withRadar?: boolean;
   /** The result is for this moment, the inputs are for the start of the hour. */
   isCurrent?: boolean;
   inputs: HourlyCalculationInput[];

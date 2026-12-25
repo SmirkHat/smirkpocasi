@@ -56,6 +56,8 @@ export type RainStep = {
   restOfHour?: boolean;
   /** Chance for the whole hour around a shorter step: the number the page shows for it elsewhere. */
   hourProbability?: number | null;
+  /** The page shows rain in the whole hour around a shorter step, though no ten minutes of it are likely to be wet. */
+  hourMayBeWet?: boolean;
   temperature?: number | null;
   weatherCode?: number | null;
 };
@@ -74,11 +76,13 @@ type Spell = {
 export type RainOutlook = {
   text: string;
   wet: boolean;
+  /** Rain that came only about every second time, so it must not look like the kind that does. */
+  unsure: boolean;
   /** Intensity the text has in mind when it says that it rains right now, else null. */
   nowMmPerHour: number | null;
 };
 
-type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb'>;
+type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb' | 'rain'>;
 
 function stepEnd(step: RainStep) {
   return step.time.getTime() + step.minutes * MINUTE_MS;
@@ -99,6 +103,11 @@ function limitsOf(step: RainStep) {
 export function isWet(step: RainStep) {
   if (mmPerHour(step) < WET_MM_PER_HOUR) return false;
   return step.probability == null || step.probability >= limitsOf(step).wet;
+}
+
+/** Rain that is expected, but came only about every second time it was. */
+export function isUnsure(step: RainStep) {
+  return isWet(step) && step.probability != null && step.probability < limitsOf(step).likely;
 }
 
 /**
@@ -122,7 +131,8 @@ export function hasWetAmount({ precipMm }: Pick<HourlyPoint, 'precipMm'>) {
   return (precipMm ?? 0) >= WET_MM_PER_HOUR;
 }
 
-export function isWetHour({ precipMm, precipProb }: HourAmount) {
+export function isWetHour({ precipMm, precipProb, rain }: HourAmount) {
+  if (rain) return rain !== 'dry';
   return isWet({ time: new Date(0), minutes: 60, mm: precipMm, probability: precipProb });
 }
 
@@ -274,7 +284,11 @@ function clockWords(now: number, timeZone: string) {
     if (dayKey(time, timeZone) === dayKey(new Date(now), timeZone)) return '';
     return hourOfDay(time, timeZone) < 5 ? 'v noci ' : 'zítra ';
   };
-  return { clock, around: (time: Date) => `${day(time)}kolem ${clock(time)}`, day };
+  const around = (time: Date) => {
+    const shown = toTenMinutes(time, now, timeZone);
+    return `${day(shown)}kolem ${clock(shown)}`;
+  };
+  return { clock, around, day };
 }
 
 /** Snowfall is reported as melted water, which nobody expects when reading about snow. */
@@ -283,27 +297,49 @@ function amountText(spell: Spell, minMm = 1) {
   return `asi ${formatDecimal(spell.totalMm, 0)} mm`;
 }
 
-function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>) {
+function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
   const unsure = spell.probability != null && spell.probability < HOUR_LIMITS.likely;
   const from = `${words.day(spell.start)}zhruba od ${words.clock(spell.start)}`;
   let when = `${from} do ${words.clock(spell.end)}`;
   if (spell.steps.length === 1) when = words.around(spell.start);
   else if (spell.openEnded) when = from;
   const amount = amountText(spell);
-  return capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount ? `, ${amount}` : ''}.`);
+  return { text: capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount ? `, ${amount}` : ''}.`), unsure };
 }
 
-function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
+type SentencePart = Pick<RainOutlook, 'text' | 'unsure'>;
+
+/** Moves a time to the full ten minutes: the radar has no finer step, and "8:43" would promise one. */
+function toTenMinutes(time: Date, now: number, timeZone: string) {
+  const minute = Number(formatClock(time, timeZone).slice(-2));
+  const rounded = time.getTime() + (Math.round(minute / 10) * 10 - minute) * MINUTE_MS;
+  return new Date(rounded < now ? rounded + 10 * MINUTE_MS : rounded);
+}
+
+/** Rain that is the first thing to come and that the short-range source sees, so its start is known to ten minutes. */
+function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
   const kind = spellKind(spell.steps);
-  const start = capitalize(words.around(spell.start));
-  if (spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS) {
-    return `${start} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`;
-  }
-  const certainty = { possible: 'možná začne', likely: 'začne nejspíš', certain: 'začne' }[startCertainty(spell)];
+  const certainty = startCertainty(spell);
+  const brief = spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS;
   const heavy = kind === 'rain' && spell.peakMmPerHour >= HEAVY_MM_PER_HOUR ? 'silně ' : '';
-  const end = spell.openEnded ? '' : `, přestat by mělo ${words.around(spell.end)}`;
-  const amount = amountText(spell, MIN_MM_FOR_OWN_SENTENCE);
-  return `${start} ${certainty} ${heavy}${START_VERBS[kind]}${end}.${amount ? ` Spadne ${amount}.` : ''}`;
+  // Under 60 % the start came within 20 minutes of the named time in 33 to 42 % of cases, so no time is named.
+  const when = certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(spell.start));
+
+  if (brief) {
+    // Showers this short came in 45 % of cases, whatever the probability.
+    return { text: `${when} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`, unsure: true };
+  }
+
+  // The end and the amount need more than a guess: a later hour of the forecast that is likely to be wet.
+  const confirmed = spell.steps.some((step) => !isShort(step) && (step.probability ?? 0) >= HOUR_LIMITS.likely);
+  const known = certainty !== 'possible' || confirmed;
+  const verb = { possible: 'může začít', likely: 'začne nejspíš', certain: 'začne' }[certainty];
+  const end = spell.openEnded || !known ? '' : `, přestat by mělo ${words.around(spell.end)}`;
+  const amount = known ? amountText(spell, MIN_MM_FOR_OWN_SENTENCE) : null;
+  return {
+    text: `${when} ${verb} ${heavy}${START_VERBS[kind]}${end}.${amount ? ` Spadne ${amount}.` : ''}`,
+    unsure: !known,
+  };
 }
 
 function describeDry(steps: RainStep[], hoursAhead: number) {
@@ -354,7 +390,7 @@ export function rainOutlook({
 
   if (raining) {
     const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[stepKind(steps[0])]}`);
-    const rainingNow = { wet: true, nowMmPerHour: mmPerHour(steps[0]) };
+    const rainingNow = { wet: true, unsure: false, nowMmPerHour: mmPerHour(steps[0]) };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
     if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
     if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, ...rainingNow };
@@ -363,12 +399,22 @@ export function rainOutlook({
   }
 
   // Not raining, so whatever the step in progress promised did not come.
-  const [next, ...later] = findSpells(steps.slice(1));
-  if (!next) return { text: describeDry(steps, hoursAhead), wet: false, nowMmPerHour: null };
+  const ahead = steps.slice(1);
+  const [next, ...later] = findSpells(ahead);
+  const doubtful = next && isShort(next.steps[0]) ? undefined : ahead.find((step) => isShort(step) && step.hourMayBeWet);
+  if (doubtful) {
+    // In such hours it rained in every second case, so "nejspíš bez deště" would be as wrong as a time.
+    const soon = `V příštích dvou hodinách může začít ${START_VERBS[stepKind(doubtful)]}.`;
+    const then = next && describeSpell(next, words);
+    return { text: then ? `${soon} ${then.text}` : soon, wet: true, unsure: !then || then.unsure, nowMmPerHour: null };
+  }
+  if (!next) return { text: describeDry(steps, hoursAhead), wet: false, unsure: false, nowMmPerHour: null };
 
   const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);
-  return { text: heavier ? `${first} ${describeSpell(heavier, words)}` : first, wet: true, nowMmPerHour: null };
+  if (!heavier) return { ...first, wet: true, nowMmPerHour: null };
+  const second = describeSpell(heavier, words);
+  return { text: `${first.text} ${second.text}`, wet: true, unsure: first.unsure && second.unsure, nowMmPerHour: null };
 }
 
 /**

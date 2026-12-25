@@ -8,11 +8,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
-import BenchmarkTable, { rankedSources } from '../components/BenchmarkTable'
+import BenchmarkTable from '../components/BenchmarkTable'
 import BenchmarkLeadChart, { leadChartRows } from '../components/charts/BenchmarkLeadChart'
 import BenchmarkTargetChart, { rowsByLead } from '../components/charts/BenchmarkTargetChart'
 import { useBenchmark, useBenchmarkTarget } from '../hooks/useBenchmark'
-import type { BenchmarkReport, TargetReport } from '../hooks/useBenchmark'
+import type { BenchmarkReport, BenchmarkSource, TargetReport } from '../hooks/useBenchmark'
 import type { BenchmarkDataset, BenchmarkField } from '../server/benchmark/config'
 import {
   BASELINE_COLOR,
@@ -26,6 +26,7 @@ import {
   toggleHighlight,
 } from '../utils/benchmarkFormat'
 import type { Highlight } from '../utils/benchmarkFormat'
+import { benchmarkSummary, hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
 import { formatDateTime } from '../utils/formatters'
 import { pragueDayKey } from '../utils/hourlyForecast'
 import { parsePragueTime } from '../utils/weatherMath'
@@ -66,11 +67,20 @@ function FilterSelect({
   )
 }
 
+/** Above everything else: numbers that no longer grow must not pass for current ones. */
+function StoppedAlert({ lastSnapshot }: { lastSnapshot: number | null }) {
+  if (lastSnapshot === null || Date.now() - lastSnapshot * 1000 <= STALE_AFTER_MS) return null
+  return (
+    <Alert variant="warning" className="mb-4">
+      <AlertTitle>Sběr se zastavil</AlertTitle>
+      <AlertDescription>Poslední snímek je starší než 12 hodin, nová data nepřibývají.</AlertDescription>
+    </Alert>
+  )
+}
+
 function StatusLine({ report, dataset }: { report: BenchmarkReport; dataset: BenchmarkDataset }) {
   const { status } = report
-  const lastSnapshotMs = status.lastSnapshot === null ? null : status.lastSnapshot * 1000
   const asDate = (epochSeconds: number) => formatDateTime(new Date(epochSeconds * 1000).toISOString())
-  const stopped = lastSnapshotMs !== null && Date.now() - lastSnapshotMs > STALE_AFTER_MS
 
   return (
     <div className="mb-4 flex flex-col gap-3">
@@ -78,15 +88,9 @@ function StatusLine({ report, dataset }: { report: BenchmarkReport; dataset: Ben
         {dataset === 'live'
           ? status.firstSnapshot === null
             ? 'Sběr právě začíná, první snímek se ještě ukládá.'
-            : `Měříme od ${asDate(status.firstSnapshot)}. Poslední snímek ${asDate(status.lastSnapshot as number)}, celkem ${formatCount(status.livePairs)} porovnaných hodnot.`
+            : `Měření běží od ${asDate(status.firstSnapshot)}. Poslední snímek ${asDate(status.lastSnapshot as number)}, celkem ${formatCount(status.livePairs)} porovnaných hodnot.`
           : `Starší běhy modelů z archivu Open-Meteo proti stanicím ČHMÚ, celkem ${formatCount(status.archivePairs)} porovnaných hodnot.`}
       </p>
-      {stopped ? (
-        <Alert variant="warning">
-          <AlertTitle>Sběr se zastavil</AlertTitle>
-          <AlertDescription>Poslední snímek je starší než 12 hodin, nová data nepřibývají.</AlertDescription>
-        </Alert>
-      ) : null}
       {status.lastErrors.length ? (
         <Alert variant="warning">
           <AlertTitle>Poslední sběr hlásil chyby: {status.lastErrors.length}</AlertTitle>
@@ -129,8 +133,8 @@ function CurveTable({ report, field, highlights }: { report: BenchmarkReport; fi
   const ids = new Set([...highlights.map((entry) => entry.id), BASELINE_SOURCE])
   const shown = report.sources.filter((source) => ids.has(source.id))
   return (
-    <details className="mt-3 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">Hodnoty z grafu v tabulce</summary>
+    <details className="text-sm">
+      <summary className="cursor-pointer py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
       <div className="mt-2 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -171,8 +175,8 @@ function TargetTable({ report, highlights }: { report: TargetReport; highlights:
   const shown = report.series.filter((entry) => ids.has(entry.id))
   const { unit } = FIELD_META[report.field]
   return (
-    <details className="mt-3 text-sm">
-      <summary className="cursor-pointer text-muted-foreground">Hodnoty z grafu v tabulce</summary>
+    <details className="text-sm">
+      <summary className="cursor-pointer py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
       <div className="mt-2 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -228,7 +232,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
       <CardHeader>
         <CardTitle render={<h2 />}>Jak se předpověď blížila ke skutečnosti</CardTitle>
         <CardDescription>
-          Co zdroje říkaly o jedné konkrétní hodině, od prvního snímku až po ten poslední. Vodorovná čára je naměřená hodnota. Komerční zdroje tady nejsou, jejich surové hodnoty neukládáme.
+          Co zdroje říkaly o jedné konkrétní hodině, od prvního snímku až po ten poslední. Vodorovná čára je naměřená hodnota. Komerční zdroje tady nejsou, jejich surové hodnoty se neukládají.
         </CardDescription>
       </CardHeader>
       <CardPanel>
@@ -263,7 +267,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
           </>
         ) : (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            {target.loading ? 'Načítám…' : target.error ?? 'Pro tuhle hodinu zatím nejsou uložené předpovědi.'}
+            {target.loading ? 'Načítání…' : target.error ?? 'Pro tuhle hodinu zatím nejsou uložené předpovědi.'}
           </p>
         )}
       </CardPanel>
@@ -273,11 +277,11 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
 
 function Methodology() {
   return (
-    <details className="mb-4 rounded-xl border border-border bg-card/48 p-4 text-sm text-muted-foreground">
-      <summary className="cursor-pointer font-medium text-foreground">Jak se to měří</summary>
-      <div className="mt-3 flex flex-col gap-2">
+    <details className="mb-4 rounded-xl border border-border bg-card/48 px-4 py-1 text-sm text-muted-foreground">
+      <summary className="cursor-pointer py-3 font-medium text-foreground">Jak se to měří</summary>
+      <div className="flex flex-col gap-2 pb-3">
         <p>
-          Čtyřikrát denně uložíme, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovnáme to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
+          Čtyřikrát denně se uloží, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovná se to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
         </p>
         <p>
           <strong className="font-medium text-foreground">Chyba</strong> je průměrná absolutní odchylka. <strong className="font-medium text-foreground">Proti konsenzu</strong> srovnává zdroj s konsenzem otevřených zdrojů jen na stanicích, měsících a předstizích, kde byl zdroj opravdu měřený, protože jinak by zdroje z lehčích stanic vypadaly lépe. <strong className="font-medium text-foreground">Zkreslení</strong> říká, jestli zdroj systematicky přestřeluje (+) nebo podstřeluje (−).
@@ -289,10 +293,10 @@ function Methodology() {
           Srážky se hodnotí po šestihodinových úhrnech a déšť znamená aspoň 0,5 mm. Kratší okna by trestala přeháňku o hodinu vedle dvakrát. Když je během okna 2 °C a méně, srážky se nehodnotí, protože nevyhřívané srážkoměry v chladu nemusí sníh zachytit. ETS 0 znamená úspěšnost náhodného tipu, 1 je dokonalá předpověď.
         </p>
         <p>
-          Komerční a neoficiální zdroje mají denní limity nebo nemají žádnou dohodu, takže běží jen na dvou stanicích dvakrát denně. Hodnoty hodnotíme pro bod stanice, kdežto model počítá průměr své buňky, proto žádný zdroj nedosáhne nulové chyby. První pořadí se ukáže po 14 dnech, do té doby jsou čísla jen orientační.
+          Komerční a neoficiální zdroje mají denní limity nebo nemají žádnou dohodu, takže běží jen na dvou stanicích dvakrát denně. Hodnotí se bod stanice, kdežto model počítá průměr své buňky, proto žádný zdroj nedosáhne nulové chyby. První pořadí se ukáže po 14 dnech, do té doby jsou čísla jen orientační.
         </p>
         <p>
-          DWD ICON v prvních dnech přebírá hodnoty z ICON-D2, proto mají oba stejná čísla. AROME odpovídá jen pro západní část republiky (z našich stanic Praha, Plzeň, České Budějovice, Cheb a Doksany), a proto má méně párů.
+          DWD ICON v prvních dnech přebírá hodnoty z ICON-D2, proto mají oba stejná čísla. AROME odpovídá jen pro západní část republiky (ze stanic Praha, Plzeň, České Budějovice, Cheb a Doksany), a proto má méně párů.
         </p>
       </div>
     </details>
@@ -343,13 +347,25 @@ export default function BenchmarkPage() {
   }
   const shown = highlights ?? []
   const meta = FIELD_META[field]
+  const summary = report ? benchmarkSummary(report, field, group) : null
+  const fewData = (report?.sources ?? []).filter((source) => source.groups[group].n > 0 && !hasEnoughData(source, group))
+  const table = (sources: BenchmarkSource[]) => (
+    <div className="overflow-x-auto">
+      <BenchmarkTable
+        sources={sources}
+        field={field}
+        group={group}
+        highlights={shown}
+        onToggleHighlight={(id) => setHighlights(toggleHighlight(shown, id))}
+      />
+    </div>
+  )
 
   return (
     <AppPage>
       <PageHeader
         title="Přesnost zdrojů"
-        eyebrow="Předpovědi proti stanicím ČHMÚ a SHMÚ"
-        description="Jak přesně kdo předpovídá, jak daleko dohlédne a jak se zpřesňuje s blížícím se časem."
+        description="Předpovědi porovnané s měřením stanic ČHMÚ a SHMÚ."
         backTo="/"
       />
 
@@ -375,13 +391,21 @@ export default function BenchmarkPage() {
 
       {report ? (
         <div className={cn('transition-opacity', loading && 'opacity-60')}>
-          <StatusLine report={report} dataset={dataset} />
+          <StoppedAlert lastSnapshot={report.status.lastSnapshot} />
+          {summary ? <p className="mb-4 max-w-3xl text-base font-medium text-pretty sm:text-lg">{summary}</p> : null}
 
-          <div className="mb-4 flex flex-wrap items-end gap-3">
+          <div className="mb-4 flex flex-wrap items-end gap-3 max-sm:[&>label]:w-[calc(50%-0.375rem)] max-sm:[&>label:first-of-type]:w-full">
             <Tabs value={field} onValueChange={(value) => setField(value as BenchmarkField)}>
-              <TabsList>
+              <TabsList aria-label="Veličina">
                 {(Object.keys(FIELD_META) as BenchmarkField[]).map((id) => (
                   <TabsTab key={id} value={id}>{FIELD_META[id].label}</TabsTab>
+                ))}
+              </TabsList>
+            </Tabs>
+            <Tabs value={group} onValueChange={setGroup}>
+              <TabsList aria-label="Předstih">
+                {report.groups.map((entry) => (
+                  <TabsTab key={entry.id} value={entry.id}>{entry.label}</TabsTab>
                 ))}
               </TabsList>
             </Tabs>
@@ -398,7 +422,7 @@ export default function BenchmarkPage() {
               label="Stanice"
               value={station}
               onChange={setStation}
-              options={[{ value: '', label: 'Všechny stanice' }, ...report.stations.map((entry) => ({ value: entry.id, label: entry.name }))]}
+              options={[{ value: '', label: 'Všechny' }, ...report.stations.map((entry) => ({ value: entry.id, label: entry.name }))]}
             />
             <FilterSelect
               label="Období"
@@ -410,8 +434,8 @@ export default function BenchmarkPage() {
 
           {field === 'rain' && report.stations.find((entry) => entry.id === station)?.country === 'sk' ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Slovenské stanice neměří hodinové úhrny srážek, takže se pro ně déšť neskořuje. Vyberte jinou stanici nebo
-              jiné pole.
+              Slovenské stanice neměří hodinové úhrny srážek, takže se pro ně déšť nehodnotí. Teplota a vítr
+              k dispozici jsou.
             </p>
           ) : null}
 
@@ -439,22 +463,15 @@ export default function BenchmarkPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardPanel>
-                  <Tabs value={group} onValueChange={setGroup} className="mb-3">
-                    <TabsList>
-                      {report.groups.map((entry) => (
-                        <TabsTab key={entry.id} value={entry.id}>{entry.label}</TabsTab>
-                      ))}
-                    </TabsList>
-                  </Tabs>
-                  <div className="overflow-x-auto">
-                    <BenchmarkTable
-                      sources={report.sources}
-                      field={field}
-                      group={group}
-                      highlights={shown}
-                      onToggleHighlight={(id) => setHighlights(toggleHighlight(shown, id))}
-                    />
-                  </div>
+                  {table(report.sources.filter((source) => !fewData.includes(source)))}
+                  {fewData.length ? (
+                    <details className="mt-3 text-sm">
+                      <summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">
+                        Zdroje, o kterých je zatím málo dat ({fewData.length})
+                      </summary>
+                      {table(fewData)}
+                    </details>
+                  ) : null}
                   {report.unavailable.length ? (
                     <p className="mt-3 text-xs text-muted-foreground">Bez dat, zdroj neodpověděl: {report.unavailable.join(', ')}.</p>
                   ) : null}
@@ -491,10 +508,11 @@ export default function BenchmarkPage() {
             </ClientOnly>
           ) : null}
 
+          <StatusLine report={report} dataset={dataset} />
           <Methodology />
 
           <p className="mb-4 text-xs text-muted-foreground">
-            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro naše stanice a období.
+            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
           </p>
         </div>
       ) : null}

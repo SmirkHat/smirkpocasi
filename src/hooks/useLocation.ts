@@ -362,14 +362,14 @@ export function isDetectingLocation() {
 
 function failureMessage(permission: PermissionState | null) {
   return permission === 'denied'
-    ? 'Přístup k poloze je odepřený a odhad podle sítě taky selhal. Povol polohu v prohlížeči, nebo vyber město ručně.'
-    : 'Polohu se nepodařilo zjistit. Vyber město ručně, nebo zkus znovu.'
+    ? 'Přístup k poloze je odepřený a odhad podle sítě taky selhal. Pomůže povolit polohu v prohlížeči nebo vyhledat město.'
+    : 'Polohu se nepodařilo zjistit. Pomůže nový pokus nebo vyhledat město.'
 }
 
 function estimateNotice(permission: PermissionState | null) {
   return permission === 'denied'
-    ? 'GPS je odepřená, používám přibližnou polohu podle sítě.'
-    : 'GPS zatím neodpověděla, používám přibližnou polohu podle sítě.'
+    ? 'GPS je odepřená, poloha je jen přibližná podle sítě.'
+    : 'GPS zatím neodpověděla, poloha je jen přibližná podle sítě.'
 }
 
 /** The "Moje poloha" button: asks for GPS and reports what happened. */

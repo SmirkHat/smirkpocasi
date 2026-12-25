@@ -1,33 +1,85 @@
 import { useMemo, useState } from 'react'
-import { HiMagnifyingGlass } from 'react-icons/hi2'
+import { HiExclamationTriangle } from 'react-icons/hi2'
 import { MapPin } from 'lucide-react'
 import { ClientOnly } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
 import HydroMap from '../components/HydroMap'
-import HydroPanel from '../components/HydroPanel'
 import MarinePanel from '../components/MarinePanel'
+import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
-import { floodSummary } from '../utils/floodSummary'
 import { formatPlaceName } from '../utils/formatters'
-import {
-  nearestDistanceKm,
-  resolveWaterPriority,
-  riverStationDistance,
-} from '../utils/waterPriority'
+import { rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
+import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type WaterPriorityMode } from '../utils/waterPriority'
 
-function matchesFilter(station, filter) {
-  const q = String(filter || '').trim().toLowerCase()
-  if (!q) return true
+const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
+
+/** Loud only when a river nearby is dangerous; otherwise one quiet line. */
+function Notice({ notice }: { notice: WaterNotice }) {
+  if (notice.state === 'calm') return <p className="text-sm text-muted-foreground">{notice.text}</p>
+  const flood = notice.state === 'flood'
   return (
-    String(station.name || '').toLowerCase().includes(q) ||
-    String(station.river || '').toLowerCase().includes(q)
+    <p
+      role="status"
+      className={cn(
+        'flex items-start gap-2.5 rounded-xl border bg-card px-3.5 py-3 font-medium',
+        flood ? 'border-destructive/60' : 'border-warning/50',
+      )}
+    >
+      <HiExclamationTriangle className={cn('mt-0.5 size-5 shrink-0', flood ? 'text-destructive' : 'text-warning')} aria-hidden="true" />
+      {notice.text}
+    </p>
+  )
+}
+
+function Rivers({ location, stations, loading, error, attribution }: {
+  location: { lat?: number; lon?: number; name?: string } | null
+  stations: RiverStation[]
+  loading: boolean
+  error: string | null
+  attribution?: string | null
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = selectedId == null ? null : stations.find((station) => String(station.id) === selectedId)
+
+  if (!stations.length) {
+    if (loading) return <RiverStationsSkeleton />
+    return (
+      <Empty className="py-10">
+        <EmptyHeader>
+          <EmptyTitle>Stavy řek teď chybí</EmptyTitle>
+          <EmptyDescription>{error ?? 'V okolí není žádná měřicí stanice.'} Nové načtení proběhne při dalším otevření stránky.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    )
+  }
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <RiverStations stations={stations} attribution={attribution} />
+      <div className="lg:sticky lg:top-18">
+        <ClientOnly fallback={MAP_SKELETON}>
+          <HydroMap
+            location={location}
+            stations={stations}
+            selectedId={selectedId}
+            onSelectStation={(station) => setSelectedId(String(station.id))}
+          />
+        </ClientOnly>
+        {selected ? (
+          <ul className="mt-3 rounded-2xl border border-border/55 bg-card px-4" aria-label="Stanice vybraná na mapě">
+            <StationRow key={selected.id} station={selected} startOpen />
+          </ul>
+        ) : null}
+      </div>
+    </div>
   )
 }
 
@@ -35,143 +87,28 @@ export default function HydroPage() {
   const hydrated = useWeatherStore((state) => state.hydrated)
   const location = useWeatherStore((state) => state.location)
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
-  const [filter, setFilter] = useState('')
-  const [selectedStationId, setSelectedStationId] = useState(null)
+  const [chosenTab, setChosenTab] = useState<WaterPriorityMode | null>(null)
   const readyLocation = hydrated ? location : null
   const hydro = useHydro(50, readyLocation, '')
   const marine = useMarine(readyLocation, 16)
   const placeName = formatPlaceName(location?.name) || 'Vybraná poloha'
 
-  const profiles = useMemo(() => {
-    const list = hydro.data?.profiles || []
-    return list.filter((p) => matchesFilter(p, filter))
-  }, [hydro.data?.profiles, filter])
+  const stations = useMemo(
+    () => rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], readyLocation),
+    [hydro.data, readyLocation],
+  )
+  const notice = useMemo(() => waterNotice(stations), [stations])
 
-  const mapStations = useMemo(() => {
-    return (hydro.data?.mapStations || []).filter(
-      (p) => Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lon)),
-    )
-  }, [hydro.data?.mapStations])
-
-  const panelProfiles = useMemo(() => {
-    if (selectedStationId == null) return profiles
-    if (profiles.some((p) => String(p.id) === String(selectedStationId))) return profiles
-
-    const fromMap = mapStations.find((s) => String(s.id) === String(selectedStationId))
-    if (!fromMap) return profiles
-    return [fromMap, ...profiles]
-  }, [mapStations, profiles, selectedStationId])
-
-  const panelData = hydro.data
-    ? { ...hydro.data, profiles: panelProfiles, total: panelProfiles.length }
-    : hydro.data
-
-  function handleSelectStation(station) {
-    if (!station?.id) return
-    setSelectedStationId(station.id)
-    if (filter.trim() && !matchesFilter(station, filter)) {
-      setFilter('')
-    }
-  }
-
-  const showRivers = hydro.available
-  const showMarine =
-    Boolean(marine.data?.spots?.length) || marine.loading || Boolean(marine.error)
-  const nothing = !showRivers && !showMarine && !marine.loading
-
-  const priority = useMemo(() => {
-    const nearestRiverKm = nearestDistanceKm(
-      (hydro.data?.profiles || []).map(riverStationDistance),
-    )
-    const nearestSeaKm = nearestDistanceKm([
-      marine.data?.nearest?.distanceKm,
-      ...(marine.data?.spots || []).map((spot) => spot.distanceKm),
-    ])
-
-    // While loading, keep a stable preference from whatever we already know.
-    const hasRivers = Boolean(hydro.data?.profiles?.length)
-    const hasSeas = Boolean(marine.data?.spots?.length)
-
-    if (hasRivers || hasSeas) {
-      return resolveWaterPriority({
-        nearestRiverKm,
-        nearestSeaKm,
-        hasRivers,
-        hasSeas,
-      })
-    }
-
-    // No data yet: inland coverage → rivers first; otherwise seas.
-    if (hydro.available) return 'rivers'
-    if (marine.loading || marine.data || marine.error) return 'seas'
-    return 'rivers'
-  }, [hydro.available, hydro.data, marine.data, marine.error, marine.loading])
-
-  const summary = useMemo(() => floodSummary(hydro.data?.profiles || []), [hydro.data?.profiles])
-  const riversFirst = priority !== 'seas'
-
-  const riversSection = showRivers ? (
-    <section className="space-y-4" aria-label="Vodní toky">
-      <div>
-        <h2 className="text-lg font-semibold tracking-tight text-foreground">Vodní toky</h2>
-        {summary ? <p className="mt-1 text-base">{summary}</p> : null}
-      </div>
-
-      <div className="flex items-center gap-3">
-        <InputGroup className="flex-1">
-          <InputGroupAddon>
-            <HiMagnifyingGlass aria-hidden="true" />
-          </InputGroupAddon>
-          <InputGroupInput
-            aria-label="Filtrovat řeku nebo stanici"
-            placeholder="Filtrovat řeku nebo stanici"
-            value={filter}
-            onChange={(event) => setFilter(event.target.value)}
-          />
-        </InputGroup>
-      </div>
-
-      <div>
-        {hydro.loading && !hydro.data ? (
-          <Skeleton className="h-80 w-full rounded-md sm:h-[28rem] lg:h-[36rem]" />
-        ) : (
-          <ClientOnly fallback={<Skeleton className="h-80 w-full rounded-md sm:h-[28rem] lg:h-[36rem]" />}>
-            <HydroMap
-              location={location}
-              stations={mapStations}
-              selectedId={selectedStationId}
-              onSelectStation={handleSelectStation}
-            />
-          </ClientOnly>
-        )}
-      </div>
-
-      <HydroPanel
-        data={panelData}
-        loading={hydro.loading}
-        error={hydro.error}
-        limit={50}
-        selectedId={selectedStationId}
-      />
-    </section>
-  ) : null
-
-  const seasSection = showMarine ? (
-    <MarinePanel data={marine.data} loading={marine.loading} error={marine.error} />
-  ) : null
-
-  const riversOutOfCoverage =
-    !showRivers && !seasSection ? (
-      <Empty className="py-8">
-        <EmptyHeader>
-          <EmptyTitle>Řeky mimo pokrytí</EmptyTitle>
-          <EmptyDescription>
-            Hydrologie toků: CZ / SK / DE / PL / CH / FR / UK / IE / US / CA. Teplotu moře máš
-            globálně.
-          </EmptyDescription>
-        </EmptyHeader>
-      </Empty>
-    ) : null
+  const hasSeas = Boolean(marine.data?.spots?.length)
+  // While loading, keep a stable preference from whatever is already known.
+  const priority =
+    resolveWaterPriority({
+      nearestRiverKm: nearestDistanceKm(stations.map(riverStationDistance)),
+      nearestSeaKm: nearestDistanceKm([marine.data?.nearest?.distanceKm, ...(marine.data?.spots || []).map((spot) => spot.distanceKm)]),
+      hasRivers: stations.length > 0,
+      hasSeas,
+    }) ?? (hydro.available ? 'rivers' : 'seas')
+  const tab = chosenTab ?? priority
 
   return (
     <AppPage>
@@ -185,7 +122,7 @@ export default function HydroPage() {
             size="sm"
             onClick={openLocationPicker}
             aria-haspopup="dialog"
-            aria-label={`Změnit lokaci · ${placeName}`}
+            aria-label={`Změnit místo: ${placeName}`}
           >
             <MapPin aria-hidden="true" />
             {placeName}
@@ -193,31 +130,37 @@ export default function HydroPage() {
         }
       />
 
-      {nothing ? (
-        <Empty className="py-16">
-          <EmptyHeader>
-            <EmptyTitle>Data zatím nejsou</EmptyTitle>
-            <EmptyDescription>
-              Zkus to znovu za chvíli, nebo změň lokaci.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <div className="space-y-6">
-          {riversFirst ? (
-            <>
-              {riversSection}
-              {seasSection}
-              {riversOutOfCoverage}
-            </>
+      {notice ? <Notice notice={notice} /> : null}
+
+      <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="mt-3 gap-4">
+        <TabsList aria-label="Řeky nebo moře" className="w-full sm:w-fit">
+          <TabsTab className="h-10" value="rivers">Řeky</TabsTab>
+          <TabsTab className="h-10" value="seas">Moře</TabsTab>
+        </TabsList>
+        <TabsPanel value="rivers">
+          {hydro.available ? (
+            <Rivers
+              location={location}
+              stations={stations}
+              loading={hydro.loading}
+              error={hydro.error}
+              attribution={hydro.data?.attribution}
+            />
           ) : (
-            <>
-              {seasSection}
-              {riversSection}
-            </>
+            <Empty className="py-10">
+              <EmptyHeader>
+                <EmptyTitle>Stavy řek tu nejsou k dispozici</EmptyTitle>
+                <EmptyDescription>
+                  Zdroje pokrývají Česko, Slovensko, Německo, Polsko, Švýcarsko, Francii, Velkou Británii, Irsko, USA a Kanadu.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
-        </div>
-      )}
+        </TabsPanel>
+        <TabsPanel value="seas">
+          <MarinePanel data={marine.data} loading={marine.loading} error={marine.error} />
+        </TabsPanel>
+      </Tabs>
     </AppPage>
   )
 }

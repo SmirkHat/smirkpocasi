@@ -144,3 +144,16 @@ export function rainNowcast(radar: RadarRain | null | undefined, hours: RainHour
   }
   return onlyWhereRadarSees(steps, hours)
 }
+
+/**
+ * Percent. The chance that a gauge collects 0.1 mm in the part of a clock hour that these steps cover, all of them from
+ * `rainNowcast`. Rain that misses the likeliest ten minutes can still come in the others: over 84 days, hours whose
+ * highest step said 22 % were wet in 43 %. One factor on the odds of that step brings every class of whole hours
+ * within 4 points, on days left out of the fit. It is below one for a single step, because a step also counts the
+ * pauses between two tips of the gauge as rain.
+ */
+export function chanceOverSteps(steps: { probability: number | null }[]) {
+  const highest = Math.max(0, ...steps.map((step) => step.probability ?? 0))
+  const factor = 0.36 + 0.34 * steps.length
+  return (100 * factor * highest) / (100 - highest + factor * highest)
+}

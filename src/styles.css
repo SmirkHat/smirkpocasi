@@ -308,7 +308,8 @@ input {
   color: var(--foreground) !important;
 }
 
-.leaflet-control-zoom {
+/* Prefixed with the container's classes to outrank leaflet.css, which loads later with the map. */
+.leaflet-container .leaflet-control-zoom {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -316,13 +317,21 @@ input {
   box-shadow: 0 8px 24px color-mix(in srgb, var(--color-black) 28%, transparent);
 }
 
-.leaflet-control-zoom a {
+.leaflet-container .leaflet-control-zoom a {
   border-bottom-color: var(--border);
   background: transparent;
   color: var(--foreground);
 }
 
-.leaflet-control-zoom a:hover {
+@media (pointer: coarse) {
+  .leaflet-container.leaflet-touch .leaflet-control-zoom a {
+    width: 44px;
+    height: 44px;
+    line-height: 44px;
+  }
+}
+
+.leaflet-container .leaflet-control-zoom a:hover {
   background: var(--accent);
   color: var(--accent-foreground);
 }

@@ -23,6 +23,8 @@ type WeatherStore = {
   setLocation: (location: WeatherLocation) => void
   addFavorite: (location: WeatherLocation) => void
   removeFavorite: (location: WeatherLocation) => void
+  /** Takes a removal back. `order` is the list as it was before, so the place returns where it stood. */
+  restoreFavorite: (location: WeatherLocation, order: WeatherLocation[]) => void
 }
 
 const FAVORITES_KEY = 'smirkpocasi:favorites'
@@ -104,6 +106,12 @@ export const useWeatherStore = create<WeatherStore>((set, get) => ({
   },
   removeFavorite(location) {
     const favorites = get().favorites.filter((item) => item.name !== location.name)
+    writeJson(FAVORITES_KEY, favorites)
+    set({ favorites })
+  },
+  restoreFavorite(location, order) {
+    const kept = new Set(get().favorites.map((item) => item.name))
+    const favorites = order.filter((item) => item.name === location.name || kept.has(item.name))
     writeJson(FAVORITES_KEY, favorites)
     set({ favorites })
   },

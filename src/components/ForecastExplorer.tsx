@@ -222,6 +222,7 @@ function ForecastCalculationSection({
       </div>
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
         {calculationMethodLabel[calculation.method]}
+        {calculation.withRadar ? ', upravený podle radaru' : null}
         {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
         {calculation.isCurrent ? ', přepočteno na tuto chvíli' : null}
       </p>
@@ -544,7 +545,7 @@ function ForecastCalculationPanel({
         })}
       </ul>
       <p className="mt-2 text-[0.6875rem] text-muted-foreground">
-        Přesné hodnoty, váhy a případně vyřazené vstupy zobrazíš najetím nebo klepnutím na konkrétní bod grafu.
+        Přesné hodnoty, váhy a případně vyřazené vstupy se zobrazí po najetí nebo klepnutí na bod grafu.
       </p>
     </section>
   );

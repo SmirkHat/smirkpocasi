@@ -9,6 +9,8 @@ const MIN_HOURS = 3;
 /** Fixed floors keep a calm day looking calm instead of stretching noise over the full height. */
 const MIN_TEMPERATURE_SPAN = 6;
 const MIN_RAIN_SCALE_MM = 2;
+/** Less would read "0,0 mm". */
+const MIN_LABELLED_MM = 0.05;
 const MIN_HOURS_FOR_DAY_NAME = 3;
 const TEMPERATURE_TOP = 38;
 const TEMPERATURE_BOTTOM = 90;
@@ -85,7 +87,7 @@ function LabelRow({ hours, className, children }: { hours: HourlyPoint[]; classN
 
 export function NextHoursSkeleton() {
   return (
-    <div className="h-[13.25rem] w-full animate-pulse rounded-lg bg-white/5" aria-hidden="true" />
+    <div className="h-57 w-full animate-pulse rounded-lg bg-white/5" aria-hidden="true" />
   );
 }
 
@@ -112,7 +114,7 @@ export default function NextHours({
   const center = (index: number) => ((index + 0.5) / count) * 100;
   const midnight = hours.findIndex((hour) => hour.dayKey !== hours[0].dayKey);
   const rainScale = Math.max(MIN_RAIN_SCALE_MM, ...hours.map((hour) => hour.precipMm ?? 0));
-  const peak = hours.reduce((best, hour, index) => (isWetHour(hour) && (best < 0 || hour.precipMm! > hours[best].precipMm!) ? index : best), -1);
+  const peak = hours.reduce((best, hour, index) => (isWetHour(hour) && hour.precipMm! >= MIN_LABELLED_MM && (best < 0 || hour.precipMm! > hours[best].precipMm!) ? index : best), -1);
   const nights = nightSpans(hours, timeZone, sunrise, sunset);
   const linePoints = hours.flatMap((hour, index) => (hour.temperature == null ? [] : [`${(index + 0.5).toFixed(1)},${y(hour.temperature).toFixed(1)}`]));
   const activeHour = active == null ? null : hours[active];
@@ -169,7 +171,7 @@ export default function NextHours({
               const { Icon } = getWeatherInfo(hourWeatherCode(hour), {
                 night: isNightHour(hourOfDay(hour.time, timeZone), sunrise, sunset),
               });
-              return <Icon className="size-7 text-foreground/90 sm:size-8" />;
+              return <Icon className={cn('size-7 text-foreground/90 sm:size-8', hour.rain === 'unsure' && 'opacity-60')} />;
             }}
           </LabelRow>
 
@@ -200,7 +202,7 @@ export default function NextHours({
             {hours.map((hour) => (
               <span key={hour.key} className="flex h-full flex-1 items-end px-px">
                 {isWetHour(hour) ? (
-                  <span className="w-full rounded-t-[3px] bg-info" style={{ height: percent(Math.max(8, (hour.precipMm! / rainScale) * 72)) }} />
+                  <span className={cn('w-full rounded-t-[3px] bg-info', hour.rain === 'unsure' && 'opacity-45')} style={{ height: percent(Math.max(8, (hour.precipMm! / rainScale) * 72)) }} />
                 ) : null}
               </span>
             ))}
@@ -219,7 +221,7 @@ export default function NextHours({
 
           <LabelRow hours={hours} className="mt-1.5 h-4 text-xs">
             {(hour) => (
-              <span className={isWetHour(hour) ? 'font-medium text-info-foreground' : 'text-muted-foreground'}>
+              <span className={isWetHour(hour) && hour.rain !== 'unsure' ? 'font-medium text-info-foreground' : 'text-muted-foreground'}>
                 {hour.precipProb == null ? '' : narrowPercent(hour.precipProb)}
               </span>
             )}
