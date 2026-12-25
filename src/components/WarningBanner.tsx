@@ -128,16 +128,18 @@ export default function WarningBanner({ warnings, attribution, isMissing = false
             {[level.name, sorted.length === 1 ? validity(worst) : null].filter(Boolean).join(', ')}
           </span>
           </span>
-          <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
+          <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open ? (
-          <div id={panelId} className="px-3.5 pb-3">
-            <ul className="flex flex-col gap-3">
-              {sorted.map((warning) => (
-                <WarningDetail key={warning.id} warning={warning} />
-              ))}
-            </ul>
-            {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
+          <div id={panelId} className="anim-unfold">
+            <div className="px-3.5 pb-3">
+              <ul className="flex flex-col gap-3">
+                {sorted.map((warning) => (
+                  <WarningDetail key={warning.id} warning={warning} />
+                ))}
+              </ul>
+              {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
+            </div>
           </div>
         ) : null}
       </div>

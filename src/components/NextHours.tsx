@@ -274,7 +274,7 @@ export default function NextHours({
             {/* The hour in progress, or the touched one. */}
             {hours[marked].temperature == null ? null : (
               <span
-                className="absolute size-3 -translate-1/2 rounded-full border-2 border-card"
+                className="absolute size-3 -translate-1/2 rounded-full border-2 border-card transition-[left,top] duration-150 motion-reduce:transition-none"
                 style={{ left: percent(center(marked)), top: percent(y(hours[marked].temperature!)), backgroundColor: temperatureColor(hours[marked].temperature!) }}
               />
             )}

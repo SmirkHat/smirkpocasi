@@ -178,10 +178,14 @@ function DayRow({
           <info.Icon className="size-8 text-foreground/90" aria-hidden="true" />
           <RainCell probability={outlook.probability} amount={outlook.amount} />
           <TemperatureRange day={outlook} weekMin={weekMin} weekSpan={weekSpan} />
-          <HiChevronDown className={cn('size-4 text-muted-foreground sm:size-5', open && 'rotate-180')} aria-hidden="true" />
+          <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none sm:size-5', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </h3>
-      {open ? <div id={panelId} className="pt-1 pb-4">{children}</div> : null}
+      {open ? (
+        <div id={panelId} className="anim-unfold">
+          <div className="pt-1 pb-4">{children}</div>
+        </div>
+      ) : null}
     </li>
   );
 }

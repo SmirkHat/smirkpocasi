@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { MapPin, RefreshCw, Umbrella, UmbrellaOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -235,6 +235,23 @@ function RainLine({ outlook }: { outlook: RainOutlook }) {
   );
 }
 
+/** Rolls the number in when an update or another place changes it, never when it first appears. */
+function CurrentTemperature({ temperature }: { temperature?: number | null }) {
+  const text = formatDegrees(temperature);
+  const [shown, setShown] = useState({ text, temperature, change: 0 });
+  if (text !== shown.text) {
+    setShown({ text, temperature, change: temperature == null || shown.temperature == null ? 0 : Math.sign(temperature - shown.temperature) });
+  }
+  const { change } = shown;
+
+  return (
+    <p key={text} className={cn(TEMPERATURE_CLASS, change && 'anim-temperature')} style={{ '--change': change } as CSSProperties}>
+      <span className="sr-only">Teď </span>
+      {text}
+    </p>
+  );
+}
+
 export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin }: {
   /** `calm` lets the icon smirk. */
   info: { label: string; calm: boolean; Icon: React.ComponentType<WeatherIconProps> }
@@ -249,10 +266,7 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
   return (
     <>
       <div className="flex items-end justify-between gap-4 text-white sm:justify-start sm:gap-8">
-        <p className={TEMPERATURE_CLASS}>
-          <span className="sr-only">Teď </span>
-          {formatDegrees(temperature)}
-        </p>
+        <CurrentTemperature temperature={temperature} />
         <WeatherIcon
           face={info.calm}
           aria-hidden="true"

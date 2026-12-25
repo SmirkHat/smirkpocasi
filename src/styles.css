@@ -415,6 +415,45 @@ input {
   animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A temperature that has changed comes from below when it got warmer and from above when it got colder. */
+@keyframes temperature-change {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--change) * 0.4em);
+  }
+}
+
+.anim-temperature {
+  animation: temperature-change 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Opens downwards. Clipped only while it moves, because tooltips of the charts reach out of the panel. */
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes clip-while-unfolding {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
+.anim-unfold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  animation: unfold 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-unfold > * {
+  min-height: 0;
+  animation: clip-while-unfolding 0.24s;
+}
+
 /* Place-photo aurora: color wash + grain. Static on purpose: the drift it once had moved no pixel by
    more than 3/255, but made the phone compose the whole page anew 60 times a second. */
 .place-aurora {
@@ -465,6 +504,9 @@ input {
 
 @media (prefers-reduced-motion: reduce) {
   .anim-rise,
+  .anim-temperature,
+  .anim-unfold,
+  .anim-unfold > *,
   .animate-skeleton,
   .animate-pulse {
     animation: none;
