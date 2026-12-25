@@ -1,5 +1,6 @@
 export function numberOrNull(value) {
-  if (value === null || value === undefined || value === '') return null;
+  // Number() makes 0 of an empty or blank text, which in coordinates is a place in the Atlantic.
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
 }

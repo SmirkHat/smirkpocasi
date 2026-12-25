@@ -13,6 +13,7 @@ describe('coordinates from a request', () => {
   it.each([
     ['missing', {}],
     ['empty, which Number() reads as 0', { lat: '', lon: '' }],
+    ['blank, which Number() reads as 0 too', { lat: ' ', lon: '\t' }],
     ['not numbers', { lat: '50,51', lon: '../admin' }],
     ['off the globe', { lat: '999', lon: '14' }],
     ['infinite', { lat: 'Infinity', lon: '14' }],
