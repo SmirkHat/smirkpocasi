@@ -125,12 +125,14 @@ export default function HydroPage() {
             type="button"
             variant="outline"
             size="sm"
+            // The title has priority over a name like "Brandýs nad Labem-Stará Boleslav".
+            className="max-w-[55vw] sm:max-w-sm"
             onClick={openLocationPicker}
             aria-haspopup="dialog"
             aria-label={`Změnit místo: ${placeName}`}
           >
             <MapPin aria-hidden="true" />
-            {placeName}
+            <span className="truncate">{placeName}</span>
           </Button>
         }
       />
