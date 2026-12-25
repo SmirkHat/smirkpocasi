@@ -3,12 +3,15 @@ import { apiUrl } from '@/lib/apiBase'
 import { takePrefetched } from '@/lib/headPrefetch'
 import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import {
-  GPS_PLACEHOLDER_NAME,
+  PLACEHOLDER_NAME,
   canKeepPlaceName,
   decidePublish,
   guessWeakLocation,
   isPreciseLocation,
   locationRank,
+  needsPlaceName,
+  networkEstimate,
+  withPlaceName,
 } from '../utils/locationPolicy'
 import { untilAborted } from '../utils/untilAborted'
 
@@ -81,15 +84,13 @@ function locationFromGeoPayload(payload: {
   lon?: number
   label?: string
   source?: string
+  accuracy?: string
 }): WeatherLocation {
   if (payload?.lat == null || payload?.lon == null) throw new Error('Geo payload bez souřadnic')
-  return {
-    name: payload.name || 'Přibližná poloha',
-    lat: payload.lat,
-    lon: payload.lon,
-    ...(payload.label ? { label: payload.label } : {}),
-    source: payload.source || 'ip',
-  }
+  const { lat, lon, name, label, source = 'ip' } = payload
+  if (payload.accuracy === 'ip') return networkEstimate({ lat, lon }, name, source)
+  // Only the country is known: its capital comes with a Czech name.
+  return { name: name || PLACEHOLDER_NAME, lat, lon, ...(label ? { label } : {}), source }
 }
 
 /** Browser → geojs sees the visitor IP. The API host must not call the bare geojs URL (that is Frankfurt). */
@@ -103,17 +104,8 @@ async function fetchBrowserGeoJs(): Promise<WeatherLocation> {
   const lat = Number(data.latitude)
   const lon = Number(data.longitude)
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error('geojs bez souřadnic')
-  const city = String(data.city || '').trim()
-  const region = String(data.region || '').trim()
-  const country = String(data.country || data.country_code || '').trim()
-  const label = [region, country].filter(Boolean).join(' · ')
-  return {
-    name: city || 'Přibližná poloha',
-    lat: Number(lat.toFixed(5)),
-    lon: Number(lon.toFixed(5)),
-    ...(label ? { label } : {}),
-    source: 'geojs',
-  }
+  const coordinates = { lat: Number(lat.toFixed(5)), lon: Number(lon.toFixed(5)) }
+  return networkEstimate(coordinates, String(data.city || '').trim(), 'geojs')
 }
 
 /** The head script asks before the app loads; its request has no timeout of its own. */
@@ -162,11 +154,7 @@ async function nameCurrentLocation(addToFavorites: boolean | undefined) {
   const { location, setLocation, addFavorite } = store()
   if (location.lat !== lat || location.lon !== lon) return
 
-  const named: WeatherLocation = {
-    ...location,
-    ...(place ? { name: place.name, label: place.label } : {}),
-    pendingName: false,
-  }
+  const named = withPlaceName(location, place)
   setLocation(named)
   if (addToFavorites) addFavorite(named)
 }
@@ -227,7 +215,7 @@ function publishGpsPosition(detection: Detection, position: GeolocationPosition)
   const keepName = canKeepPlaceName(location, coords)
   const moved = publishFix(detection, {
     ...coords,
-    name: keepName ? location.name : GPS_PLACEHOLDER_NAME,
+    name: keepName ? location.name : PLACEHOLDER_NAME,
     ...(keepName && location.label ? { label: location.label } : {}),
     source: 'gps',
     accuracyMeters: Math.round(position.coords.accuracy),
@@ -265,7 +253,7 @@ async function applyEstimate(detection: Detection): Promise<string | null> {
 
   const ipLocation = await fetchIpLocation().catch(() => null)
   if (ipLocation) {
-    publishFix(detection, ipLocation)
+    if (publishFix(detection, ipLocation) && needsPlaceName(ipLocation)) void nameCurrentLocation(false)
     announceFirstPublish(detection)
     return ipLocation.source ?? null
   }
@@ -347,9 +335,7 @@ export function startLocationDetection(options: DetectionOptions = {}): Promise<
   activeDetection = detection
 
   // Saved by a version that did not look up place names, or the lookup failed last time.
-  if (location.source === 'gps' && location.name === GPS_PLACEHOLDER_NAME) {
-    void nameCurrentLocation(false)
-  }
+  if (needsPlaceName(location)) void nameCurrentLocation(false)
 
   return new Promise((resolve) => {
     void runDetection(detection, resolve)

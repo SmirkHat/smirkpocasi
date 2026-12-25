@@ -7,6 +7,9 @@ import {
   guessLocationFromTimezone,
   guessWeakLocation,
   isAutoLocation,
+  needsPlaceName,
+  networkEstimate,
+  withPlaceName,
 } from './locationPolicy'
 
 const BRNO = { lat: 49.1951, lon: 16.6068 }
@@ -49,6 +52,49 @@ describe('decidePublish', () => {
   it('prefers a city estimate over a capital guessed from the country', () => {
     expect(decidePublish({ ...PRAHA, source: 'cloudflare-country' }, { ...BRNO, source: 'geojs' })).toBe('move')
     expect(decidePublish({ ...BRNO, source: 'geojs' }, { ...PRAHA, source: 'cloudflare-country' })).toBe('ignore')
+  })
+})
+
+describe('the name of a network estimate', () => {
+  const estimate = networkEstimate(PRAHA, 'Prague', 'geojs')
+  const praha = { name: 'Praha', label: 'Staré Město' }
+
+  it('keeps the English city out of the heading, but lets the photo start with it', () => {
+    expect(estimate).toMatchObject({ name: 'Moje poloha', fullName: 'Prague', pendingName: false })
+    expect(networkEstimate(PRAHA, 'Přibližná poloha', 'vercel')).toMatchObject({ fullName: undefined, pendingName: true })
+    expect(needsPlaceName(estimate)).toBe(true)
+  })
+
+  it('becomes the Czech one, without the district and without a new photo', () => {
+    const named = withPlaceName(estimate, praha)
+    expect(named).toMatchObject({ name: 'Praha', label: undefined, fullName: 'Prague' })
+    expect(needsPlaceName(named)).toBe(false)
+  })
+
+  it('stays English when nobody answers, and is looked up again the next time', () => {
+    const failed = withPlaceName(estimate, null)
+    expect(failed.name).toBe('Prague')
+    expect(needsPlaceName(failed)).toBe(true)
+    expect(withPlaceName(failed, praha)).toMatchObject({ name: 'Praha', fullName: 'Prague' })
+  })
+
+  it('replaces what an older version saved', () => {
+    const saved = { ...PRAHA, name: 'Prague', label: 'Czechia', source: 'cloudflare' }
+    expect(needsPlaceName(saved)).toBe(true)
+    expect(withPlaceName(saved, praha)).toMatchObject({ name: 'Praha', fullName: 'Prague' })
+    const unnamed = { ...saved, name: 'Přibližná poloha' }
+    expect(withPlaceName(unnamed, praha)).toMatchObject({ name: 'Praha', fullName: 'Praha' })
+    expect(withPlaceName(unnamed, null).name).toBe('Moje poloha')
+  })
+
+  it('leaves GPS, a guessed capital and a place picked by hand as they were', () => {
+    const gps = { ...PRAHA, name: 'Moje poloha', source: 'gps', pendingName: true }
+    expect(needsPlaceName(gps)).toBe(true)
+    expect(withPlaceName(gps, praha)).toEqual({ ...gps, ...praha, pendingName: false })
+    expect(withPlaceName(gps, null).name).toBe('Moje poloha')
+    expect(needsPlaceName({ ...gps, name: 'Praha' })).toBe(false)
+    expect(needsPlaceName({ ...PRAHA, name: 'Praha', source: 'timezone' })).toBe(false)
+    expect(needsPlaceName({ ...PRAHA, name: 'Moje poloha', source: 'favorite' })).toBe(false)
   })
 })
 

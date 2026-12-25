@@ -12,7 +12,7 @@ let oldCachesRemoved = false;
 
 function cacheKey(location) {
   if (location?.lat == null || location?.lon == null) return null;
-  const title = String(location.name || '')
+  const title = String(location.fullName || location.name || '')
     .split(',')[0]
     .trim()
     .toLocaleLowerCase('cs-CZ');
