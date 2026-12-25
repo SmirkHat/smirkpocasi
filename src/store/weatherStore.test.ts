@@ -1,10 +1,36 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { useWeatherStore } from './weatherStore'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LOCATION, useWeatherStore } from './weatherStore'
 
 const [praha, brno, lipa] = ['Praha', 'Brno', 'Lípa (okres Zlín)'].map((name, index) => ({ name, lat: 49 + index, lon: 14 }))
 const order = [praha, brno, lipa]
 const store = useWeatherStore.getState
 const names = () => store().favorites.map((place) => place.name)
+
+describe('favourites from storage', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  function hydrateWith(favorites: string | null) {
+    vi.stubGlobal('window', {})
+    vi.stubGlobal('localStorage', { getItem: (key: string) => (key.endsWith('favorites') ? favorites : null), setItem() {} })
+    useWeatherStore.setState({ hydrated: false, location: DEFAULT_LOCATION })
+    store().hydrateFromStorage()
+    return names()
+  }
+
+  it.each([
+    ['nothing saved', null, ['Praha']],
+    ['a list', JSON.stringify([brno, lipa]), ['Brno', 'Lípa (okres Zlín)']],
+    ['a list that was emptied', '[]', []],
+    ['an object', '{"Brno":{"lat":49,"lon":16}}', ['Praha']],
+    ['a text', '"Brno"', ['Praha']],
+    ['half a file', '[{"name":"Br', ['Praha']],
+    ['a list with a foreign entry', JSON.stringify([brno, null, 'Brno', { name: 'Olomouc' }, { ...lipa, lat: '49' }]), ['Brno']],
+  ])('are a list of places whatever is in there: %s', (_name, saved, expected) => {
+    expect(hydrateWith(saved)).toEqual(expected)
+    // What the place picker does with them.
+    expect(() => store().favorites.some((place) => place.name === 'Brno')).not.toThrow()
+  })
+})
 
 describe('taking back a removed place', () => {
   beforeEach(() => useWeatherStore.setState({ favorites: order }))

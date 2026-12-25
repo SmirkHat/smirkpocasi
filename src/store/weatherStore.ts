@@ -62,9 +62,19 @@ function writeJson(key: string, value: unknown) {
   }
 }
 
+/** Storage may hold anything: another version wrote it, or the browser damaged it. */
+function isPlace(saved: Partial<WeatherLocation> | null | undefined): saved is WeatherLocation {
+  return Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon) && typeof saved?.name === 'string' && saved.name !== ''
+}
+
 function readSavedLocation() {
   const saved = readJson<WeatherLocation | null>(LOCATION_KEY, null)
-  return Number.isFinite(saved?.lat) && Number.isFinite(saved?.lon) && saved?.name ? saved : null
+  return isPlace(saved) ? saved : null
+}
+
+function readFavorites() {
+  const saved = readJson<unknown>(FAVORITES_KEY, null)
+  return Array.isArray(saved) ? saved.filter(isPlace) : [defaultLocation]
 }
 
 export function hasSavedLocation() {
@@ -85,7 +95,7 @@ export const useWeatherStore = create<WeatherStore>((set, get) => ({
     set({
       // First launch hydrates right after detection published, with state storage cannot hold.
       location: current === defaultLocation ? (readSavedLocation() ?? current) : current,
-      favorites: readJson(FAVORITES_KEY, [defaultLocation]),
+      favorites: readFavorites(),
       hydrated: true,
     })
   },
