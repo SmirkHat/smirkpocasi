@@ -11,6 +11,7 @@ import { AppPage, PageHeader } from '../components/AppChrome'
 import HydroMap from '../components/HydroMap'
 import { LazyPart } from '../components/LazyPart'
 import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
+import { icons } from '../components/WeatherIcons'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
 import { useNow } from '../hooks/useNow'
@@ -60,6 +61,7 @@ function Rivers({ location, stations, loading, error, attribution }: {
     return (
       <Empty className="py-10">
         <EmptyHeader>
+          <icons.unknown className="mb-2 size-24" aria-hidden="true" />
           <EmptyTitle>Stavy řek teď chybí</EmptyTitle>
           <EmptyDescription>{error ? `${error} Další pokus proběhne sám.` : 'V okolí není žádná měřicí stanice.'}</EmptyDescription>
         </EmptyHeader>
@@ -161,6 +163,7 @@ export default function HydroPage() {
           ) : (
             <Empty className="py-10">
               <EmptyHeader>
+                <icons.fog face className="mb-2 size-24" aria-hidden="true" />
                 <EmptyTitle>Stavy řek tu nejsou k dispozici</EmptyTitle>
                 <EmptyDescription>
                   Zdroje pokrývají Česko, Slovensko, Německo, Polsko, Švýcarsko, Francii, Velkou Británii, Irsko, USA a Kanadu.

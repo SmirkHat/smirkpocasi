@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { HeroLandscape } from './HeroLandscape';
 import { NextHoursSkeleton } from './NextHours';
-import type { WeatherIconProps } from './WeatherIcons';
+import { icons, type WeatherIconProps } from './WeatherIcons';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
 import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
@@ -202,10 +202,13 @@ export function HeroError({ message, onRetry }: { message: string; onRetry: () =
   }
 
   return (
-    <div className={cn(PANEL_CLASS, 'flex flex-col items-start justify-center gap-3 pt-3 lg:min-h-72 lg:px-6')} role="alert">
-      <div>
-        <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
-        <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+    <div className={cn(PANEL_CLASS, 'flex flex-col items-start justify-center gap-4 pt-3 lg:min-h-72 lg:px-6')} role="alert">
+      <div className="flex items-center gap-4">
+        <icons.unknown className="size-16 shrink-0" aria-hidden="true" />
+        <div>
+          <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
+          <p className="mt-1 text-sm text-muted-foreground">{message}</p>
+        </div>
       </div>
       <Button type="button" size="xl" onClick={() => void retry()} loading={retrying}>
         <RefreshCw aria-hidden="true" />
