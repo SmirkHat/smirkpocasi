@@ -48,6 +48,12 @@ describe('MOSMIX file', () => {
     expect(second).toMatchObject({ windSpeed: null, precipitation: 0 })
   })
 
+  it('is refused when it unpacks to far more than a forecast', () => {
+    const bomb = kmz(' '.repeat(6_000_000))
+    expect(bomb.length).toBeLessThan(10_000)
+    expect(() => unzipOnlyFile(bomb)).toThrow()
+  })
+
   it('is refused when it is cut off or holds something else', () => {
     expect(() => unzipOnlyFile(kmz(kml()).subarray(0, 100))).toThrow()
     expect(() => parseMosmix('<html>Service unavailable</html>')).toThrow()

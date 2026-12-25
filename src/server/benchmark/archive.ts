@@ -37,8 +37,9 @@ const ARCHIVE_MODELS: Record<string, string> = {
 type ArchiveResponse = { hourly?: Record<string, (string | number | null)[]> }
 type ModelSource = { id: string; weight: number; model: string }
 
-function archiveSources(): ModelSource[] {
-  return PROVIDERS.filter((provider) => provider.enabled && provider.id in ARCHIVE_MODELS).map((provider) => ({
+/** Not only the enabled ones: with the same mix in every month its consensus can be compared across months. */
+export function archiveSources(): ModelSource[] {
+  return PROVIDERS.filter((provider) => provider.id in ARCHIVE_MODELS).map((provider) => ({
     id: provider.id,
     weight: provider.weight,
     model: ARCHIVE_MODELS[provider.id],

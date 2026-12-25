@@ -91,6 +91,14 @@ function ConsensusChange({ changedAt, field, month }: { changedAt: number | null
   )
 }
 
+export function ArchiveConsensusNote() {
+  return (
+    <p className="mb-4 max-w-3xl text-sm text-pretty text-muted-foreground">
+      Konsenzus archivu tvoří každý měsíc stejných deset modelů, aby šly měsíce porovnat. Na webu dnes některé z nich nahradily novější.
+    </p>
+  )
+}
+
 function StatusLine({ report, dataset }: { report: BenchmarkReport; dataset: BenchmarkDataset }) {
   const { status } = report
   const asDate = (epochSeconds: number) => formatDateTime(new Date(epochSeconds * 1000).toISOString())
@@ -455,7 +463,11 @@ export default function BenchmarkPage() {
             </p>
           ) : null}
 
-          {dataset === 'live' ? <ConsensusChange changedAt={report.status.consensusChangedAt} field={field} month={month} /> : null}
+          {dataset === 'live' ? (
+            <ConsensusChange changedAt={report.status.consensusChangedAt} field={field} month={month} />
+          ) : (
+            <ArchiveConsensusNote />
+          )}
 
           {report.sources.length === 0 ? (
             <Empty className="mb-4">

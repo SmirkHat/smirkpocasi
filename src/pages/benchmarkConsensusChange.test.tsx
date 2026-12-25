@@ -1,6 +1,6 @@
 import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import BenchmarkPage from './BenchmarkPage'
+import BenchmarkPage, { ArchiveConsensusNote } from './BenchmarkPage'
 
 const answer = vi.hoisted(() => ({ consensusChangedAt: null as number | null }))
 // The page opens on temperature and on all months.
@@ -33,4 +33,10 @@ function page(changedAt: number | null) {
 it('says since when the consensus is another one, by the date in the data', () => {
   expect(page(Date.parse('2026-12-27T23:20:00Z') / 1000)).toContain('Od 28. 12. 2026 počítáme konsenzus přesněji, a tak proti němu ostatní zdroje vycházejí hůř než dřív')
   expect(page(null)).not.toContain('počítáme konsenzus přesněji')
+})
+
+it('says that the consensus of the archive is not the one of the website', () => {
+  const note = 'Konsenzus archivu tvoří každý měsíc stejných deset modelů, aby šly měsíce porovnat. Na webu dnes některé z nich nahradily novější.'
+  expect(renderToString(<ArchiveConsensusNote />)).toContain(note)
+  expect(page(null)).not.toContain('Konsenzus archivu')
 })
