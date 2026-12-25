@@ -41,6 +41,14 @@ describe('rankStations', () => {
     expect(ranked[1].distance).toBe(10)
   })
 
+  it('forgets a forecast an hour after its top, as in a saved copy', () => {
+    const top = Date.parse('2026-12-25T06:00:00Z')
+    const peak = { t: new Date(top).toISOString(), v: 130 }
+    const forecast = { issuedAt: '2026-12-24T06:00:00Z', peak, points: [peak], floodLevel: 1 }
+    const kept = (minutes: number) => rankStations([station('A', 1, { forecast })], [], place, undefined, top + minutes * 60_000)[0].forecast != null
+    expect([-60, 59, 60].map(kept)).toEqual([true, true, false])
+  })
+
   it('does not take a share of something else for closeness to a flood', () => {
     const german = station('Dresden', 100, { floodLevel: null, spa1: null, spaPct: 97, fillReference: 'MHW' })
     expect(rankStations([german, station('near', 1)], [], place)[0].id).toBe('near')

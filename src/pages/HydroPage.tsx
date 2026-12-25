@@ -23,6 +23,8 @@ import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type Wat
 /** Brings the chart library along, the largest script of the app; the rivers do not wait for it. */
 const loadMarinePanel = () => import('../components/MarinePanel')
 
+const HOUR_MS = 60 * 60 * 1000
+
 const MAP_SKELETON = <Skeleton className="h-80 w-full rounded-md sm:h-[28rem]" />
 
 /** Loud only when a river nearby is dangerous; otherwise one quiet line. */
@@ -43,9 +45,10 @@ function Notice({ notice }: { notice: WaterNotice }) {
   )
 }
 
-function Rivers({ location, stations, loading, error, attribution }: {
+function Rivers({ location, stations, now, loading, error, attribution }: {
   location: { lat?: number; lon?: number; name?: string } | null
   stations: RiverStation[]
+  now: number
   loading: boolean
   error: string | null
   attribution?: string | null
@@ -67,7 +70,7 @@ function Rivers({ location, stations, loading, error, attribution }: {
 
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
-      <RiverStations stations={stations} attribution={attribution} />
+      <RiverStations stations={stations} now={now} attribution={attribution} />
       <div className="lg:sticky lg:top-18">
         <ClientOnly fallback={MAP_SKELETON}>
           <HydroMap
@@ -79,7 +82,7 @@ function Rivers({ location, stations, loading, error, attribution }: {
         </ClientOnly>
         {selected ? (
           <ul className="mt-3 rounded-2xl border border-border/55 bg-card px-4" aria-label="Stanice vybraná na mapě">
-            <StationRow key={selected.id} station={selected} startOpen />
+            <StationRow key={selected.id} station={selected} now={now} startOpen />
           </ul>
         ) : null}
       </div>
@@ -97,10 +100,13 @@ export default function HydroPage() {
   const marine = useMarine(readyLocation, 16)
   const placeName = formatPlaceName(location?.name) || 'Vybraná poloha'
 
-  const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, useNow())
+  const now = useNow()
+  const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, now)
+  // Forecasts change by the hour, and the map draws its markers again for every new list.
+  const hour = now - (now % HOUR_MS)
   const stations = useMemo(
-    () => rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], readyLocation, oldSince),
-    [hydro.data, readyLocation, oldSince],
+    () => rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], readyLocation, oldSince, hour),
+    [hydro.data, readyLocation, oldSince, hour],
   )
   const notice = useMemo(() => waterNotice(stations), [stations])
 
@@ -152,6 +158,7 @@ export default function HydroPage() {
             <Rivers
               location={location}
               stations={stations}
+              now={now}
               loading={hydro.loading}
               error={hydro.error}
               attribution={hydro.data?.attribution}

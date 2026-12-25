@@ -22,6 +22,34 @@ describe('HydroSparkline', () => {
     expect(new Set(heights(draw([80, 80, 80, 80])))).toEqual(new Set([19]));
   });
 
+  describe('with a forecast', () => {
+    const at = (hour: number) => new Date(Date.UTC(2026, 11, 25, hour)).toISOString()
+    const level = (hour: number, v: number) => ({ t: at(hour), v })
+    const forecast = { issuedAt: at(-18), peak: level(18, 135), points: [level(6, 127), level(18, 135), level(30, 124)], floodLevel: 0 }
+    const drawn = (history: Array<{ t: string; v: number }>) => renderToStaticMarkup(<HydroSparkline history={history} forecast={forecast} />)
+    const paths = (markup: string) => [...markup.split('</svg>')[0].matchAll(/<path d="([^"]+)" fill="none"([^>]*)/g)]
+    const xs = (path: string) => [...path.matchAll(/(-?[\d.]+),-?[\d.]+(?=C|L|$)/g)].map(([, x]) => Number(x))
+
+    it('goes on behind the measured line on the same time axis, dashed and with its own level', () => {
+      const [measured, ahead] = paths(drawn([level(0, 120), level(2, 124), level(4, 126)]))
+      expect(measured[2]).not.toContain('dasharray')
+      expect(ahead[2]).toContain('dasharray')
+      expect(xs(measured[1]).at(-1)).toBeCloseTo((4 / 30) * 100)
+      expect(xs(ahead[1])[0]).toBeCloseTo((6 / 30) * 100)
+      expect(xs(ahead[1]).at(-1)).toBe(100)
+    })
+
+    it('names both ends of the time axis, the source and the time of issue', () => {
+      const text = drawn([level(0, 120), level(4, 126)]).replace(/<[^>]*>/g, ' ')
+      expect(text).toMatch(/^\s*2[45]\. 12\. \d\d:00\s+2[56]\. 12\. \d\d:00\s+naměřeno/)
+      expect(text).toMatch(/předpověď ČHMÚ z 24\. 12\. \d\d:00/)
+    })
+
+    it('needs no more than one measurement', () => {
+      expect(paths(drawn([level(4, 126)]))).toHaveLength(1)
+    })
+  })
+
   it('takes the colour of the flood level and stays away without a history', () => {
     expect(draw([1, 2, 3], 3)).toContain('var(--destructive)');
     expect(draw([1, 2, 3])).toContain('var(--info)');

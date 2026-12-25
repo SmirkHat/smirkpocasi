@@ -6,6 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatDecimal, formatFlow, formatHydroName, formatPercent } from '../utils/formatters'
+import { forecastSummary } from '../utils/riverForecast'
 import {
   LEVEL_MARKS,
   floodStateClass,
@@ -61,7 +62,7 @@ function LevelGauge({ station }: { station: RiverStation }) {
   )
 }
 
-function StationDetail({ station }: { station: RiverStation }) {
+function StationDetail({ station, now }: { station: RiverStation; now: number }) {
   const levels = [station.spa1, station.spa2, station.spa3]
     .map((height, index) => (height == null ? null : `${index + 1}.\u00a0od\u00a0${Math.round(height)}\u00a0cm`))
     .filter(Boolean)
@@ -77,6 +78,7 @@ function StationDetail({ station }: { station: RiverStation }) {
     ['Průtok', station.flow == null ? null : `${formatFlow(station.flow)} m³/s`],
     ['Teplota vody', station.waterTemperature == null ? null : `${formatDecimal(station.waterTemperature)} °C`],
     ['Vývoj', trendText(station)],
+    ['Předpověď ČHMÚ', forecastSummary(station, now)],
     ['Měřeno', station.time ? formatDateTime(station.time) : 'čas zdroj neuvádí'],
   ].filter(([, value]) => value)
 
@@ -90,12 +92,12 @@ function StationDetail({ station }: { station: RiverStation }) {
           </div>
         ))}
       </dl>
-      <HydroSparkline history={station.history} floodLevel={station.floodLevel} className="mt-3 w-full max-w-sm" />
+      <HydroSparkline history={station.history} forecast={station.forecast} floodLevel={station.floodLevel} className="mt-3 w-full max-w-sm" />
     </div>
   )
 }
 
-export function StationRow({ station, startOpen = false }: { station: RiverStation; startOpen?: boolean }) {
+export function StationRow({ station, now, startOpen = false }: { station: RiverStation; now: number; startOpen?: boolean }) {
   const [open, setOpen] = useState(startOpen)
   const panelId = useId()
   const place = [
@@ -128,7 +130,7 @@ export function StationRow({ station, startOpen = false }: { station: RiverStati
       </button>
       {open ? (
         <div id={panelId}>
-          <StationDetail station={station} />
+          <StationDetail station={station} now={now} />
         </div>
       ) : null}
     </li>
@@ -148,7 +150,11 @@ export function RiverStationsSkeleton() {
 }
 
 /** Gauges in the order of `rankStations`: the first few at once, all of them through the button or the search. */
-export default function RiverStations({ stations, attribution }: { stations: RiverStation[]; attribution?: string | null }) {
+export default function RiverStations({ stations, now, attribution }: {
+  stations: RiverStation[]
+  now: number
+  attribution?: string | null
+}) {
   const [query, setQuery] = useState('')
   const [extra, setExtra] = useState(0)
   const found = stations.filter((station) => matchesQuery(station, query))
@@ -189,7 +195,7 @@ export default function RiverStations({ stations, attribution }: { stations: Riv
         {shown.length ? (
           <ul>
             {shown.map((station) => (
-              <StationRow key={station.id} station={station} />
+              <StationRow key={station.id} station={station} now={now} />
             ))}
           </ul>
         ) : (

@@ -1,5 +1,6 @@
 import { formatClock, formatHydroName } from './formatters'
 import { distanceMeters } from './locationPolicy'
+import type { RiverForecast } from './riverForecast'
 
 /** A gauge as /api/hydro sends it. Stations known only from the map have no limits, trend or history. */
 export type RiverStation = {
@@ -22,6 +23,7 @@ export type RiverStation = {
   dry?: number | null
   trend?: number | null
   history?: Array<{ t: string; v: number }>
+  forecast?: RiverForecast | null
   time?: string | null
   country?: string
   distance?: number
@@ -35,8 +37,9 @@ const CLOSE_TO_FIRST_LEVEL_PCT = 90
 /** The official names of the three flood levels. */
 const LEVEL_NAMES = { 1: 'bdělost', 2: 'pohotovost', 3: 'ohrožení' }
 const MAX_NAMED = 3
+const HOUR_MS = 60 * 60 * 1000
 /** A flood can come within an hour, so nothing older than that may say that there is none. */
-const OLD_AFTER_MS = 60 * 60 * 1000
+const OLD_AFTER_MS = HOUR_MS
 
 /** An older API sends 0 instead of null for gauges without any limit to compare with. */
 export function hasKnownFloodLevel(station: RiverStation) {
@@ -133,6 +136,7 @@ export function rankStations(
   mapStations: RiverStation[],
   place: { lat?: number; lon?: number } | null,
   oldSince?: string,
+  now = Date.now(),
 ) {
   const byId = new Map<string, RiverStation>()
   // Profiles carry more detail, so they replace what the map knows about the same gauge.
@@ -142,7 +146,13 @@ export function rankStations(
     place?.lat == null || place.lon == null || lat == null || lon == null
       ? undefined
       : Math.round(distanceMeters({ lat: place.lat, lon: place.lon }, { lat, lon }) / 1000)
-  const stations = [...byId.values()].map((station) => ({ ...station, oldSince, distance: station.distance ?? distanceTo(station) }))
+  const stations = [...byId.values()].map((station) => ({
+    ...station,
+    oldSince,
+    distance: station.distance ?? distanceTo(station),
+    // A saved copy can outlive what it says about the future. The hour of grace bridges the time to the next load.
+    forecast: station.forecast && Date.parse(station.forecast.peak.t) > now - HOUR_MS ? station.forecast : null,
+  }))
   return stations.sort((a, b) => urgency(a) - urgency(b) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
 }
 
