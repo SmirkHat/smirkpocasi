@@ -22,7 +22,7 @@ function CreditLine({ image, credit }) {
 
   return (
     <a
-      className="absolute top-0 right-0 z-1 max-w-[min(70%,18rem)] rounded-bl-xl bg-black/60 px-3 py-1.5 text-[0.6875rem] leading-snug text-white/90 no-underline hover:underline hover:underline-offset-2"
+      className="absolute top-0 right-0 z-1 max-w-[min(70%,18rem)] rounded-bl-xl bg-black/60 px-3 py-1.5 text-[0.6875rem] leading-snug text-white/90 no-underline hover:underline hover:underline-offset-2 lg:right-auto lg:left-0 lg:rounded-br-xl lg:rounded-bl-none"
       href={image.pageUrl || image.fileUrl}
       rel="noreferrer"
       target="_blank"
@@ -102,16 +102,17 @@ function locationPrecisionLabel(location, locating) {
   return locating ? 'Zpřesňování polohy…' : 'Přibližná poloha';
 }
 
-const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-border bg-card';
+/** From `lg` on the photo fills the whole hero, with the weather of now on its left and the panel lying on its right. */
+const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-border bg-card lg:grid lg:grid-cols-[5fr_8fr]';
 const PHOTO_CLASS =
-  'relative flex min-h-56 flex-col justify-end bg-[linear-gradient(150deg,var(--card)_0%,var(--app-bg)_50%,var(--card)_100%)] sm:min-h-72 lg:min-h-80';
-const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:px-8';
+  'relative flex min-h-56 flex-col justify-end bg-[linear-gradient(150deg,var(--card)_0%,var(--app-bg)_50%,var(--card)_100%)] sm:min-h-72 lg:static lg:bg-none';
+const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:pb-5';
 /**
  * Dark enough for white text on a white photo (WCAG AA): 3:1 from the first line of the name, 4.5:1 for the small
  * line at the bottom. It belongs to the text and not to the photo, because a name of two lines starts higher.
  */
 const SCRIM_CLASS =
-  'pointer-events-none absolute inset-0 -z-1 bg-[linear-gradient(180deg,transparent,rgb(0_0_0/0.47)_3.5rem,rgb(0_0_0/0.62)_calc(100%-3.5rem),var(--card))]';
+  'pointer-events-none absolute inset-0 -z-1 [--scrim-end:var(--card)] bg-[linear-gradient(180deg,transparent,rgb(0_0_0/0.47)_3.5rem,rgb(0_0_0/0.62)_calc(100%-3.5rem),var(--scrim-end))] lg:w-screen lg:[--scrim-end:rgb(0_0_0/0.7)]';
 const PLACE_NAME_CLASS =
   'min-w-0 text-[clamp(1.375rem,3.5vw,2rem)] font-bold leading-tight tracking-tight text-white [text-shadow:0_1px_12px_rgb(0_0_0/0.45)]';
 /** Moved left by the empty space in front of a digit of this size, so it lines up with the name. */
@@ -119,8 +120,9 @@ const TEMPERATURE_CLASS =
   '-ml-[0.045em] font-temperature text-[clamp(5rem,14vw,7rem)] font-semibold leading-[0.95] tracking-[-0.055em] text-white tabular-nums [font-synthesis:none] [text-shadow:0_2px_24px_rgb(0_0_0/0.35)]';
 const ICON_SIZE_CLASS = 'size-[clamp(5rem,14vw,7rem)]';
 /** Room for two lines on a phone, so the page does not jump when the sentence replaces its placeholder. */
-const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:min-h-13';
-const PANEL_CLASS = 'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:px-8';
+const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:max-lg:min-h-13';
+const PANEL_CLASS =
+  'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:z-1 lg:m-4 lg:ml-0 lg:rounded-xl lg:bg-card/92 lg:px-4 lg:backdrop-blur-xl';
 
 function HeroFrame({ children, ...props }: { children: ReactNode } & React.ComponentProps<'section'>) {
   return (
@@ -168,7 +170,7 @@ function Placeholder({ className }: { className: string }) {
 export function CurrentWeatherSkeleton() {
   return (
     <>
-      <div className="flex items-end justify-between gap-4">
+      <div className="flex items-end justify-between gap-4 sm:justify-start sm:gap-8">
         <Placeholder className="h-[calc(clamp(5rem,14vw,7rem)*0.95)] w-32 sm:w-44" />
         <Placeholder className={cn(ICON_SIZE_CLASS, 'shrink-0 rounded-full')} />
       </div>
@@ -199,7 +201,7 @@ export function HeroError({ message, onRetry }: { message: string; onRetry: () =
   }
 
   return (
-    <div className={cn(PANEL_CLASS, 'flex flex-col items-start gap-3 pt-3')} role="alert">
+    <div className={cn(PANEL_CLASS, 'flex flex-col items-start justify-center gap-3 pt-3 lg:min-h-72 lg:px-6')} role="alert">
       <div>
         <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
         <p className="mt-1 text-sm text-muted-foreground">{message}</p>
@@ -244,7 +246,7 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
 
   return (
     <>
-      <div className="flex items-end justify-between gap-4 text-white">
+      <div className="flex items-end justify-between gap-4 text-white sm:justify-start sm:gap-8">
         <p className={TEMPERATURE_CLASS}>
           <span className="sr-only">Teď </span>
           {formatDegrees(temperature)}
@@ -255,7 +257,7 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
         />
       </div>
 
-      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]">
+      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-6 text-white sm:justify-start [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]">
         <p className="text-lg font-semibold">
           {info.label}
           {feelsLike == null ? null : <span className="font-normal">, pocitově {formatDegrees(feelsLike)}</span>}
