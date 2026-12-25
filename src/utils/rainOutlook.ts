@@ -52,6 +52,8 @@ export type RainStep = {
   /** Amount that falls during the step, not a rate. */
   mm: number | null;
   probability: number | null;
+  /** The probability is for a whole hour although the step is only the rest of one. */
+  restOfHour?: boolean;
   temperature?: number | null;
   weatherCode?: number | null;
 };
@@ -67,7 +69,12 @@ type Spell = {
   openEnded: boolean;
 };
 
-export type RainOutlook = { text: string; wet: boolean };
+export type RainOutlook = {
+  text: string;
+  wet: boolean;
+  /** Intensity the text has in mind when it says that it rains right now, else null. */
+  nowMmPerHour: number | null;
+};
 
 type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb'>;
 
@@ -79,8 +86,12 @@ function mmPerHour(step: RainStep) {
   return ((step.mm ?? 0) * 60) / step.minutes;
 }
 
+function isShort(step: RainStep) {
+  return step.minutes < 60 && !step.restOfHour;
+}
+
 function limitsOf(step: RainStep) {
-  return step.minutes < 60 ? SHORT_STEP_LIMITS : HOUR_LIMITS;
+  return isShort(step) ? SHORT_STEP_LIMITS : HOUR_LIMITS;
 }
 
 export function isWet(step: RainStep) {
@@ -88,10 +99,13 @@ export function isWet(step: RainStep) {
   return step.probability == null || step.probability >= limitsOf(step).wet;
 }
 
-/** How sure the first hour of a spell is: a later hour of heavy rain says nothing about when it begins. */
+/**
+ * How sure the first hour of a spell is: a later hour of heavy rain says nothing about when it begins, and neither
+ * does the hourly forecast that takes over from the ten-minute steps.
+ */
 function startCertainty({ start, steps }: Spell) {
   const levels = steps
-    .filter((step) => step.time.getTime() < start.getTime() + HOUR_MS)
+    .filter((step) => step.time.getTime() < start.getTime() + HOUR_MS && isShort(step) === isShort(steps[0]))
     .map((step) => {
       const { likely, certain } = limitsOf(step);
       if (step.probability == null) return 'likely';
@@ -169,7 +183,7 @@ export function joinRainSteps(near: RainStep[], hourly: RainStep[]): RainStep[] 
     .map((step) => {
       const minutes = (stepEnd(step) - Math.max(nearEnd, step.time.getTime())) / MINUTE_MS;
       if (minutes >= step.minutes) return step;
-      return { ...step, time: new Date(nearEnd), minutes, mm: step.mm == null ? null : (step.mm * minutes) / step.minutes };
+      return { ...step, time: new Date(nearEnd), minutes, restOfHour: true, mm: step.mm == null ? null : (step.mm * minutes) / step.minutes };
     });
   return [...before, ...detailed, ...after];
 }
@@ -337,18 +351,35 @@ export function rainOutlook({
 
   if (raining) {
     const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[stepKind(steps[0])]}`);
+    const rainingNow = { wet: true, nowMmPerHour: mmPerHour(steps[0]) };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
-    if (!current) return { text: `${start}, ale brzy by mělo přestat.`, wet: true };
-    if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, wet: true };
+    if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
+    if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, ...rainingNow };
     const rest = amountText(current, MIN_MM_FOR_OWN_SENTENCE);
-    return { text: `${start}, přestat by mělo ${words.around(current.end)}.${rest ? ` Ještě spadne ${rest}.` : ''}`, wet: true };
+    return { text: `${start}, přestat by mělo ${words.around(current.end)}.${rest ? ` Ještě spadne ${rest}.` : ''}`, ...rainingNow };
   }
 
   // Not raining, so whatever the step in progress promised did not come.
   const [next, ...later] = findSpells(steps.slice(1));
-  if (!next) return { text: describeDry(steps, hoursAhead), wet: false };
+  if (!next) return { text: describeDry(steps, hoursAhead), wet: false, nowMmPerHour: null };
 
-  const first = next.steps[0].minutes < 60 ? describeStart(next, words) : describeSpell(next, words);
+  const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);
-  return { text: heavier ? `${first} ${describeSpell(heavier, words)}` : first, wet: true };
+  return { text: heavier ? `${first} ${describeSpell(heavier, words)}` : first, wet: true, nowMmPerHour: null };
+}
+
+/**
+ * The icon next to the sentence. A measurement decides for both of them. Without one the sentence looks at the next
+ * ten minutes and the consensus code at the whole hour, so the icon said drizzle over a promise of a dry night.
+ */
+export function currentWeatherCode({ code, temperature, rainState, outlook }: {
+  code: number | null | undefined;
+  temperature: number | null | undefined;
+  rainState?: string;
+  outlook: RainOutlook | null;
+}) {
+  const isMeasured = rainState != null && rainState !== 'unknown';
+  if (code == null || !outlook || isMeasured) return code;
+  const hour = { weatherCode: code, temperature: temperature ?? null, precipMm: outlook.nowMmPerHour ?? 0, precipProb: null };
+  return hourWeatherCode(hour, outlook.nowMmPerHour !== null);
 }

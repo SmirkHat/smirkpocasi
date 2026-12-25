@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RainStep } from './rainOutlook'
-import { hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
+import { currentWeatherCode, hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -104,7 +104,7 @@ describe('joinRainSteps', () => {
 
 describe('rainOutlook without rain', () => {
   it('says so for the whole day ahead', () => {
-    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false })
+    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, nowMmPerHour: null })
   })
 
   it('names the highest probability when it is worth knowing', () => {
@@ -207,6 +207,13 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(start(90)).toMatch(/^Kolem 8:40 začne pršet/)
   })
 
+  it('judges the rest of an hour behind the short steps by the limits of an hour', () => {
+    // 25 % for a whole hour is worth a mention, 25 % for ten minutes is not.
+    const steps = joinRainSteps(nowcast([0, 0, 0, 0, 0], 2), hours(spell(1, [1, 1], { probability: 25 })))
+    expect(steps[5]).toMatchObject({ minutes: 50, restOfHour: true })
+    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:10 do 11:00, asi 2 mm.')
+  })
+
   it('does not warn about a step that has already passed', () => {
     const steps = joinRainSteps(nowcast([2, 0, 0, 0]), hours())
     expect(text(steps, undefined, NOW + 11 * MINUTE)).toBe('Dalších 24 hodin bez deště.')
@@ -215,6 +222,44 @@ describe('rainOutlook with a short-range source in front', () => {
   it('does not call a single wet step in progress rain when nothing confirms it', () => {
     expect(text(joinRainSteps(nowcast([2, 0, 0, 0]), hours()))).toBe('Dalších 24 hodin bez deště.')
     expect(text(joinRainSteps(nowcast([2, 2, 0, 0]), hours()))).toBe('Nejspíš prší, přestat by mělo kolem 8:40.')
+  })
+})
+
+describe('the icon next to the sentence', () => {
+  const RAIN_CODES = [51, 61, 63, 71, 73, 80]
+  const icon = (code: number, steps: RainStep[], state?: string, temperature = 15) => {
+    const outlook = rainOutlook({ steps, currentRain: state ? { state } : null, now: NOW })
+    return { text: outlook!.text, code: currentWeatherCode({ code, temperature, rainState: state, outlook }) }
+  }
+  const saysItRains = (sentence: string) => /^(Nejspíš )?(prší|sněží|padá)/iu.test(sentence)
+
+  it('is dry while the sentence only announces rain', () => {
+    // Praha on 25 December 2026 at 1:18: drizzle in the icon, "Kolem 1:20 začne nejspíš pršet" under it.
+    const soon = joinRainSteps(nowcast([0.3, 1, 1, 1, 1, 0], 65).map((step, index) => ({ ...step, probability: index ? 65 : 20 })), hours())
+    expect(icon(51, soon, 'unknown')).toEqual({ text: 'Kolem 8:30 začne nejspíš pršet, přestat by mělo kolem 9:10.', code: 3 })
+  })
+
+  it('is wet when the ten minutes ahead say that it rains', () => {
+    const wet = joinRainSteps(nowcast([1, 1, 1, 1, 0], 70), hours())
+    expect(icon(3, wet, 'unknown')).toMatchObject({ text: 'Nejspíš prší, přestat by mělo kolem 9:00.', code: 61 })
+    expect(icon(3, wet, 'unknown', -3).code).toBe(71)
+  })
+
+  it('leaves everything measured, and an expected storm, alone', () => {
+    expect(icon(61, hours(), 'raining').code).toBe(61)
+    expect(icon(3, hours(spell(0, [2, 2])), 'not-raining').code).toBe(3)
+    expect(icon(95, hours(), 'unknown').code).toBe(95)
+  })
+
+  it('never contradicts the sentence without a measurement', () => {
+    for (const code of [0, 3, 45, ...RAIN_CODES])
+      for (const probability of [2, 20, 45, 70, 90])
+        for (const rate of [0, 0.1, 0.5, 3, 9])
+          for (const hour of [0, 0.5, 3])
+            for (const steps of [hours(spell(0, [hour, hour], { probability })), joinRainSteps(nowcast(Array(12).fill(rate), probability), hours(spell(0, [hour])))]) {
+              const shown = icon(code, steps, 'unknown')
+              expect(shown.code! >= 51, JSON.stringify({ code, probability, rate, hour, shown })).toBe(saysItRains(shown.text))
+            }
   })
 })
 

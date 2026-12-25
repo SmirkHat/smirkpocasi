@@ -1,6 +1,7 @@
-import { palettePng } from './radarPicture.testing'
+import { palettePng, tar } from './radarPicture.testing'
 
-const HOUR = 3_600_000
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 /** Midnight in Praha at the start of Friday 25 December 2026. Hours below are counted from it. */
 export const MIDNIGHT = Date.parse('2026-12-24T23:00:00Z')
 export const PRAHA = { lat: '50.075', lon: '14.438' }
@@ -24,7 +25,10 @@ export type World = {
   chmiOpenData?: () => Answer
   /** The files behind ČHMÚ's station map, for temperature (T) and humidity (H). */
   chmiMap?: (element: string) => Answer
+  /** One radar picture, wet or dry everywhere, without ČHMÚ's forecast. */
   wetRadar?: boolean
+  /** Radar picture and forecast with an hour of rain that reaches Praha in so many minutes; negative when it came before. */
+  rainArrivesIn?: number
 }
 
 /** Rain, its chance and its code are stamped with the end of their hour. */
@@ -112,6 +116,25 @@ export function chmiMap(now: number, minutesAgo: number, temperature: number) {
     })
 }
 
+/** Praha's pixel in the whole picture. One pixel is a kilometre, and the rain moves east by one a minute. */
+const PRAHA_PIXEL = { col: 226, row: 239 }
+const PICTURE_MS = 5 * MINUTE
+
+function movingRain(arrivesIn: number, minutes: number) {
+  const front = PRAHA_PIXEL.col - arrivesIn + minutes
+  return palettePng((col, row) => (col <= front && col > front - 60 && Math.abs(row - PRAHA_PIXEL.row) < 70 ? 5 + ((col - minutes) % 3 + 3) % 3 : 0))
+}
+
+function radarFiles(now: number, arrivesIn: number) {
+  const observedAt = Math.floor(now / PICTURE_MS) * PICTURE_MS
+  const stamp = (time: number) => new Date(time).toISOString().replace(/\D/g, '').replace(/^(\d{8})(\d{4}).*/, '$1.$2')
+  const forecast = [10, 20, 30, 40, 50, 60].map((lead) => [
+    `${stamp(observedAt)}/pacz2gmaps3.fct_z_max.${stamp(observedAt + lead * MINUTE)}.${lead}.png`,
+    movingRain(arrivesIn, lead),
+  ])
+  return { stamp: stamp(observedAt), picture: movingRain(arrivesIn, 0), forecast: tar(Object.fromEntries(forecast)) }
+}
+
 /** Stands in for `fetch`. Every source that is not listed answers 404. */
 export function upstreams(world: World) {
   const full = {
@@ -120,6 +143,7 @@ export function upstreams(world: World) {
     ...world,
   }
   const picture = world.wetRadar === undefined ? null : new Uint8Array(palettePng(() => (world.wetRadar ? 5 : 0)))
+  const radar = world.rainArrivesIn === undefined ? null : radarFiles(world.now, world.rainArrivesIn)
   return async (input: string | URL | Request): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input))
     if (/^(ensemble-)?api\.open-meteo\.com$/.test(url.hostname)) return Response.json(openMeteo(url, full))
@@ -130,6 +154,8 @@ export function upstreams(world: World) {
     if (url.pathname.includes('/climate/now/metadata/meta2')) return chmiFile([...NEAR, ...FAR].map(([wsi]) => ['10M', wsi, 'T']))
     if (url.pathname.includes('/climate/now/data/')) return world.chmiOpenData?.() ?? down()
     if (picture && url.pathname.includes('/maxz/')) return new Response(picture)
+    if (radar && url.pathname.includes(`z_max3d.${radar.stamp}.`)) return new Response(new Uint8Array(radar.picture))
+    if (radar && url.pathname.includes(`fct_z_max.${radar.stamp}.`)) return new Response(new Uint8Array(radar.forecast))
     return new Response('', { status: 404 })
   }
 }

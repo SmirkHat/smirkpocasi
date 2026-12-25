@@ -27,7 +27,7 @@ import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
 import { rainNowcast } from '../utils/rainNowcast'
-import { hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
+import { currentWeatherCode, hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
@@ -150,7 +150,13 @@ export default function HomePage() {
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
   const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset ?? null
-  const info = getWeatherInfo(consensusValues?.weatherCode ?? current?.weathercode, {
+  const weatherCode = currentWeatherCode({
+    code: consensusValues?.weatherCode ?? current?.weathercode,
+    temperature: consensusValues?.temperature,
+    rainState: consensus?.currentRain?.state,
+    outlook,
+  })
+  const info = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
 
