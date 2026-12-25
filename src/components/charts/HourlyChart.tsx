@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { contiguousRuns, fixedTicks, monotonePath, niceTicks } from '../../utils/chartScale';
 
 type Mark =
@@ -12,7 +12,6 @@ const AXIS_FONT_SIZE = 12;
 const AXIS_CHARACTER_WIDTH = 6.5;
 const MIN_LABEL_GAP = 5;
 const TOOLTIP_GAP = 10;
-const FILL_ID = 'hourly-chart-fill';
 
 /** Which labels fit, counted from the last one so the end of the axis is always named. */
 function labelStep(labels: string[], spacing: number) {
@@ -116,7 +115,8 @@ export function HourlyChart({
   /** Fixes the top of the axis; otherwise it ends at a round number above the data. */
   max?: number;
   formatTick: (value: number) => string;
-  color: string;
+  /** One colour, or the colour of each value for a line whose colour says something. */
+  color: string | ((value: number) => string);
   mark: Mark;
   valueLabels?: string[];
   valueLabelSize?: number;
@@ -126,6 +126,7 @@ export function HourlyChart({
   tooltip: (index: number) => ReactNode;
   interactiveTooltip?: boolean;
 }) {
+  const id = useId();
   const [ref, width] = useWidth();
   const [pointer, setPointer] = useState<Pointer | null>(null);
 
@@ -155,6 +156,7 @@ export function HourlyChart({
     setPointer({ index: Math.min(values.length - 1, Math.max(0, Math.round(position))), y });
   }
 
+  const colorOf = (value: number) => (typeof color === 'string' ? color : color(value));
   const active = pointer && pointer.index < values.length ? pointer : null;
   const activeValue = active ? values[active.index] : null;
 
@@ -163,24 +165,25 @@ export function HourlyChart({
     const paths = runs.map((run) => ({ d: monotonePath(run), from: run[0].x, to: run[run.length - 1].x }));
     const top = ticks[ticks.length - 1];
     const base = yAt(top < 0 ? top : Math.max(ticks[0], 0));
+    // A height in the plot is a value, so the values of the ticks can carry the colours in between as well.
+    const stops = [...ticks].reverse().map((tick, index) => ({ offset: index / (ticks.length - 1), color: colorOf(tick) }));
+    const gradient = (name: string, opacity: (offset: number) => number) => (
+      <linearGradient id={`${id}${name}`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={plot.top} y2={plot.bottom}>
+        {stops.map(({ offset, color: stop }) => (
+          <stop key={offset} offset={offset} stopColor={stop} stopOpacity={opacity(offset)} />
+        ))}
+      </linearGradient>
+    );
     return (
       <>
+        <defs>
+          {gradient('line', () => 1)}
+          {gradient('fill', (offset) => 0.26 * (1 - offset) + 0.02)}
+        </defs>
         {line.filled ? (
-          <>
-            <defs>
-              <linearGradient id={FILL_ID} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.4} />
-                <stop offset="100%" stopColor={color} stopOpacity={0.02} />
-              </linearGradient>
-            </defs>
-            <path
-              d={paths.filter(({ d }) => d).map(({ d, from, to }) => `${d}L${to},${base}L${from},${base}Z`).join('')}
-              fill={`url(#${FILL_ID})`}
-              fillOpacity={0.6}
-            />
-          </>
+          <path d={paths.filter(({ d }) => d).map(({ d, from, to }) => `${d}L${to},${base}L${from},${base}Z`).join('')} fill={`url(#${id}fill)`} />
         ) : null}
-        <path d={paths.map(({ d }) => d).join('')} fill="none" stroke={color} strokeWidth={line.width} />
+        <path d={paths.map(({ d }) => d).join('')} fill="none" stroke={`url(#${id}line)`} strokeWidth={line.width} strokeLinecap="round" />
       </>
     );
   }
@@ -196,7 +199,7 @@ export function HourlyChart({
         <path
           key={index}
           d={barPath(x, y, barWidth, plot.bottom - y, radius)}
-          fill={color}
+          fill={colorOf(value)}
           fillOpacity={opacity(index)}
         />
       );
@@ -267,7 +270,7 @@ export function HourlyChart({
             <>
               <line x1={xAt(active.index)} x2={xAt(active.index)} y1={plot.top} y2={plot.bottom} stroke="#ccc" pointerEvents="none" />
               {mark.type === 'line' && activeValue != null ? (
-                <circle cx={xAt(active.index)} cy={yAt(activeValue)} r={4} fill={color} stroke={mark.dotStroke} strokeWidth={2} />
+                <circle cx={xAt(active.index)} cy={yAt(activeValue)} r={4} fill={colorOf(activeValue)} stroke={mark.dotStroke} strokeWidth={2} />
               ) : null}
             </>
           ) : null}

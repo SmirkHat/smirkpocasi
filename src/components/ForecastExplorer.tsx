@@ -27,6 +27,7 @@ import {
   formatWind,
   formatWindDirection,
 } from '../utils/formatters';
+import { temperatureColor, temperatureStops } from '../utils/temperatureColor';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { ChartTooltip } from './charts/ChartTooltip';
 import { HourlyChart } from './charts/HourlyChart';
@@ -105,6 +106,11 @@ function RainCell({ probability, amount }: { probability: number | null; amount:
   );
 }
 
+function temperatureGradient(min: number | null, max: number | null) {
+  if (min == null || max == null) return undefined;
+  return `linear-gradient(90deg, ${temperatureStops(min, max).map(({ offset, color }) => `${color} ${offset * 100}%`).join(', ')})`;
+}
+
 function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin: number; weekSpan: number }) {
   const start = Number.isFinite(day.tempMin) ? (day.tempMin! - weekMin) / weekSpan : 0;
   const end = Number.isFinite(day.tempMax) ? (day.tempMax! - weekMin) / weekSpan : 1;
@@ -116,11 +122,10 @@ function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin
         <span className="sr-only">nejníž </span>
         {formatDegrees(day.tempMin)}
       </span>
-      <span className="relative hidden h-1.5 min-w-6 flex-1 overflow-hidden rounded-full bg-foreground/10 min-[375px]:block" aria-hidden="true">
-        {/* One gradient spans the whole week and each day shows its slice, so the colour means a temperature. */}
+      <span className="hidden h-1.5 min-w-6 flex-1 rounded-full bg-foreground/10 min-[375px]:block" aria-hidden="true">
         <span
-          className="absolute inset-0 bg-[linear-gradient(90deg,var(--info),var(--primary))]"
-          style={{ clipPath: `inset(0 ${(1 - start - width) * 100}% 0 ${start * 100}% round 999px)` }}
+          className="block h-full rounded-full"
+          style={{ marginLeft: `${start * 100}%`, width: `${width * 100}%`, backgroundImage: temperatureGradient(day.tempMin, day.tempMax) }}
         />
       </span>
       <span className="w-9 shrink-0 text-base font-semibold">
@@ -314,12 +319,12 @@ function WindArrow({ degrees }: { degrees: number | null | undefined }) {
   );
 }
 
-function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: string, text: (row: ChartRow) => string | null) {
+function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: (row: ChartRow) => string | undefined, text: (row: ChartRow) => string | null) {
   return function HourTooltip(index: number) {
     const row = rows[index];
     if (showCalculations) return <ForecastCalculationTooltip row={row} sourceNames={sourceNames} tab={tab} />;
     const formatted = text(row);
-    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color }]} formatter={() => formatted} />;
+    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color: color(row) }]} formatter={() => formatted} />;
   };
 }
 
@@ -335,11 +340,11 @@ function TempChart(props: ChartProps) {
       showLabel={isEvery3h}
       values={rows.map((row) => row.temperature)}
       formatTick={formatDegrees}
-      color="var(--primary)"
+      color={temperatureColor}
       mark={{ type: 'line', width: 2.5, filled: true, dotStroke: 'var(--card)' }}
       // The first label would sit on the axis numbers.
       valueLabels={rows.map((row, index) => (index ? formatDegrees(row.temperature) : ''))}
-      tooltip={hourTooltip(props, 'temp', 'var(--primary)', (row) =>
+      tooltip={hourTooltip(props, 'temp', (row) => (row.temperature == null ? undefined : temperatureColor(row.temperature)), (row) =>
         row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
       )}
       interactiveTooltip={showCalculations}
@@ -366,7 +371,7 @@ function PrecipChart(props: ChartProps) {
       mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 1 }}
       valueLabels={rows.map((row) => row.precipLabel)}
       valueLabelGap={6}
-      tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) =>
+      tooltip={hourTooltip(props, 'precip', () => 'var(--info)', (row) =>
         `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
       )}
       interactiveTooltip={showCalculations}
@@ -388,9 +393,10 @@ function WindChart(props: ChartProps) {
         showLabel={isEvery3h}
         values={rows.map((row) => row.windSpeed)}
         formatTick={(value) => `${Math.round(value)}`}
-        color="var(--chart-2)"
-        mark={{ type: 'line', width: 2.25, dotStroke: '#fff' }}
-        tooltip={hourTooltip(props, 'wind', 'var(--chart-2)', (row) =>
+        // Colours stand for temperature and rain, so wind has none.
+        color="var(--foreground)"
+        mark={{ type: 'line', width: 2.25, dotStroke: 'var(--card)' }}
+        tooltip={hourTooltip(props, 'wind', () => 'var(--foreground)', (row) =>
           row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
         )}
         interactiveTooltip={showCalculations}
