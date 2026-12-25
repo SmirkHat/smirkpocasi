@@ -110,9 +110,13 @@ export function chmiOpenData(now: number, minutesAgo: number, temperature: numbe
 
 export function chmiMap(now: number, minutesAgo: number, temperature: number) {
   const lastMeasurement = measuredAt(now, minutesAgo)
+  // One temperature for the whole country is a broken file, so the far stations differ.
+  const values = [...NEAR.map(() => temperature), ...FAR.map((_, index) => temperature - (index % 10))]
   return (element: string) =>
     Response.json({
-      features: [...NEAR, ...FAR].map(([, id]) => ({ properties: { id, value: element === 'T' ? String(temperature).replace('.', ',') : '80', lastMeasurement } })),
+      features: [...NEAR, ...FAR].map(([, id], index) => ({
+        properties: { id, value: element === 'T' ? String(values[index]).replace('.', ',') : '80', lastMeasurement },
+      })),
     })
 }
 

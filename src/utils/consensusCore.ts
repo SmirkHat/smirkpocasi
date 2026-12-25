@@ -58,6 +58,8 @@ export const OBSERVATION_SOURCE_IDS = new Set([
 const PERSONAL_STATION_IDS = new Set(['opensensemap', 'inpocasi', 'netatmo', 'wunderground']);
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
+/** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
+const OBSERVATION_MAX_AHEAD_MINUTES = 5;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
 /**
  * How far a reading reaches, and how much the models count next to it. Fitted on 98 hidden ČHMÚ stations in four
@@ -68,6 +70,14 @@ const STATION_REACH_METERS = 125;
 const MODEL_WEIGHT = 0.3;
 /** Departures from the models. Real inversions reach 4 °C, a sensor in the sun or a bad feed goes well past 6 °C. */
 const MAX_DEPARTURE = 6;
+/**
+ * °C. With four or more readings, one this far from every other is taken for a broken sensor. At hidden stations over a
+ * year that costs 0.9 % of accuracy while all stations work. With the closest one 5 °C off, it cuts the visits that miss
+ * by over 2 °C from 17 to 11 %. The distance from the median costs three times as much for the same protection, because
+ * cold valleys really differ and two stations usually show it. Two neighbours broken the same way pass as such a valley.
+ */
+const LONE_READING_GAP = 2.5;
+const MIN_READINGS_TO_COMPARE = 4;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
 const RADAR_MAX_AGE_MINUTES = 20;
 /**
@@ -359,10 +369,18 @@ function stationReadings(sources, now) {
       const distanceKm = numberOrNull(station.distanceKm);
       const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
       if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-      if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
+      const ageMinutes = (now - observedAt) / 60000;
+      if (ageMinutes > OBSERVATION_MAX_AGE_MINUTES || ageMinutes < -OBSERVATION_MAX_AHEAD_MINUTES) return [];
       return [{ station, observedAt: Math.min(observedAt, now) }];
     });
   });
+}
+
+function withoutLoneReadings(entries) {
+  if (entries.length < MIN_READINGS_TO_COMPARE) return entries;
+  return entries.filter((entry) =>
+    entries.some((other) => other !== entry && Math.abs(other.departure - entry.departure) <= LONE_READING_GAP),
+  );
 }
 
 /** Altitude of the place itself, which every Open-Meteo answer carries. */
@@ -400,7 +418,7 @@ function blendObservations(consensus, sources, settled, now) {
   for (const field of OBSERVATION_BLEND_FIELDS) {
     const modelValue = numberOrNull(consensus[field]);
     if (modelValue === null) continue;
-    const entries = readings.flatMap(({ station, observedAt }) => {
+    const entries = withoutLoneReadings(readings.flatMap(({ station, observedAt }) => {
       const value = numberOrNull(station[field]);
       if (value === null || !fieldWithinLimits(field, value)) return [];
       const height = numberOrNull(station.elevation);
@@ -412,7 +430,7 @@ function blendObservations(consensus, sources, settled, now) {
       const trust = PERSONAL_STATION_IDS.has(station.id) ? 0.4 : 1;
       const weight = trust * Math.exp(-station.distanceKm / STATION_REACH_KM - Math.abs(climb) / STATION_REACH_METERS);
       return [{ source: station, value, departure, weight }];
-    });
+    }));
     if (!entries.length) continue;
 
     const stationWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);
@@ -453,12 +471,12 @@ function sunTimesSource(sources) {
 }
 
 /** What the page may say about the measurements behind the temperature; null when it comes from models alone. */
-function measurementSummary(entries) {
+function measurementSummary(entries, now) {
   if (!entries?.length) return null;
   return {
     stations: entries.length,
     nearestKm: Math.min(...entries.map((entry) => entry.source.distanceKm)),
-    newestAt: new Date(Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt)))).toISOString(),
+    newestAt: new Date(Math.min(now, Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt))))).toISOString(),
   };
 }
 
@@ -596,7 +614,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
   return {
     consensus,
     // Undefined when only stations answered: the value is measured, but not refined by a measurement.
-    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries) : undefined,
+    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries, now) : undefined,
     currentRain,
     precipitationGroups,
     sources: includedSources,

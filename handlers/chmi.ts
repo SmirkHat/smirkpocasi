@@ -8,6 +8,9 @@ const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
  */
 const MAP_BASE = 'https://data-provider.chmi.cz/api/data/map/klima/10m/';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Open data come out between hh:01 and hh:03 and end at the hour before, so the first file of a day appears after 01:01 UTC. */
+const FIRST_FILE_OF_DAY_MS = 65 * 60 * 1000;
 const META_CACHE_TTL = 24 * 60 * 60 * 1000;
 const META_RETRY_TTL = 10 * 60 * 1000;
 const META_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -18,10 +21,19 @@ const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
 const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
 const MAP_STEP_MS = 10 * 60 * 1000;
+/** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
+const MAX_CLOCK_DIFFERENCE_MS = 5 * 60 * 1000;
 const MAP_TTL_MS = 4 * 60 * 1000;
 const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
 const MIN_MAP_STATIONS = 100;
+/**
+ * °C between the 5th and the 95th percentile of all stations. Over a year it stayed between 4 and 16. A file full of
+ * zeros has none, one in tenths of a degree at least 40.
+ */
+const TEMPERATURE_SPREAD = { min: 1, max: 30 };
+/** °C. One station changes this much between its two readings in 0.01 % of cases, another unit nearly always does. */
+const MAX_MAP_DIFFERENCE = 10;
 const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
 /** Longer than any gap seen between the two sources. Past it the map has stopped and must not hide newer readings. */
 const MAX_MAP_LAG_MS = 20 * 60 * 1000;
@@ -32,6 +44,8 @@ const MAX_MAP_LAG_MS = 20 * 60 * 1000;
  */
 const BOTH_SERVICES_MS = 1500;
 const LAST_MOMENT_MS = 100;
+/** The temperature does not need the humidity file. It waits this long for it, and then the dew point comes from the models. */
+const HUMIDITY_WAIT_MS = 1000;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
@@ -129,13 +143,20 @@ async function loadMapElement(element, signal) {
     const readings: MapElement = new Map();
     for (const { properties } of (await response.json()).features || []) {
       const value = Number(String(properties.value ?? '').replace(',', '.') || NaN);
-      if (Number.isFinite(value) && timestampMs(properties.lastMeasurement) !== null) {
+      const measuredAt = timestampMs(properties.lastMeasurement);
+      if (Number.isFinite(value) && measuredAt !== null && measuredAt <= Date.now() + MAX_CLOCK_DIFFERENCE_MS) {
         readings.set(properties.id, { value, time: properties.lastMeasurement });
       }
     }
     if (readings.size >= MIN_MAP_STATIONS) return readings;
   }
   throw new Error(`ČHMÚ map has no ${element}`);
+}
+
+function looksLikeTemperatures(readings: MapElement) {
+  const values = [...readings.values()].map(({ value }) => value).sort((a, b) => a - b);
+  const spread = values[Math.floor(values.length * 0.95)] - values[Math.floor(values.length * 0.05)];
+  return spread >= TEMPERATURE_SPREAD.min && spread <= TEMPERATURE_SPREAD.max;
 }
 
 function newestAgeMs(readings) {
@@ -155,7 +176,10 @@ export const chmiReadings = createDataset<{ temperature: MapElement; humidity: M
   ttlMs: MAP_TTL_MS,
   keepOnErrorMs: MAP_KEEP_MS,
   load: async (previous, signal) => {
-    const [temperature, humidity] = await Promise.all([loadMapElement('T', signal), loadMapElement('H', signal)]);
+    const pendingHumidity = loadMapElement('H', signal).catch((): MapElement => new Map());
+    const temperature = await loadMapElement('T', signal);
+    const humidity = await Promise.race([pendingHumidity, after<MapElement>(HUMIDITY_WAIT_MS, new Map())]);
+    if (!looksLikeTemperatures(temperature)) throw new Error('ČHMÚ map does not hold temperatures in °C');
     const readings = { temperature, humidity };
     return previous && !measuredTogether(readings) && newestAgeMs(previous.temperature) < MAX_PAIR_WAIT_MS ? previous : readings;
   },
@@ -181,12 +205,24 @@ function thermometersNear(stations, { temperature, humidity }) {
     });
 }
 
+/** Kelvin or Fahrenheit look like weather until compared with the same station in the open data. */
+function agreesWithReport(mapped, report) {
+  const same = mapped.find(({ id }) => id === report?.station.id);
+  return !same || Math.abs(same.temperature - Number(report.current.temperature)) <= MAX_MAP_DIFFERENCE;
+}
+
 function after<T>(ms: number, value: T) {
   return new Promise<T>((resolve) => setTimeout(resolve, ms, value));
 }
 
 function dayStamp(offsetDays = 0) {
-  return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
+  return new Date(Date.now() - offsetDays * DAY_MS).toISOString().split('T')[0].replace(/-/g, '');
+}
+
+/** The day whose files hold the newest readings comes first. Right after midnight that is still yesterday. */
+function openDataDays() {
+  const hasTodaysFiles = Date.now() % DAY_MS >= FIRST_FILE_OF_DAY_MS;
+  return hasTodaysFiles ? [dayStamp(), dayStamp(1)] : [dayStamp(1), dayStamp()];
 }
 
 // Some listed stations publish no 10-minute file. Asking them one by one delayed the first one that does.
@@ -213,7 +249,7 @@ async function fetchStationData(station, day) {
 
 /** The first station in the given order with a fresh value of the element. */
 async function firstMeasuring(stations, element, readStation) {
-  for (const day of [dayStamp(), dayStamp(1)]) {
+  for (const day of openDataDays()) {
     for (const station of stations) {
       const values = await readStation(station, day);
       const latest = values && latestMeasurement(values);
@@ -308,7 +344,7 @@ export default async function handler(req, res) {
     };
     const gauges = nearestStations.filter((station) => station.hasGauge);
     // Usually the one that is needed, so its download need not wait for the thermometer.
-    if (gauges.length) readStation(gauges[0], dayStamp()).catch(() => undefined);
+    if (gauges.length) readStation(gauges[0], openDataDays()[0]).catch(() => undefined);
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
     const thermometers = nearestStations.filter((station) => station.hasThermometer);
@@ -324,7 +360,9 @@ export default async function handler(req, res) {
       Promise.race([pendingMap, after(patienceMs, [])]),
     ]);
     const newestReport = timestampMs(report?.current.time);
-    const nearby = mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS);
+    const nearby = agreesWithReport(mapped, report)
+      ? mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS)
+      : [];
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 
     const result = {
