@@ -14,6 +14,10 @@ const PUBLISHED_AFTER_MS = 21 * MINUTE_MS
 /** The forecast stands in for the hours that are missing at the end. With more of them it is hardly a measurement. */
 const MAX_AGE_MS = 4 * HOUR_MS
 const PARALLEL_DOWNLOADS = 6
+/** One file that hangs must leave the others enough of the ten seconds that a dataset has. */
+const FILE_TIMEOUT_MS = 3000
+/** A broken file is a gap until ČHMÚ repairs or replaces it. */
+const RETRY_BROKEN_MS = 5 * MINUTE_MS
 
 /**
  * What each colour of the picture stands for. Up to 4.6 mm it is the mean of ČHMÚ's exact values under that colour in 173
@@ -22,7 +26,7 @@ const PARALLEL_DOWNLOADS = 6
 const LEVEL_MM = [0, 0.14, 0.39, 0.73, 1.3, 2.5, 4.6, 7.5, 12, 17, 24, 34, 49, 69, 89, 120]
 
 /** `maps` start with the oldest hour. */
-type LastHours = { until: number; maps: (Uint8Array | null)[] }
+type LastHours = { until: number; maps: (Uint8Array | null)[]; renewsAt: number }
 
 /** The sums that are here already, by the end of their hour. A slow start of the server does not begin from nothing again. */
 const sums = new Map<number, Uint8Array>()
@@ -32,12 +36,24 @@ function fileOf(endsAt: number) {
   return `pacz2gmaps3.merge.${digits.slice(0, 8)}.${digits.slice(8, 12)}.60.png`
 }
 
-async function loadSum(endsAt: number, signal: AbortSignal) {
-  if (sums.has(endsAt)) return
-  const response = await fetch(BASE + fileOf(endsAt), { signal })
+async function downloadSum(endsAt: number, signal: AbortSignal) {
+  const response = await fetch(BASE + fileOf(endsAt), { signal: AbortSignal.any([signal, AbortSignal.timeout(FILE_TIMEOUT_MS)]) })
   if (response.status === 404) return
-  if (!response.ok) throw new Error(`ČHMÚ rain sums: HTTP ${response.status}`)
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
   sums.set(endsAt, readRadarMap(Buffer.from(await response.arrayBuffer())))
+}
+
+/** False when the file is broken and worth asking for again soon. It must not take the other hours with it. */
+async function loadSum(endsAt: number, signal: AbortSignal) {
+  if (sums.has(endsAt)) return true
+  try {
+    await downloadSum(endsAt, signal)
+    return true
+  } catch (error) {
+    if (signal.aborted) throw error
+    console.error(`ČHMÚ rain sums: ${fileOf(endsAt)}:`, error instanceof Error ? error.message : error)
+    return false
+  }
 }
 
 async function newestSum(signal: AbortSignal) {
@@ -52,16 +68,23 @@ async function newestSum(signal: AbortSignal) {
 async function loadLastHours(_: LastHours | null, signal: AbortSignal): Promise<LastHours> {
   const until = await newestSum(signal)
   const ends = Array.from({ length: HOURS }, (_, hoursBack) => until - hoursBack * HOUR_MS)
+  let hasBroken = false
   for (let start = 0; start < HOURS; start += PARALLEL_DOWNLOADS) {
-    await Promise.all(ends.slice(start, start + PARALLEL_DOWNLOADS).map((endsAt) => loadSum(endsAt, signal)))
+    const loaded = await Promise.all(ends.slice(start, start + PARALLEL_DOWNLOADS).map((endsAt) => loadSum(endsAt, signal)))
+    hasBroken ||= loaded.includes(false)
   }
   for (const endsAt of sums.keys()) if (endsAt < ends[HOURS - 1]) sums.delete(endsAt)
-  return { until, maps: ends.map((endsAt) => sums.get(endsAt) ?? null).reverse() }
+  const nextSumAt = until + HOUR_MS + PUBLISHED_AFTER_MS
+  return {
+    until,
+    maps: ends.map((endsAt) => sums.get(endsAt) ?? null).reverse(),
+    renewsAt: hasBroken ? Math.min(nextSumAt, Date.now() + RETRY_BROKEN_MS) : nextSumAt,
+  }
 }
 
 export const lastHoursOfRain = createDataset({
   ttlMs: HOUR_MS,
-  renewsAt: ({ until }) => until + HOUR_MS + PUBLISHED_AFTER_MS,
+  renewsAt: ({ renewsAt }) => renewsAt,
   keepOnErrorMs: MAX_AGE_MS,
   load: loadLastHours,
 })
