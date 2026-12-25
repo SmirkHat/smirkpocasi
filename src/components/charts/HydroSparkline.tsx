@@ -1,5 +1,6 @@
 import { monotonePath } from '../../utils/chartScale';
 import { formatDateTime } from '../../utils/formatters';
+import { DEFAULT_TIME_ZONE } from '../../utils/hourlyForecast';
 import type { RiverForecast } from '../../utils/riverForecast';
 import { floodFill } from './chartTheme';
 
@@ -73,8 +74,8 @@ export default function HydroSparkline({ history, forecast = null, floodLevel = 
       {forecast ? (
         <div className="mt-1 text-xs text-muted-foreground tabular-nums">
           <p className="flex justify-between">
-            <span>{formatDateTime(points[0].t)}</span>
-            <span>{formatDateTime(points[points.length - 1].t)}</span>
+            <span>{formatDateTime(points[0].t, DEFAULT_TIME_ZONE)}</span>
+            <span>{formatDateTime(points[points.length - 1].t, DEFAULT_TIME_ZONE)}</span>
           </p>
           <p className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
             <span>
@@ -83,7 +84,7 @@ export default function HydroSparkline({ history, forecast = null, floodLevel = 
             </span>
             <span>
               <LegendLine color="var(--muted-foreground)" dash={DASH} />
-              předpověď ČHMÚ z {formatDateTime(forecast.issuedAt)}
+              předpověď ČHMÚ z {formatDateTime(forecast.issuedAt, DEFAULT_TIME_ZONE)}
             </span>
           </p>
         </div>

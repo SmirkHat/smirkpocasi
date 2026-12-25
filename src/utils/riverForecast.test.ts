@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RiverForecast } from './riverForecast'
 import { expectedFloodLevel, floodForecastText, forecastNotice, forecastSummary, forecastText, riverLine } from './riverForecast'
 import type { RiverStation } from './riverStations'
 
-// Local time, like the clock on the page. 25 December 2026 is a Friday.
-const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString()
+// Prague time. 25 December 2026 is a Friday.
+const at = (day: number, hour: number) => new Date(Date.UTC(2026, 11, day, hour - 1)).toISOString()
 const NOW = Date.parse(at(25, 4))
 
 function forecast(peak: number, last: number, extra: Partial<RiverForecast> = {}): RiverForecast {
@@ -115,5 +115,24 @@ describe('riverLine', () => {
     expect(riverLine(gauge({}, { floodLevel: 1 }), NOW)).toBeNull()
     expect(riverLine(gauge(), top + 59 * 60_000)).not.toBeNull()
     expect(riverLine(gauge(), top + 60 * 60_000)).toBeNull()
+  })
+})
+
+describe('on a phone in another time zone', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('keeps the clock and the days of Czech rivers', () => {
+    const { river: name, time, forecast: ahead } = { river: 'Ostravice', time: at(25, 3), forecast: forecast(261, 200, { floodLevel: 1 }) }
+    const station = river(120, ahead, { river: name, time })
+    const said = () => {
+      const now = Date.parse(at(25, 8))
+      const line = riverLine({ ...station, forecast: ahead }, now)
+      return [line, forecastText(station, now), forecastNotice([station], now), forecastSummary(station, now)]
+    }
+    const inPrague = said()
+    expect(JSON.stringify(inPrague)).toMatch(/zítra.*24\. 12\. 07:00/)
+    vi.stubEnv('TZ', 'America/New_York')
+    expect(new Date(at(25, 3)).getHours()).toBe(21)
+    expect(said()).toEqual(inPrague)
   })
 })

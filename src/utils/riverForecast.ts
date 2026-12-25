@@ -1,4 +1,5 @@
 import { formatDateTime, formatHydroName } from './formatters'
+import { DEFAULT_TIME_ZONE, dayKey } from './hourlyForecast'
 import type { QuietLine } from './quietLines'
 import type { RiverStation } from './riverStations'
 
@@ -29,12 +30,16 @@ const CLEAR_RISE = 0.15
 
 const ON_WEEKDAY = ['v neděli', 'v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu']
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** Every time here belongs to a Czech river, so a phone in London must not shift it. */
+const pragueTime = (time: string | null | undefined) => formatDateTime(time, DEFAULT_TIME_ZONE)
+const pragueDay = (time: string | number) => Date.parse(dayKey(new Date(time), DEFAULT_TIME_ZONE))
+
 function dayWord(time: string, now: number) {
-  const day = new Date(time)
-  const today = new Date(now)
-  const isDaysAhead = (days: number) => day.toDateString() === new Date(today.getFullYear(), today.getMonth(), today.getDate() + days).toDateString()
-  if (isDaysAhead(0)) return 'dnes'
-  return isDaysAhead(1) ? 'zítra' : ON_WEEKDAY[day.getDay()]
+  const daysAhead = (pragueDay(time) - pragueDay(now)) / DAY_MS
+  if (daysAhead === 0) return 'dnes'
+  return daysAhead === 1 ? 'zítra' : ON_WEEKDAY[new Date(pragueDay(time)).getUTCDay()]
 }
 
 /** The top of a rise, or where a steady or falling river ends up. */
@@ -64,7 +69,7 @@ export function floodForecastText(station: RiverStation, now: number) {
   const level = expectedFloodLevel(station)
   if (!level) return null
   const { issuedAt, peak } = station.forecast!
-  return `Podle předpovědi ČHMÚ z ${formatDateTime(issuedAt)} může ${dayWord(peak.t, now)} dosáhnout ${level}.\u00a0povodňového stupně (${Math.round(peak.v)}\u00a0cm).`
+  return `Podle předpovědi ČHMÚ z ${pragueTime(issuedAt)} může ${dayWord(peak.t, now)} dosáhnout ${level}.\u00a0povodňového stupně (${Math.round(peak.v)}\u00a0cm).`
 }
 
 /** What to say about a gauge in a list. Null when there is nothing worth a sentence, which does not mean that it is safe. */
@@ -84,7 +89,7 @@ export function forecastNotice(stations: RiverStation[], now: number) {
   if (!nearest) return null
   const { issuedAt, peak } = nearest.forecast!
   const place = `${formatHydroName(nearest.name)}${nearest.distance == null ? '' : ` (${nearest.distance}\u00a0km)`}`
-  const text = `Podle předpovědi ČHMÚ z ${formatDateTime(issuedAt)} může ${place} ${dayWord(peak.t, now)} dosáhnout ${expectedFloodLevel(nearest)}.\u00a0povodňového stupně.`
+  const text = `Podle předpovědi ČHMÚ z ${pragueTime(issuedAt)} může ${place} ${dayWord(peak.t, now)} dosáhnout ${expectedFloodLevel(nearest)}.\u00a0povodňového stupně.`
   return others.length ? `${text} Dalších stanic: ${others.length}.` : text
 }
 
@@ -96,7 +101,7 @@ export function riverLine(gauge: FloodForecast | null | undefined, now: number):
   if (!level || Date.parse(gauge.forecast.peak.t) <= now - HOUR_MS) return null
   const { issuedAt, peak } = gauge.forecast
   const day = dayWord(peak.t, now)
-  const issued = formatDateTime(issuedAt)
+  const issued = pragueTime(issuedAt)
   const issuedOn = issued.replace(/\s\S+$/u, '').replaceAll(' ', '\u00a0')
   const limit = [gauge.spa1, gauge.spa2, gauge.spa3][level - 1]
   const levelName = `${level}.\u00a0povodňový stupeň`
@@ -106,7 +111,7 @@ export function riverLine(gauge: FloodForecast | null | undefined, now: number):
     text: `ČHMÚ (${issuedOn}): ${formatHydroName(gauge.river || gauge.name)} ${day} možná ${levelName}.`,
     details: {
       rows: [
-        { name: 'Naměřeno', note: `${formatHydroName(gauge.name)}, ${formatDateTime(gauge.time)}`, value: `${Math.round(gauge.height!)} cm` },
+        { name: 'Naměřeno', note: `${formatHydroName(gauge.name)}, ${pragueTime(gauge.time)}`, value: `${Math.round(gauge.height!)} cm` },
         { name: 'Nejvýš v předpovědi', note: day, value: `${Math.round(peak.v)} cm` },
         ...(limit == null ? [] : [{ name: `${level}. povodňový stupeň`, value: `od ${Math.round(limit)} cm` }]),
       ],
