@@ -5,8 +5,22 @@ import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 /** Praha-Ruzyně, 1991-2020. */
 const RUZYNE = [1.8, 3.7, 8.4, 14.5, 18.9, 22.2, 24.5, 24.4, 19.1, 12.9, 6.5, 2.7]
 
-function sentence(key: string, tempMax: number | null, shown = tempMax, normals: number[] | null = RUZYNE) {
-  return againstNormal({ key, tempMax } as ForecastDay, { tempMax: shown }, normals)
+const timeZone = 'Europe/Prague'
+
+/** Hours by the clock of Prague in its winter time, `tempMax` as warm as the warmest of them. */
+function dayOf(key: string, temperatureAt: (hour: number) => number | null): ForecastDay {
+  const midnight = Date.parse(`${key}T00:00:00+01:00`)
+  const hours = Array.from({ length: 24 }, (_, hour) => ({ dayKey: key, time: new Date(midnight + hour * 3_600_000), temperature: temperatureAt(hour), precipMm: 0 }))
+  const known = hours.flatMap(({ temperature }) => temperature ?? [])
+  return { key, tempMax: known.length ? Math.max(...known) : null, tempMin: known.length ? Math.min(...known) : null, hours: hours as HourlyPoint[] } as ForecastDay
+}
+/** Warmest at 14:00. */
+const forecastDay = (key: string, tempMax: number | null) => dayOf(key, (hour) => tempMax && tempMax - Math.abs(hour - 14))
+/** The warm air of a front ends in the night: warmest at midnight, at most `noon` while people are out. */
+const afterFront = (key: string, midnight: number, noon: number) => dayOf(key, (hour) => (hour < 6 ? midnight - hour : noon - Math.abs(hour - 14) / 2))
+
+function sentence(key: string, tempMax: number | null, clock = '08:00', normals: number[] | null = RUZYNE) {
+  return againstNormal({ day: forecastDay(key, tempMax), normalMaxima: normals, now: Date.parse(`${key}T${clock}:00+01:00`), timeZone })
 }
 
 describe('againstNormal', () => {
@@ -26,25 +40,39 @@ describe('againstNormal', () => {
 
   it('is silent when the day is ordinary, its maximum is over or nothing is known', () => {
     expect(sentence('2026-12-25', 4.4)).toBeNull()
-    expect(sentence('2026-12-25', 7.2, 5)).toBeNull()
+    expect(sentence('2026-12-25', 7.2, '17:00')).toBeNull()
     expect(sentence('2026-12-25', null)).toBeNull()
-    expect(sentence('2026-12-25', 7.2, 7.2, null)).toBeNull()
+    expect(sentence('2026-12-25', 7.2, '08:00', null)).toBeNull()
+  })
+})
+
+describe('a day that is warmest at midnight', () => {
+  const now = Date.parse('2026-12-25T08:00:00+01:00')
+  const normalMaxima = RUZYNE
+
+  it('is compared by its daytime, and the sentence says so next to the higher number in the list', () => {
+    expect(againstNormal({ day: afterFront('2026-12-26', 15, 7), normalMaxima, now, timeZone })).toBe('Přes den nejvýš 7 °C, o 5 °C víc než obvykle koncem prosince.')
+    expect(againstNormal({ day: afterFront('2026-12-26', 15, 3), normalMaxima, now, timeZone })).toBeNull()
+  })
+
+  it('does not make a warm day of a warm night', () => {
+    expect(exceptionalMaximum({ days: [afterFront('2026-12-25', 15, 5), forecastDay('2026-12-26', 4)], normalMaxima, now, timeZone })).toBeNull()
+    expect(exceptionalMaximum({ days: [forecastDay('2026-12-25', 5), afterFront('2026-12-26', 15, 5)], normalMaxima, now: now + 9 * 3_600_000, timeZone })).toBeNull()
+  })
+
+  it('looks at tomorrow once daytime is over, though the evening gets warmer still', () => {
+    const warmEvening = dayOf('2026-12-25', (hour) => (hour < 20 ? 3 : 13))
+    expect(exceptionalMaximum({ days: [warmEvening, forecastDay('2026-12-26', 14)], normalMaxima, now: now + 13 * 3_600_000, timeZone })?.text).toBe('Zítra až 14 °C, obvykle bývá 2 °C.')
   })
 })
 
 describe('exceptionalMaximum', () => {
-  /** Warmest at 14:00, in Prague's winter time. */
-  const forecastDay = (key: string, tempMax: number) => {
-    const midnight = Date.parse(`${key}T00:00:00+01:00`)
-    const hours = Array.from({ length: 24 }, (_, hour) => ({ dayKey: key, time: new Date(midnight + hour * 3_600_000), temperature: tempMax - Math.abs(hour - 14), precipMm: 0 }))
-    return { key, tempMax, tempMin: tempMax - 14, hours: hours as HourlyPoint[] } as ForecastDay
-  }
   const line = (today: number, tomorrow: number, clock: string, normalMaxima: number[] | null = RUZYNE) =>
     exceptionalMaximum({
       days: [forecastDay('2026-12-25', today), forecastDay('2026-12-26', tomorrow)],
       normalMaxima,
       now: Date.parse(`2026-12-25T${clock}:00+01:00`),
-      timeZone: 'Europe/Prague',
+      timeZone,
     })?.text ?? null
 
   it('names the day people will talk about', () => {
