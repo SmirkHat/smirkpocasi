@@ -54,6 +54,12 @@ function measuredRain(currentRain) {
   return `právě naměřeno ${formatDecimal(currentRain.observedMm60)} mm/h`;
 }
 
+/** The total is a forecast. Models may know nothing of the rain that the radar and a gauge see, and "0,0 mm" would deny it. */
+function rainTotal(total, currentRain) {
+  const isRaining = currentRain?.state === 'raining' || currentRain?.state === 'probably-raining';
+  return isRaining && total < 0.05 ? 'pod 0,1 mm' : formatPrecipitation(total);
+}
+
 function Detail({
   label,
   value,
@@ -137,7 +143,7 @@ export default function CurrentDetails({
 }: {
   weather?: any
   consensusValues?: any
-  currentRain?: { observedMm60?: number | null } | null
+  currentRain?: { state?: string; observedMm60?: number | null } | null
   rainToday?: { total: number; past: number } | null
   aqi?: any
   fieldSources?: FieldSourcesMap
@@ -187,7 +193,7 @@ export default function CurrentDetails({
           {rainToday ? (
             <Detail
               label="Srážky dnes"
-              value={formatPrecipitation(rainToday.total)}
+              value={rainTotal(rainToday.total, currentRain)}
               note={
                 <>
                   {rainToday.past >= 0.05 ? <span className="block">{formatPrecipitation(rainToday.past)} už je za námi</span> : null}

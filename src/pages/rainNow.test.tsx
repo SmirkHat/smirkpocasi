@@ -18,6 +18,8 @@ vi.mock('@tanstack/react-router', () => ({
 /** 10:52 in Praha. */
 const NOW = MIDNIGHT + (10 * 60 + 52) * 60_000
 
+const rainToday = (amount: string) => new RegExp(`Srážky dnes</dt><dd[^>]*><span[^>]*>${amount}<`)
+
 afterEach(() => vi.useRealTimers())
 
 /** What visitors get while the radar shows rain and every model promises the same chance of it. */
@@ -40,11 +42,14 @@ it('compares the chance with 40 % on the scale the page shows', async () => {
     expect(chance).toBeLessThan(40)
     expect({ state, code }).toEqual({ state: 'maybe-raining', code: 3 })
     expect(page).not.toContain('Prší')
+    expect(page).toMatch(rainToday('0,0 mm'))
   }
   for (const { state, chance, code, page } of await answersWith(70)) {
     expect(chance).toBeGreaterThan(40)
     expect({ state, code }).toEqual({ state: 'raining', code: 61 })
     expect(page).toContain('Prší')
+    // The models give no millimetre here, and nobody measured one.
+    expect(page).toMatch(rainToday('pod 0,1 mm'))
   }
 })
 
