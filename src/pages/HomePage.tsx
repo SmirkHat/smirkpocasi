@@ -32,6 +32,7 @@ import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
+import { frostHint } from '../utils/frostHint'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
@@ -169,7 +170,9 @@ export default function HomePage() {
     [steps, consensus?.currentRain, now, timeZone],
   )
 
-  const quietLines = pickQuietLines([])
+  const quietLines = pickQuietLines([
+    frostHint({ days, now, timeZone, latitude: Number(location?.lat), warnings: home.warnings }),
+  ])
 
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
