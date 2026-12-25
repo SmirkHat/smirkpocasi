@@ -22,6 +22,7 @@ import WeatherHero, {
   HeroPanel,
   HeroPanelSkeleton,
 } from '../components/WeatherHero'
+import { YesterdayLine } from '../components/YesterdayLine'
 import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNow } from '../hooks/useNow'
@@ -35,12 +36,15 @@ import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { applyFallenRain, fallenInLastHours } from '../utils/fallenRain'
 import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
+import { frostHint } from '../utils/frostHint'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { inversionLine } from '../utils/inversionLine'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
 import { pickQuietLines } from '../utils/quietLines'
 import { rainNowcast } from '../utils/rainNowcast'
+import { temperatureChange } from '../utils/temperatureChange'
+import { weekendChoice } from '../utils/weekendChoice'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { snowLine } from '../utils/snowLine'
@@ -180,7 +184,15 @@ export default function HomePage() {
     inversionLine(home.mountains?.sun, now, home.warnings),
     snowLine(home.mountains?.snow, now),
     exceptionalMaximum({ days, normalMaxima: home.normalMaxima, now, timeZone }),
+    frostHint({ days, now, timeZone, latitude: Number(location?.lat), warnings: home.warnings }),
   ])
+
+  const change = useMemo(
+    () => temperatureChange({ days, yesterday: weatherData?.yesterday, now, timeZone }),
+    [days, weatherData?.yesterday, now, timeZone],
+  )
+
+  const weekend = useMemo(() => weekendChoice({ days, now, timeZone }), [days, now, timeZone])
 
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
@@ -258,6 +270,8 @@ export default function HomePage() {
                 timeZone={timeZone}
                 normalMaxima={home.normalMaxima}
                 writtenForecast={home.writtenForecast}
+                notes={[change, weekend]}
+                footer={<YesterdayLine check={home.yesterday} now={now} />}
                 seriesNames={forecastSourceNames}
                 sourceMeta={consensus?.sources}
                 showCalculations={showFieldSources && !home.forecast}

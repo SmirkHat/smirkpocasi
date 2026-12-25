@@ -60,6 +60,7 @@ function fullBundle() {
     },
     normalMaxima: Array(12).fill(9),
     writtenForecast: [{ place: 'pro Prahu', from: '2026-12-25T06:00:00Z', to: '2026-12-25T23:00:00Z', issuedAt: '2026-12-24T16:08:29Z', headline: 'Na Boží hod teplo', text: 'Oblačno.' }],
+    yesterday: { date: '2026-12-24', station: 'Praha Ruzyně', temperature: { forecast: 6.2, measured: 6.8 }, rain: { forecast: null, measured: null } },
     updatedAt: new Date(NOW).toISOString(),
   }
 }
@@ -104,6 +105,7 @@ function draw(bundle) {
     fallenRain: bundle.fallenRain,
     normalMaxima: bundle.normalMaxima,
     writtenForecast: bundle.writtenForecast,
+    yesterday: bundle.yesterday,
     updatedAt: bundle.updatedAt,
     loading: false,
     error: null,
@@ -119,7 +121,7 @@ it('draws the home page from the compact answer alone', () => {
   const missed = readOnlyInFull((bundle) => {
     html = draw(bundle)
   })
-  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky za posledních 24 hodin', 'asi 9,4 mm', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50']) expect(html).toContain(part)
+  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky za posledních 24 hodin', 'asi 9,4 mm', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50', 'Včera ve 14:00 mělo být 6° a bylo 7°.']) expect(html).toContain(part)
   expect(missed).toEqual([])
 })
 

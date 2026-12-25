@@ -3,6 +3,25 @@ import { REQUESTED_FORECAST_DAYS, hoursFromTheirStart } from '../src/utils/forec
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
+/**
+ * The first requested day is over. It leaves the hours and days, which everyone reads as starting today, and only
+ * its lowest and highest hour stay.
+ */
+function splitOffYesterday({ hourly, daily }) {
+  const dayOf = (time) => String(time).slice(0, 10);
+  const days = [...new Set((hourly?.time ?? []).map(dayOf))];
+  if (days.length <= REQUESTED_FORECAST_DAYS) return { hourly, daily, yesterday: null };
+
+  const firstRow = hourly.time.findIndex((time) => dayOf(time) !== days[0]);
+  const from = (block, row) => Object.fromEntries(Object.entries<any>(block ?? {}).map(([key, values]) => [key, values.slice(row)]));
+  const temperatures = hourly.temperature_2m.slice(0, firstRow).filter((value) => value != null);
+  return {
+    hourly: from(hourly, firstRow),
+    daily: from(daily, 1),
+    yesterday: temperatures.length ? { date: days[0], tempMin: Math.min(...temperatures), tempMax: Math.max(...temperatures) } : null,
+  };
+}
+
 export default async function handler(req, res) {
   const { lat, lon } = req.query;
 
@@ -19,7 +38,8 @@ export default async function handler(req, res) {
     daily: 'weathercode,temperature_2m_max,temperature_2m_min,precipitation_sum,sunrise,sunset,uv_index_max',
     // The place's own zone: its midnight splits the days on the page and its clock dates the sunrise.
     timezone: req.query.timezone || 'auto',
-    forecast_days: String(REQUESTED_FORECAST_DAYS)
+    forecast_days: String(REQUESTED_FORECAST_DAYS),
+    past_days: '1',
   });
 
   try {
@@ -35,10 +55,11 @@ export default async function handler(req, res) {
     }
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+    const { hourly, daily: requestedDays, yesterday } = splitOffYesterday(data);
     const daily = Object.fromEntries(
-      Object.entries<any>(data.daily ?? {}).map(([key, values]) => [key, values.slice(0, REQUESTED_FORECAST_DAYS - 1)]),
+      Object.entries<any>(requestedDays ?? {}).map(([key, values]) => [key, values.slice(0, REQUESTED_FORECAST_DAYS - 1)]),
     );
-    res.status(200).json({ ...data, hourly: hoursFromTheirStart(data.hourly), daily, fetchedAt: new Date().toISOString() });
+    res.status(200).json({ ...data, hourly: hoursFromTheirStart(hourly), daily, yesterday, fetchedAt: new Date().toISOString() });
   } catch (error) {
     res.status(502).json({ error: 'Open-Meteo je nedostupné.', detail: error.message });
   }

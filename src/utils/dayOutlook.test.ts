@@ -50,6 +50,7 @@ describe('dayOutlook', () => {
       partial: true,
       tempMin: 5,
       tempMax: 5,
+      tempMaxError: null,
       probability: 18,
       amount: null,
       weatherCode: 3,

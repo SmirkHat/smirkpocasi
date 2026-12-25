@@ -10,12 +10,20 @@ const HOUR_MS = 60 * 60 * 1000;
 const MAX_WET_HOURS_FOR_PART = 8;
 const MM_WORTH_A_WORD = 1;
 const SNOW_BELOW_C = 1.5;
+/**
+ * Closer than this the number is good enough to plan with. From 3 °C on the range stood on 94 % of the last rows of a
+ * year and said nothing about the week. One limit for all rows, because with a lower one for the nearer days a later
+ * day that is less certain had no mark in 34 % of weeks and looked safer.
+ */
+const NOTABLE_ERROR = 4;
 
 export type DayOutlook = {
   /** Part of the day is over, so everything here describes only what is left of it. */
   partial: boolean;
   tempMin: number | null;
   tempMax: number | null;
+  /** Whole degrees by which the maximum may be off, where that is worth knowing. */
+  tempMaxError: number | null;
   probability: number | null;
   /** Expected millimetres; null only when the opened day has none to show either. */
   amount: number | null;
@@ -84,12 +92,15 @@ export function dayOutlook(day: ForecastDay, now: number, timeZone: string): Day
   // From a millimetre on the row shows an amount that needs a word, however unlikely each of its hours is.
   const wet = ahead.filter(amount >= MM_WORTH_A_WORD ? hasWetAmount : isWetHour);
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null);
+  const partial = ahead.length < day.hours.length;
+  const error = Math.round(day.tempMaxError ?? 0);
   const rainPart = wettest && wet.length <= MAX_WET_HOURS_FOR_PART ? partOfDay(hourOfDay(wettest.time, timeZone)) : null;
 
   return {
-    partial: ahead.length < day.hours.length,
+    partial,
     tempMin: min ?? day.tempMin,
     tempMax: max ?? day.tempMax,
+    tempMaxError: !partial && error >= NOTABLE_ERROR ? error : null,
     probability: extremes(ahead.map((hour) => hour.precipProb)).max,
     amount: amount >= MIN_SHOWN_MM ? amount : null,
     weatherCode,

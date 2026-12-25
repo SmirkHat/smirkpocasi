@@ -77,6 +77,8 @@ export type ForecastDay = {
   date: Date;
   tempMin: number | null;
   tempMax: number | null;
+  /** The maximum is this close in four cases out of five, in °C. Missing where nothing is known about it. */
+  tempMaxError?: number | null;
   precipSum: number | null;
   weatherCode: number | null;
   hours: HourlyPoint[];

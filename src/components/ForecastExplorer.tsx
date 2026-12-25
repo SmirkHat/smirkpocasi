@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { HiChevronDown } from 'react-icons/hi2';
-import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -129,9 +129,15 @@ function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin
           style={{ clipPath: `inset(0 ${(1 - start - width) * 100}% 0 ${start * 100}% round 999px)` }}
         />
       </span>
-      <span className="w-9 shrink-0 text-base font-semibold">
+      <span className="w-9 shrink-0 text-base leading-tight font-semibold">
         <span className="sr-only">, nejvýš </span>
         {formatDegrees(day.tempMax)}
+        {day.tempMaxError == null ? null : (
+          <span className="block text-xs font-normal text-muted-foreground">
+            <span aria-hidden="true">±{day.tempMaxError}°</span>
+            <span className="sr-only">, s chybou do {day.tempMaxError}°</span>
+          </span>
+        )}
       </span>
     </span>
   );
@@ -575,8 +581,20 @@ function rainTotalText({ total, past, measured }: DayRain, timeZone: string) {
   return past >= MIN_SHOWN_MM ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
 }
 
+/** The same numbers as in the row: 8° ±3° is "between 5° and 11°". */
+function MaximumRange({ tempMax, tempMaxError }: DayOutlook) {
+  if (tempMax == null || tempMaxError == null) return null;
+  const max = Math.round(tempMax);
+  return (
+    <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">
+      Nejvyšší teplota vyjde v 8 případech z 10 mezi {formatDegrees(max - tempMaxError)} a {formatDegrees(max + tempMaxError)}.
+    </p>
+  );
+}
+
 function DayDetail({
   day,
+  outlook,
   label,
   now,
   timeZone,
@@ -589,6 +607,7 @@ function DayDetail({
   sourceUrls,
 }: {
   day: ForecastDay;
+  outlook: DayOutlook;
   label: string;
   now: number;
   timeZone: string;
@@ -617,6 +636,7 @@ function DayDetail({
         <TabsPanel value="temp">
           <TempChart {...chart} />
           {normalNote ? <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">{normalNote}</p> : null}
+          <MaximumRange {...outlook} />
         </TabsPanel>
         <TabsPanel value="precip">
           <PrecipChart {...chart} />
@@ -646,6 +666,8 @@ export default function ForecastExplorer({
   timeZone = DEFAULT_TIME_ZONE,
   normalMaxima = null,
   writtenForecast = NO_WORDS,
+  notes = [],
+  footer = null,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -658,6 +680,9 @@ export default function ForecastExplorer({
   normalMaxima?: number[] | null;
   /** What ČHMÚ's meteorologists wrote for the place. */
   writtenForecast?: WrittenForecast[];
+  /** What is worth knowing before reading the list; nothing on an ordinary day. */
+  notes?: Array<string | null>;
+  footer?: ReactNode;
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -681,6 +706,7 @@ export default function ForecastExplorer({
 
   if (!days.length) return null;
 
+  const note = notes.filter(Boolean).join(' ');
   const outlooks = days.map((day) => dayOutlook(day, now, timeZone));
   const temperatures = outlooks.flatMap((day) => [day.tempMin, day.tempMax]).filter((value): value is number => value != null);
   const weekMin = temperatures.length ? Math.min(...temperatures) : 0;
@@ -693,6 +719,7 @@ export default function ForecastExplorer({
           Týden
           {clocksDiffer(new Date(now), timeZone) ? <span className="text-sm font-normal text-muted-foreground"> v místním čase</span> : null}
         </CardTitle>
+        {note ? <CardDescription render={<p />} className="text-pretty text-foreground/90">{note}</CardDescription> : null}
       </CardHeader>
       <CardPanel className="px-4 pb-2 sm:px-6">
         <ul>
@@ -712,6 +739,7 @@ export default function ForecastExplorer({
               >
                 <DayDetail
                   day={day}
+                  outlook={outlook}
                   label={label}
                   now={now}
                   timeZone={timeZone}
@@ -728,6 +756,7 @@ export default function ForecastExplorer({
             );
           })}
         </ul>
+        {footer}
       </CardPanel>
     </Card>
   );
