@@ -36,6 +36,7 @@ import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
+import { pickQuietLines } from '../utils/quietLines'
 import { rainNowcast } from '../utils/rainNowcast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
@@ -170,6 +171,8 @@ export default function HomePage() {
     [steps, consensus?.currentRain, now, timeZone],
   )
 
+  const quietLines = pickQuietLines([])
+
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
   const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset ?? null
@@ -223,6 +226,7 @@ export default function HomePage() {
             ) : (
               <HeroPanel
                 outlook={outlook}
+                quietLines={quietLines}
                 temperatureSources={fieldSources?.temperature}
                 feelsLikeSources={feelsLike == null ? null : fieldSources?.apparentTemperature}
               >
