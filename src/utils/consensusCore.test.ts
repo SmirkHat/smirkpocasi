@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeOpenMeteo } from '../api/normalizers/openmeteo'
 import { PROVIDERS } from '../config/providers'
 import { buildCurrentRain, buildPrecipitationGroups, buildResult, type RadarRain } from './consensusCore'
 
@@ -202,4 +203,37 @@ describe('radar and gauges together', () => {
                 else if (temperature > 2) expect(shown.state, label).toBe('not-raining')
               }
   }, 20_000)
+})
+
+describe('a wet radar picture around a full hour', () => {
+  const at = (clock: string) => Date.parse(`2026-07-12T${clock}:00Z`)
+
+  /** Models that promise `chances` for the hours ending at 13:00, 14:00, 15:00 and so on, under a wet picture. */
+  function result(clock: string, chances: number[]) {
+    const time = chances.map((_, index) => `2026-07-12T${13 + index}:00`)
+    const every = (value: number) => chances.map(() => value)
+    const raw = { hourly: { time, temperature_2m: every(15), precipitation: every(0), weather_code: every(3), precipitation_probability: chances } }
+    const now = at(clock)
+    const settled = PROVIDERS.filter((provider) => provider.enabled).map(({ id }) => ({
+      status: 'fulfilled',
+      value: ['icon_d2', 'ecmwf_ifs', 'gfs'].includes(id) ? normalizeOpenMeteo(raw, now) : { providerStatus: 'not-applicable' },
+    }))
+    const { currentRain, consensus } = buildResult(settled, now, { observedAt: new Date(now - 5 * 60_000).toISOString(), raining: true })
+    return { state: currentRain.state, chance: Math.round(consensus.precipitationProbability) }
+  }
+
+  it('says the same one minute before and after it', () => {
+    for (const chances of [[90, 90, 40, 40, 40], [40, 40, 90, 90, 90], [90, 90, 5, 5, 5], [5, 5, 95, 95, 95]]) {
+      expect(result('13:59', chances).state, String(chances)).toBe(result('14:01', chances).state)
+    }
+  })
+
+  it('leaves the chance on the page to the whole hour', () => {
+    expect([result('13:59', [90, 90, 40, 40, 40]).chance, result('14:01', [90, 90, 40, 40, 40]).chance]).toEqual([78, 21])
+  })
+
+  it('believes the hour itself in its middle', () => {
+    expect(result('13:30', [5, 95, 5, 5, 5]).state).toBe('raining')
+    expect(result('13:30', [95, 5, 95, 95, 95]).state).not.toBe('raining')
+  })
 })

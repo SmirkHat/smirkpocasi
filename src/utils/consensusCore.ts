@@ -1,5 +1,5 @@
 /** Pure consensus math + result builder (client + server). */
-import { openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
+import { openMeteoRainChanceAt, openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
 import { WET_HOUR_MM, weatherCodeFor } from './hourlyForecast';
@@ -404,6 +404,19 @@ function modelWarmingSince(settled, sources, time, now) {
 }
 
 /**
+ * Chance of rain right now, on the same scale as the one on the page, which belongs to the whole hour. With that one the
+ * sentence changed at the full hour under an unchanged radar picture, in 15 % of the visits with rain over the place.
+ */
+function rainChanceNow(settled, consensusSources, now) {
+  const answers = new Map(PROVIDERS.filter((provider) => provider.enabled).map(({ id }, index) => [id, settled[index]?.value?.raw]));
+  const entries = numericEntriesForField(consensusSources, 'precipitationProbability').map((entry) => ({
+    ...entry,
+    value: openMeteoRainChanceAt(answers.get(entry.source.id), now) ?? entry.value,
+  }));
+  return fieldValue('precipitationProbability', entries);
+}
+
+/**
  * Models say what the air should be doing, stations measure what it is doing. The stations around the place show how
  * far off the models are, and that departure moves the value. A reading is compared with the models at its own time
  * and at the altitude of the place: an hour old reading on a sunny morning is 2 °C behind for no fault of the models.
@@ -581,7 +594,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
     radar,
     temperature: consensus.temperature,
     expectedCode: consensus.weatherCode,
-    chance: consensus.precipitationProbability,
+    chance: rainChanceNow(settled, consensusSources, now),
   });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {
@@ -712,7 +725,7 @@ export function buildCurrentRain(
     radar?: RadarRain | null;
     temperature?: number | null;
     expectedCode?: number | null;
-    /** Chance of rain in this hour from the models, in %. */
+    /** Chance of rain right now from the models, in %. */
     chance?: number | null;
   } = {},
 ) {

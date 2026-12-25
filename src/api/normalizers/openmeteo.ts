@@ -35,6 +35,16 @@ export function openMeteoTemperatureAt(data, time) {
   return position === null || !Array.isArray(values) ? null : interpolatedAt(values, position);
 }
 
+/**
+ * Chance of rain at one moment. A slot tells it for the hour that ends there, so the value belongs to the middle of that
+ * hour. In between it changes evenly: read hour by hour it jumped at every full hour, by up to its whole size.
+ */
+export function openMeteoRainChanceAt(data, time) {
+  const position = hourlyPosition(data, time);
+  const values = data?.hourly?.precipitation_probability;
+  return position === null || !Array.isArray(values) ? null : interpolatedAt(values, position + 0.5);
+}
+
 function nearestAt(values, position) {
   return values[Math.round(position)] ?? null;
 }
