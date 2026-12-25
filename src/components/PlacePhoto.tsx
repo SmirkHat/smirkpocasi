@@ -3,10 +3,18 @@ import { useNearViewport } from '../hooks/useNearViewport'
 import { usePlaceImage } from '../hooks/usePlaceImage'
 import { PHOTO_SIZES, photoSources } from '../utils/wikimediaThumb'
 
-function credit(image) {
-  const author = String(image.author || image.title || '')
+export function cleanPhotoAuthor(raw: string) {
+  return raw
+    .replace(/\bno machine-readable author provided\.?/gi, '')
+    .replace(/\bassumed\s*\(based on copyright claims\)\.?/gi, '')
+    .replace(/~commonswiki\b/gi, '')
     .replace(/\s+/g, ' ')
+    .replace(/^[\s.,;–—-]+|[\s.,;–—-]+$/g, '')
     .trim()
+}
+
+export function photoCredit(image: { author?: string | null; title?: string | null; license?: string | null; source?: string | null }) {
+  const author = cleanPhotoAuthor(String(image.author || '')) || cleanPhotoAuthor(String(image.title || ''))
   return [author, image.license || image.source].filter(Boolean).join(', ')
 }
 
@@ -37,7 +45,7 @@ export function PlacePhoto({ location }: { location: any }) {
       <figcaption className="px-4 py-2.5 text-xs text-muted-foreground sm:px-6">
         {image ? (
           <a href={image.pageUrl || image.fileUrl} rel="noreferrer" target="_blank" className="underline underline-offset-2">
-            Foto: {credit(image)}
+            Foto: {photoCredit(image)}
           </a>
         ) : (
           '\u00a0'

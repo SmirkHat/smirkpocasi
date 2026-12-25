@@ -142,13 +142,13 @@ export default function WeatherHero({
         {failure ? (
           <HeroError {...failure} />
         ) : (
-          <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-16">
+          <div className="lg:grid lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-x-10">
             <div>
               <div className="flex items-end justify-between gap-4 sm:justify-start sm:gap-8">
                 <CurrentTemperature temperature={temperature} />
                 {isKnown ? <Icon face={isCalm} outlined aria-hidden="true" className={`${ICON_SIZE_CLASS} shrink-0`} /> : null}
               </div>
-              <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-6 sm:justify-start">
+              <div className="mt-3 flex flex-wrap items-baseline justify-between gap-x-5 sm:justify-start">
                 <p className="text-lg font-semibold">
                   {isKnown ? label : waitingText}
                   {feelsLike == null ? null : <span className="font-normal">, pocitově {formatDegrees(feelsLike)}</span>}
@@ -166,7 +166,7 @@ export default function WeatherHero({
               </div>
             </div>
             {/* Room for two lines on a phone, so the page does not jump when the sentence comes. */}
-            <div className="mt-4 flex min-h-13 flex-col gap-2 lg:mt-0 lg:justify-end">
+            <div className="mt-4 flex min-h-13 max-w-xl flex-col gap-2 lg:mt-0 lg:justify-center lg:pb-1">
               {warnings}
               {outlook ? <RainLine outlook={outlook} /> : null}
               <QuietLines lines={quietLines} />

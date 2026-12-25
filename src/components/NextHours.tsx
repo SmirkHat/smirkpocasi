@@ -191,7 +191,7 @@ export default function NextHours({
             </div>
             {crossesZero ? (
               <span className="absolute inset-x-0 border-t border-foreground/70" style={{ bottom: percent(height(0)) }}>
-                <span className="absolute right-0 -translate-y-full text-xs leading-tight">0°</span>
+                <span className="absolute right-1 -translate-y-full bg-background px-1 pb-0.5 text-xs leading-tight">0°</span>
               </span>
             ) : null}
             {hours.map((hour, index) =>
