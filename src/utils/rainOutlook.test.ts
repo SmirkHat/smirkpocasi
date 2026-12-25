@@ -211,6 +211,47 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(start(85)).toBe(`Kolem 8:40 začne ${rest}`)
   })
 
+  describe('names a storm', () => {
+    const inStormHours = (rate: number, probability: number, storm = { from: 1, hours: 2 }) =>
+      joinRainSteps(
+        nowcast([0, 0, 0, 0, ...Array(8).fill(rate)], probability),
+        hours({
+          ...spell(1, [rate, rate, rate, rate], { probability: 90 }),
+          ...spell(storm.from, Array(storm.hours).fill(rate), { probability: 90, weatherCode: 95 }),
+        }),
+      )
+
+    it('by the hour the ten-minute steps lie in, as surely as the rain in it', () => {
+      expect(text(inStormHours(6, 95))).toBe('Kolem 9:00 přijde bouřka, skončit by měla kolem 13:00. Spadne asi 24 mm.')
+      expect(text(inStormHours(6, 70))).toBe('Kolem 9:00 přijde nejspíš bouřka, skončit by měla kolem 13:00. Spadne asi 24 mm.')
+      expect(text(joinRainSteps(nowcast([0, 0, 0, 0, ...Array(8).fill(3)], 40), hours(spell(1, [3], { probability: 30, weatherCode: 95 }))))).toBe(
+        'V příštích dvou hodinách může přijít bouřka.',
+      )
+    })
+
+    it('with the downpour in it', () => {
+      expect(text(inStormHours(9, 95))).toMatch(/^Kolem 9:00 přijde bouřka s lijákem, /)
+    })
+
+    it('that lasts half an hour or less', () => {
+      const steps = joinRainSteps(nowcast([0, 0, 0, 0, 5, 5, 0, 0, 0, 0, 0, 0], 95), hours({ 1: { mm: 2, weatherCode: 95 } }))
+      expect(text(steps)).toBe('Kolem 9:00 může přijít krátká bouřka.')
+    })
+
+    it('but not at the start of rain that it only ends', () => {
+      expect(text(inStormHours(6, 95, { from: 4, hours: 1 }))).toBe(
+        'Kolem 9:00 začne pršet, přestat by mělo kolem 13:00. Spadne asi 24 mm. Později může přijít i bouřka.',
+      )
+    })
+
+    it('while it already rains', () => {
+      const steps = hours(spell(0, [4, 4], { weatherCode: 95 }))
+      expect(text(steps, 'raining')).toBe('Prší, může i hřmět, přestat by mělo kolem 10:00. Ještě spadne asi 8 mm.')
+      const later = hours({ ...spell(0, [1, 1]), ...spell(2, [6], { weatherCode: 95 }) })
+      expect(text(later, 'raining')).toBe('Prší, přestat by mělo kolem 11:00. Ještě spadne asi 8 mm. Později může přijít i bouřka.')
+    })
+  })
+
   it('names no time for an unlikely shower and never calls a shower sure', () => {
     const shower = (probability: number) => rainOutlook({ steps: joinRainSteps(nowcast([0, 0, 1, 1, 0, 0], probability), hours()), now: NOW })
     expect(shower(45)).toMatchObject({ text: 'V příštích dvou hodinách může krátce sprchnout.', unsure: true })
