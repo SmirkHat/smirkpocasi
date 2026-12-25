@@ -15,7 +15,8 @@ const CHMI_BOUNDS = L.latLngBounds([latMin, lonMin], [latMax, lonMax])
 const CHMI_OUTLINE: L.LatLngTuple[] = [[latMin, lonMin], [latMax, lonMin], [latMax, lonMax], [latMin, lonMax]]
 const WORLD: L.LatLngTuple[] = [[-85, -540], [85, -540], [85, 540], [-85, 540]]
 
-export type FrameStatus = 'loading' | 'ready' | 'failed'
+/** `incomplete` shows some of its tiles and will not get the others. */
+export type FrameStatus = 'loading' | 'ready' | 'incomplete' | 'failed'
 
 const palettes = new Map<RadarEncoding, Uint32Array>()
 function paletteOf(encoding: RadarEncoding) {
@@ -141,7 +142,7 @@ export function createRadarPainter(map: L.Map, origin: Origin, onProgress: () =>
 
   function status(frame: RadarFrame): FrameStatus {
     const urls = pieces(frame).map(({ url }) => url)
-    if (urls.some((url) => loader.hasFailed(url) && !loader.isLoaded(url))) return 'failed'
+    if (urls.some((url) => loader.hasFailed(url) && !loader.isLoaded(url))) return urls.some(loader.isLoaded) ? 'incomplete' : 'failed'
     return urls.length && urls.every(loader.isLoaded) ? 'ready' : 'loading'
   }
 
