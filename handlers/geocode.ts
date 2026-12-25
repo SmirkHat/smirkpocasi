@@ -156,10 +156,15 @@ const PHOTON_PLACE_VALUES = new Set([
   'state',
 ]);
 
+const ADMIN_NOISE_NAME = /^(?:SO\s+(?:ORP|POÚ))\s+/iu;
+const ROMAN_SUFFIX = /\s+(?:i|ii|iii|iv|v|vi|vii|viii|ix|x)$/iu;
+
 function isUsefulPhotonFeature(props) {
   const key = cleanText(props?.osm_key).toLowerCase();
   const value = cleanText(props?.osm_value).toLowerCase();
+  const name = cleanText(props?.name);
   if (!key) return false;
+  if (ADMIN_NOISE_NAME.test(name)) return false;
   if (key === 'place') return PHOTON_PLACE_VALUES.has(value);
   if (key === 'boundary' && (value === 'administrative' || value === 'historic')) return true;
   // Chernobyl plant / exclusion zone etc. when searching that name.
@@ -330,14 +335,24 @@ function nameFit(item, query, queryNorms) {
 
 function suggestionScore(item, query, queryNorms) {
   // Our own list of spellings is about places abroad, so there the Czech hamlet of that name comes last.
-  const isAlias = normalizeText(query) in QUERY_ALIASES;
+  const typedNorm = normalizeText(query);
+  const isAlias = typedNorm in QUERY_ALIASES;
   if (isAlias && item.countryCode === 'CZ') return -Infinity;
   const isSettlement = cleanText(item.featureCode).startsWith('PPL');
-  return Math.log10(prominence(item) + 1) + nameFit(item, query, queryNorms) - (isSettlement ? 0 : 3);
+  const isDistrictPrefix = /^okres\s+/iu.test(cleanText(item.baseName || item.name)) && !/^okres\s+/iu.test(typedNorm);
+  return Math.log10(prominence(item) + 1) + nameFit(item, query, queryNorms) - (isSettlement ? 0 : 3) - (isDistrictPrefix ? 3 : 0);
 }
 
-function isSamePlace(a, b) {
-  if (normalizeText(a.baseName || a.name) !== normalizeText(b.baseName || b.name)) return false;
+function isSameTownPart(aNorm, bNorm, queryNorm = '') {
+  if (ROMAN_SUFFIX.test(queryNorm)) return false;
+  return (aNorm.startsWith(`${bNorm} `) && ROMAN_SUFFIX.test(aNorm.slice(bNorm.length)))
+    || (bNorm.startsWith(`${aNorm} `) && ROMAN_SUFFIX.test(bNorm.slice(aNorm.length)));
+}
+
+function isSamePlace(a, b, queryNorm = '') {
+  const aNorm = normalizeText(a.baseName || a.name);
+  const bNorm = normalizeText(b.baseName || b.name);
+  if (aNorm !== bNorm && !isSameTownPart(aNorm, bNorm, queryNorm)) return false;
   const kmPerDegree = 111.2;
   const northKm = (a.lat - b.lat) * kmPerDegree;
   const eastKm = (a.lon - b.lon) * kmPerDegree * Math.cos((a.lat * Math.PI) / 180);
@@ -648,11 +663,12 @@ export default async function handler(req, res) {
       throw openMeteoResult.reason || photonResult.reason || new Error('Geocoding unavailable.');
     }
 
+    const typedNorm = normalizeText(query);
     const ranked = [...merged]
       .map((item) => ({ item, score: suggestionScore(item, query, queryNorms) }))
       .sort((a, b) => b.score - a.score)
       .map(({ item }) => item)
-      .filter((item, index, all) => !all.slice(0, index).some((better) => isSamePlace(better, item)))
+      .filter((item, index, all) => !all.slice(0, index).some((better) => isSamePlace(better, item, typedNorm)))
       .map(publicSuggestion)
       .slice(0, 8);
 

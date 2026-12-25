@@ -1,17 +1,7 @@
-import { Suspense, lazy, useEffect, useRef, useState } from 'react'
-import { HiCheckCircle, HiMagnifyingGlass, HiMapPin, HiStar, HiTrash, HiXMark } from 'react-icons/hi2'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { HiCheck, HiMagnifyingGlass, HiMapPin, HiStar, HiTrash, HiXMark } from 'react-icons/hi2'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogHeader,
-  DialogPanel,
-  DialogPopup,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { Dialog, DialogClose, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { apiUrl } from '@/lib/apiBase'
 import { cn } from '@/lib/utils'
 import { loadChosenPlace } from '../hooks/useHomeBundle'
@@ -21,37 +11,85 @@ import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
 import { hapticLight, hapticMedium } from '../utils/haptics'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
+import {
+  dedupeRemotePlaces,
+  favoriteSubtitle,
+  filterSavedPlaces,
+  findMatchRange,
+  placeSubtitle,
+  savedPlaceLabel,
+} from '../utils/locationSearch'
 
 const MeteostatHistoryChart = lazy(() => import('./charts/MeteostatHistoryChart'))
 
 const MIN_QUERY_LENGTH = 2
-const SEARCH_DEBOUNCE_MS = 250
+const SEARCH_DEBOUNCE_MS = 150
 
-function placeDetail(place: { label?: string; subtitle?: string }) {
-  return [place.label, place.subtitle].filter(Boolean).join(' · ')
+type GeocodeSuggestion = {
+  id?: string
+  name: string
+  lat: number
+  lon: number
+  label?: string | null
+  subtitle?: string | null
+  fullName?: string | null
+  source?: string | null
 }
 
-function GeocodeAttribution() {
+type SelectableItem =
+  | { kind: 'favorite'; key: string; place: WeatherLocation }
+  | { kind: 'remote'; key: string; place: GeocodeSuggestion }
+
+function HighlightedText({ text, query }: { text: string; query: string }) {
+  const range = findMatchRange(text, query)
+  if (!range) return <>{text}</>
+  const [start, end] = range
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+    <>
+      {text.slice(0, start)}
+      <mark className="rounded-[3px] bg-primary/25 text-foreground">{text.slice(start, end)}</mark>
+      {text.slice(end)}
+    </>
+  )
+}
+
+function NoticeBanner({ variant, children }: { variant: 'error' | 'warning'; children: string }) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'mx-2 mb-1.5 rounded-lg border px-3 py-2 text-xs leading-snug',
+        variant === 'error'
+          ? 'border-destructive/40 bg-destructive/10 text-destructive-foreground'
+          : 'border-warning/40 bg-warning/10 text-warning-foreground',
+      )}
+    >
+      {children}
+    </div>
+  )
+}
+
+function GeocodeFooter() {
+  const linkClass = 'underline underline-offset-2 hover:text-foreground'
+  return (
+    <footer className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border px-3 py-2 text-[11px] leading-snug text-muted-foreground">
       <span>
-        Našeptává{' '}
-        <a className="underline underline-offset-2 hover:text-foreground" href="https://open-meteo.com/en/docs/geocoding-api" rel="noreferrer" target="_blank">
+        <a className={linkClass} href="https://open-meteo.com/en/docs/geocoding-api" rel="noreferrer" target="_blank">
           Open-Meteo
         </a>
         {' · '}
-        <a className="underline underline-offset-2 hover:text-foreground" href="https://photon.komoot.io/" rel="noreferrer" target="_blank">
+        <a className={linkClass} href="https://photon.komoot.io/" rel="noreferrer" target="_blank">
           Photon
         </a>
         {' · '}
-        <a className="underline underline-offset-2 hover:text-foreground" href="https://nominatim.org/" rel="noreferrer" target="_blank">
+        <a className={linkClass} href="https://nominatim.org/" rel="noreferrer" target="_blank">
           Nominatim
         </a>
       </span>
-      <a className="underline underline-offset-2 hover:text-foreground" href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
+      <a className={linkClass} href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
         © OpenStreetMap
       </a>
-    </div>
+    </footer>
   )
 }
 
@@ -69,16 +107,21 @@ export default function LocationPickerDialog({
   const addFavorite = useWeatherStore((state) => state.addFavorite)
   const removeFavorite = useWeatherStore((state) => state.removeFavorite)
   const restoreFavorite = useWeatherStore((state) => state.restoreFavorite)
-  // The list as it was before the first removal. Removed places keep their row until the dialog closes, so a
-  // removal can be taken back and the next tap does not land on a neighbour that moved up.
+
+  // Removed rows stay in place until close so a removal can be undone and rapid taps do not hit a shifted neighbour.
   const [orderBefore, setOrderBefore] = useState<WeatherLocation[] | null>(null)
   const [restored, setRestored] = useState<string | null>(null)
   const listed = orderBefore ?? favorites
+
   const searchRef = useRef<HTMLInputElement>(null)
+  const optionRefs = useRef<Map<string, HTMLElement>>(new Map())
+
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<any[]>([])
+  const [results, setResults] = useState<GeocodeSuggestion[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [activeIndex, setActiveIndex] = useState(-1)
+
   const trimmedQuery = query.trim()
   const searching = trimmedQuery.length >= MIN_QUERY_LENGTH
   const meteostat = useMeteostatHistory(open ? location : null)
@@ -92,6 +135,7 @@ export default function LocationPickerDialog({
       setLoading(false)
       setOrderBefore(null)
       setRestored(null)
+      setActiveIndex(-1)
       clearGpsMessages()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resets once per close; the setter identity is irrelevant
@@ -133,12 +177,61 @@ export default function LocationPickerDialog({
     }
   }, [open, trimmedQuery])
 
-  function choosePlace(place: any) {
-    const nextLocation = {
+  const isKept = (favorite: WeatherLocation) =>
+    favorites.some((kept) => kept.name === favorite.name && kept.lat === favorite.lat && kept.lon === favorite.lon)
+
+  const visibleFavorites = useMemo(() => {
+    if (!trimmedQuery) return listed
+    return filterSavedPlaces(listed.filter(isKept), trimmedQuery)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- favorites is the live source for isKept
+  }, [listed, favorites, trimmedQuery])
+
+  const remoteSuggestions = useMemo(
+    () => (searching ? dedupeRemotePlaces(results, visibleFavorites) : []),
+    [searching, results, visibleFavorites],
+  )
+
+  const selectableItems = useMemo<SelectableItem[]>(() => {
+    const savedItems: SelectableItem[] = visibleFavorites
+      .filter(isKept)
+      .map((place) => ({
+        kind: 'favorite',
+        key: `fav:${place.name}:${place.lat}:${place.lon}`,
+        place,
+      }))
+    const remoteItems: SelectableItem[] = remoteSuggestions.map((place) => ({
+      kind: 'remote',
+      key: `rem:${place.id || `${place.lat}-${place.lon}`}`,
+      place,
+    }))
+    return [...savedItems, ...remoteItems]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- favorites is the live source for isKept
+  }, [visibleFavorites, favorites, remoteSuggestions])
+
+  const indexByKey = useMemo(() => {
+    const map = new Map<string, number>()
+    selectableItems.forEach((item, index) => map.set(item.key, index))
+    return map
+  }, [selectableItems])
+
+  useEffect(() => {
+    setActiveIndex(trimmedQuery && selectableItems.length > 0 ? 0 : -1)
+  }, [trimmedQuery, selectableItems.length])
+
+  useEffect(() => {
+    if (activeIndex < 0) return
+    const active = selectableItems[activeIndex]
+    if (!active) return
+    optionRefs.current.get(active.key)?.scrollIntoView({ block: 'nearest' })
+  }, [activeIndex, selectableItems])
+
+  function choosePlace(place: GeocodeSuggestion) {
+    const label = savedPlaceLabel(place)
+    const nextLocation: WeatherLocation = {
       name: place.name,
       lat: place.lat,
       lon: place.lon,
-      ...(place.label ? { label: place.label } : {}),
+      ...(label ? { label } : {}),
       ...(place.fullName ? { fullName: place.fullName } : {}),
       ...(place.source ? { source: place.source } : {}),
     }
@@ -149,7 +242,7 @@ export default function LocationPickerDialog({
     onOpenChange(false)
   }
 
-  function chooseFavorite(favorite: any) {
+  function chooseFavorite(favorite: WeatherLocation) {
     hapticMedium()
     loadChosenPlace(favorite)
     // A favorite saved from GPS is still a deliberate choice: detection must leave it alone.
@@ -157,268 +250,344 @@ export default function LocationPickerDialog({
     onOpenChange(false)
   }
 
+  function selectItem(item: SelectableItem) {
+    if (item.kind === 'favorite') chooseFavorite(item.place)
+    else choosePlace(item.place)
+  }
+
+  function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown') {
+      if (!selectableItems.length) return
+      event.preventDefault()
+      setActiveIndex((prev) => (prev + 1) % selectableItems.length)
+    } else if (event.key === 'ArrowUp') {
+      if (!selectableItems.length) return
+      event.preventDefault()
+      setActiveIndex((prev) => (prev <= 0 ? selectableItems.length - 1 : prev - 1))
+    } else if (event.key === 'Home' && selectableItems.length > 0 && event.ctrlKey) {
+      event.preventDefault()
+      setActiveIndex(0)
+    } else if (event.key === 'End' && selectableItems.length > 0 && event.ctrlKey) {
+      event.preventDefault()
+      setActiveIndex(selectableItems.length - 1)
+    } else if (event.key === 'Enter') {
+      const target = activeIndex >= 0 ? selectableItems[activeIndex] : selectableItems[0]
+      if (!target) return
+      event.preventDefault()
+      selectItem(target)
+    }
+  }
+
+  const activeOptionKey = activeIndex >= 0 ? selectableItems[activeIndex]?.key : undefined
+  const activeOptionId = activeOptionKey ? `loc-opt-${encodeURIComponent(activeOptionKey)}` : undefined
+  const hasSavedSection = visibleFavorites.length > 0
+  const hasRemoteSection = searching && (loading || remoteSuggestions.length > 0)
+  const showEmptySearch = searching && !loading && !error && remoteSuggestions.length === 0 && !hasSavedSection
+
+  function registerOptionRef(key: string) {
+    return (el: HTMLElement | null) => {
+      if (el) optionRefs.current.set(key, el)
+      else optionRefs.current.delete(key)
+    }
+  }
+
+  function renderFavoriteRow(favorite: WeatherLocation) {
+    const placeName = formatPlaceName(favorite.name) || favorite.name
+    const rowKey = `${favorite.name}:${favorite.lat}:${favorite.lon}`
+    const kept = isKept(favorite)
+
+    if (!kept) {
+      return (
+        <div
+          key={rowKey}
+          className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-background px-3 py-1.5"
+          role="status"
+        >
+          <span className="min-w-0 truncate text-sm text-muted-foreground">{placeName} odebráno</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            autoFocus
+            onClick={() => {
+              setRestored(favorite.name)
+              restoreFavorite(favorite, listed)
+            }}
+          >
+            Vrátit
+            <span className="sr-only">{placeName}</span>
+          </Button>
+        </div>
+      )
+    }
+
+    const itemKey = `fav:${rowKey}`
+    const optionIndex = indexByKey.get(itemKey) ?? -1
+    const highlighted = optionIndex >= 0 && optionIndex === activeIndex
+    const isCurrent =
+      location.name === favorite.name &&
+      location.lat === favorite.lat &&
+      location.lon === favorite.lon
+    const detail = favoriteSubtitle(favorite, listed)
+
+    return (
+      <div
+        key={rowKey}
+        ref={registerOptionRef(itemKey)}
+        className={cn(
+          'flex min-h-11 items-center gap-1 rounded-lg pr-1',
+          highlighted && 'bg-accent text-accent-foreground',
+          !highlighted && 'hover:bg-foreground/7',
+        )}
+      >
+        <button
+          id={`loc-opt-${encodeURIComponent(itemKey)}`}
+          type="button"
+          role="option"
+          aria-selected={highlighted}
+          aria-current={isCurrent ? 'true' : undefined}
+          autoFocus={favorite.name === restored}
+          className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          onMouseEnter={() => {
+            if (trimmedQuery) setActiveIndex(optionIndex)
+          }}
+          onClick={() => chooseFavorite(favorite)}
+        >
+          <HiStar
+            className={cn('size-4 shrink-0', isCurrent ? 'text-primary' : 'text-muted-foreground')}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold leading-tight text-foreground">
+              <HighlightedText text={placeName} query={trimmedQuery} />
+            </span>
+            {detail ? (
+              <span
+                className={cn(
+                  'mt-0.5 block truncate text-xs leading-tight',
+                  highlighted ? 'text-foreground/75' : 'text-muted-foreground',
+                )}
+              >
+                {detail}
+              </span>
+            ) : null}
+          </span>
+          {isCurrent ? (
+            <>
+              <HiCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span className="sr-only">Aktivní</span>
+            </>
+          ) : null}
+        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0 text-muted-foreground hover:text-foreground"
+          aria-label={`Odebrat ${placeName}`}
+          onClick={() => {
+            setOrderBefore(listed)
+            removeFavorite(favorite)
+          }}
+        >
+          <HiTrash aria-hidden="true" />
+        </Button>
+      </div>
+    )
+  }
+
+  function renderRemoteRow(place: GeocodeSuggestion) {
+    const placeName = formatPlaceName(place.name) || place.name
+    const itemKey = `rem:${place.id || `${place.lat}-${place.lon}`}`
+    const optionIndex = indexByKey.get(itemKey) ?? -1
+    const highlighted = optionIndex >= 0 && optionIndex === activeIndex
+    const detail = placeSubtitle(place)
+
+    return (
+      <button
+        key={itemKey}
+        id={`loc-opt-${encodeURIComponent(itemKey)}`}
+        ref={registerOptionRef(itemKey)}
+        type="button"
+        role="option"
+        aria-selected={highlighted}
+        className={cn(
+          'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          highlighted ? 'bg-accent text-accent-foreground' : 'hover:bg-foreground/7',
+        )}
+        onMouseEnter={() => setActiveIndex(optionIndex)}
+        onClick={() => choosePlace(place)}
+      >
+        <HiMapPin
+          className={cn('size-4 shrink-0', highlighted ? 'text-primary' : 'text-muted-foreground')}
+          aria-hidden="true"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold leading-tight text-foreground">
+            <HighlightedText text={placeName} query={trimmedQuery} />
+          </span>
+          {detail ? (
+            <span
+              className={cn(
+                'mt-0.5 block truncate text-xs leading-tight',
+                highlighted ? 'text-foreground/75' : 'text-muted-foreground',
+              )}
+            >
+              {detail}
+            </span>
+          ) : null}
+        </span>
+        {highlighted ? (
+          <span className="hidden shrink-0 text-[11px] font-medium text-foreground/60 sm:inline" aria-hidden="true">
+            ↵
+          </span>
+        ) : null}
+      </button>
+    )
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPopup
-        className="max-w-3xl sm:max-w-3xl"
-        bottomStickOnMobile
+        placement="top"
+        hideClose
         // On a phone the keyboard would cover the saved places, which most visits are after. Not `autoFocus`: it takes the
         // focus before the dialog notes where to give it back.
         initialFocus={window.matchMedia('(pointer: fine)').matches ? searchRef : undefined}
       >
-        <DialogHeader className="pe-12">
-          <DialogTitle>Výběr místa</DialogTitle>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+        <DialogTitle className="sr-only">Výběr místa</DialogTitle>
+
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 focus-within:border-primary">
+          <HiMagnifyingGlass className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <input
+            ref={searchRef}
+            type="text"
+            inputMode="search"
+            enterKeyHint="go"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-controls="location-suggestions"
+            aria-expanded={selectableItems.length > 0}
+            aria-activedescendant={activeOptionId}
+            aria-label="Hledat město nebo adresu"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            placeholder="Hledat město nebo obec…"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={handleSearchKeyDown}
+            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+          />
+          {query ? (
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground hover:text-foreground"
+              aria-label="Vymazat hledání"
               onClick={() => {
-                hapticLight()
-                void detectLocation(() => onOpenChange(false))
+                setQuery('')
+                setResults([])
+                setError(null)
+                searchRef.current?.focus()
               }}
-              loading={loadingGps}
             >
-              <HiMapPin aria-hidden="true" />
-              {loadingGps ? 'Zjišťování polohy…' : 'Moje poloha'}
+              <HiXMark aria-hidden="true" />
             </Button>
-            {location?.name ? (
-              <p className="truncate text-xs text-muted-foreground">
-                Teď: <span className="font-medium text-foreground">{formatPlaceName(location.name)}</span>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-label="Moje poloha"
+            title="Moje poloha (GPS nebo odhad podle sítě)"
+            className="h-8 shrink-0 gap-1.5 border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent"
+            onClick={() => {
+              hapticLight()
+              void detectLocation(() => onOpenChange(false))
+            }}
+            loading={loadingGps}
+          >
+            <HiMapPin className="size-3.5 text-primary" aria-hidden="true" />
+            {loadingGps ? 'Hledám' : 'Poloha'}
+          </Button>
+          <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
+          <DialogClose
+            aria-label="Zavřít"
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+              />
+            }
+          >
+            <HiXMark aria-hidden="true" />
+          </DialogClose>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+          {gpsError ? <NoticeBanner variant="error">{gpsError}</NoticeBanner> : null}
+          {gpsNotice && !gpsError ? <NoticeBanner variant="warning">{gpsNotice}</NoticeBanner> : null}
+          {error ? <NoticeBanner variant="error">{`Hledání se nepodařilo. ${error}`}</NoticeBanner> : null}
+
+          <div id="location-suggestions" role="listbox" aria-label="Místa" className="px-2">
+            {hasSavedSection ? (
+              <div role="group" aria-label="Uložená místa">
+                <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground">Uložená místa</p>
+                <div className="space-y-0.5">{visibleFavorites.map(renderFavoriteRow)}</div>
+              </div>
+            ) : !trimmedQuery ? (
+              <div className="px-3 py-8 text-center">
+                <p className="text-sm font-medium text-foreground">Zatím nic uloženého</p>
+                <p className="mt-1 text-xs text-muted-foreground">Vyhledané místo se po výběru uloží samo.</p>
+              </div>
+            ) : null}
+
+            {hasSavedSection && hasRemoteSection ? <div className="my-2 h-px bg-border" role="separator" /> : null}
+
+            {hasRemoteSection ? (
+              <div role="group" aria-label="Návrhy">
+                <div className="flex items-center justify-between px-2.5 pb-1">
+                  <p className="text-xs font-medium text-muted-foreground">Návrhy</p>
+                  {loading ? <span className="text-xs text-muted-foreground">Hledám…</span> : null}
+                </div>
+                {remoteSuggestions.length > 0 ? (
+                  <div className="space-y-0.5">{remoteSuggestions.map(renderRemoteRow)}</div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {trimmedQuery.length === 1 && !hasSavedSection ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                Napiš alespoň 2 znaky pro vyhledání.
               </p>
             ) : null}
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">Použije GPS, a když nepůjde, odhadne polohu podle sítě.</p>
-        </DialogHeader>
 
-        <DialogPanel className="space-y-4">
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (results[0]) choosePlace(results[0])
-            }}
-          >
-            <InputGroup className="h-11">
-              <InputGroupAddon>
-                <HiMagnifyingGlass aria-hidden="true" />
-              </InputGroupAddon>
-              <InputGroupInput
-                aria-autocomplete="list"
-                aria-controls="location-suggestions"
-                aria-expanded={results.length > 0}
-                aria-label="Hledat město nebo adresu"
-                autoComplete="off"
-                ref={searchRef}
-                placeholder="Hledat město, obec nebo adresu…"
-                role="combobox"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {query ? (
-                <InputGroupAddon className="-mr-1.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Vymazat hledání"
-                    onClick={() => {
-                      setQuery('')
-                      setResults([])
-                      setError(null)
-                    }}
-                  >
-                    <HiXMark aria-hidden="true" />
-                  </Button>
-                </InputGroupAddon>
-              ) : null}
-            </InputGroup>
-          </form>
-
-          {gpsError ? (
-            <Alert variant="error">
-              <AlertDescription>{gpsError}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          {gpsNotice && !gpsError ? (
-            <Alert variant="warning">
-              <AlertDescription>{gpsNotice}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          {error ? (
-            <Alert variant="error">
-              <AlertDescription>Hledání míst se nepodařilo. {error}</AlertDescription>
-            </Alert>
-          ) : null}
-
-          <div className={cn('grid gap-4', searching && 'sm:grid-cols-2')}>
-            {searching ? (
-              <section className="min-w-0 rounded-xl border border-border bg-background">
-                <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-                  <h3 className="text-sm font-semibold text-foreground">Nalezená místa</h3>
-                  {loading ? <Badge variant="secondary">Hledání…</Badge> : null}
-                </div>
-                <div className="px-3 py-2">
-                  {results.length === 0 && !loading && !error ? (
-                    <Empty className="py-8">
-                      <EmptyHeader>
-                        <EmptyMedia>
-                          <HiMapPin aria-hidden="true" />
-                        </EmptyMedia>
-                        <EmptyTitle>Nic nenalezeno</EmptyTitle>
-                        <EmptyDescription>Pomůže kratší název nebo přesnější adresa.</EmptyDescription>
-                      </EmptyHeader>
-                    </Empty>
-                ) : null}
-                {results.length > 0 ? (
-                  <div id="location-suggestions" className="divide-y divide-border" role="listbox">
-                    {results.map((place) => (
-                      <div key={place.id || `${place.lat}-${place.lon}`} role="presentation" className="py-1">
-                        <button
-                          type="button"
-                          role="option"
-                          aria-selected="false"
-                          className="press-row grid min-h-12 grid-cols-[auto_1fr] items-center gap-3 text-left"
-                          onClick={() => choosePlace(place)}
-                        >
-                          <HiMapPin className="size-5 text-primary" aria-hidden="true" />
-                          <span className="min-w-0">
-                            <span className="block truncate text-sm font-semibold text-foreground">
-                              {formatPlaceName(place.name)}
-                            </span>
-                            {placeDetail(place) ? (
-                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                                {placeDetail(place)}
-                              </span>
-                            ) : null}
-                          </span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-                <GeocodeAttribution />
+            {showEmptySearch ? (
+              <div className="px-3 py-8 text-center">
+                <p className="text-sm font-medium text-foreground">Nic nenalezeno</p>
+                <p className="mt-1 text-xs text-muted-foreground">Zkus kratší název nebo bez přívlastků.</p>
               </div>
-            </section>
             ) : null}
-
-            <section className="min-w-0 rounded-xl border border-border bg-background">
-              <div className="border-b border-border px-3 py-2">
-                <h3 className="text-sm font-semibold text-foreground">Uložená místa</h3>
-              </div>
-              <div className="divide-y divide-border px-3 py-2">
-                {listed.length === 0 ? (
-                  <Empty className="py-8">
-                    <EmptyHeader>
-                      <EmptyMedia>
-                        <HiStar aria-hidden="true" />
-                      </EmptyMedia>
-                      <EmptyTitle>Zatím nic uloženého</EmptyTitle>
-                      <EmptyDescription>Vyhledané místo se po výběru uloží samo.</EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : null}
-                {listed.map((favorite) => {
-                  const placeName = formatPlaceName(favorite.name) || favorite.name
-                  if (!favorites.some((kept) => kept.name === favorite.name)) {
-                    return (
-                      <div
-                        key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
-                        className="flex min-h-14 items-center justify-between gap-3"
-                        role="status"
-                      >
-                        <span className="min-w-0 truncate text-sm text-muted-foreground">{placeName}: odebráno</span>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="lg"
-                          autoFocus
-                          onClick={() => {
-                            setRestored(favorite.name)
-                            restoreFavorite(favorite, listed)
-                          }}
-                        >
-                          Vrátit
-                          <span className="sr-only">{placeName}</span>
-                        </Button>
-                      </div>
-                    )
-                  }
-                  const active =
-                    location.name === favorite.name &&
-                    location.lat === favorite.lat &&
-                    location.lon === favorite.lon
-                  // Coordinates only tell places apart when nothing better is known.
-                  const detail =
-                    favorite.label && favorite.label !== favorite.name ? favorite.label : `${favorite.lat}, ${favorite.lon}`
-                  return (
-                    <div
-                      key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
-                      className="flex min-h-14 items-center gap-3"
-                    >
-                      <button
-                        type="button"
-                        aria-current={active ? 'true' : undefined}
-                        className={cn(
-                          'press-row my-1 grid min-h-12 min-w-0 flex-1 grid-cols-[auto_1fr] items-center gap-3 text-left',
-                          active && 'bg-primary/15 hover:bg-primary/25 active:bg-primary/35',
-                        )}
-                        // "Vrátit" goes away with the click, and the focus with it.
-                        autoFocus={favorite.name === restored}
-                        onClick={() => chooseFavorite(favorite)}
-                      >
-                        <HiStar className="size-5 text-warning" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-foreground">{placeName}</span>
-                          <span className="block truncate text-xs text-muted-foreground">{detail}</span>
-                        </span>
-                      </button>
-                      <div className="flex items-center gap-1">
-                        {active ? (
-                          <Badge variant="success" className="hidden gap-1 sm:inline-flex">
-                            <HiCheckCircle className="size-3.5" aria-hidden="true" />
-                            Aktivní
-                          </Badge>
-                        ) : null}
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Odebrat ${placeName}`}
-                          onClick={() => {
-                            setOrderBefore(listed)
-                            removeFavorite(favorite)
-                          }}
-                        >
-                          <HiTrash aria-hidden="true" />
-                        </Button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </section>
           </div>
 
           {apiKeyProvidersEnabled ? (
-            <section className="rounded-xl border border-border bg-background px-3 py-3">
+            <section className="mx-2 mt-2 border-t border-border px-2 pt-3">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-foreground">Historie (Meteostat)</h3>
-                {meteostat.loading ? <Badge variant="secondary">Načítání…</Badge> : null}
+                <h3 className="text-xs font-medium text-muted-foreground">Historie (Meteostat)</h3>
+                {meteostat.loading ? <span className="text-xs text-muted-foreground">Načítání…</span> : null}
               </div>
               {meteostat.data?.disabled ? (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Meteostat je zapnutý flagem, ale na serveru chybí <code>METEOSTAT_KEY</code>.
                 </p>
               ) : null}
-              {meteostat.error ? (
-                <Alert variant="error">
-                  <AlertDescription>{meteostat.error}</AlertDescription>
-                </Alert>
-              ) : null}
+              {meteostat.error ? <NoticeBanner variant="error">{meteostat.error}</NoticeBanner> : null}
               {meteostat.data?.station ? (
-                <p className="mb-3 text-xs text-muted-foreground">
+                <p className="mb-2 text-xs text-muted-foreground">
                   Bod {meteostat.data.station.name}
                   {meteostat.data.attribution ? ` · ${meteostat.data.attribution}` : ''}
                 </p>
@@ -429,8 +598,8 @@ export default function LocationPickerDialog({
                     <MeteostatHistoryChart days={meteostat.data.days} />
                   </Suspense>
                   <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[28rem] text-left text-sm">
-                      <thead className="text-xs text-muted-foreground">
+                    <table className="w-full min-w-[28rem] text-left text-xs">
+                      <thead className="text-muted-foreground">
                         <tr>
                           <th className="py-1 pr-3 font-medium">Den</th>
                           <th className="py-1 pr-3 font-medium">Ø</th>
@@ -456,7 +625,9 @@ export default function LocationPickerDialog({
               ) : null}
             </section>
           ) : null}
-        </DialogPanel>
+        </div>
+
+        <GeocodeFooter />
       </DialogPopup>
     </Dialog>
   )

@@ -5,22 +5,45 @@ import { cn } from '@/lib/utils'
 import { part } from './part'
 
 export const Dialog = DialogPrimitive.Root
+export const DialogClose = DialogPrimitive.Close
 
-/** On a phone a sheet at the bottom, within reach of a thumb. */
-export function DialogPopup({ className, children, ...props }: any) {
+/** On a phone a sheet at the bottom, within reach of a thumb; `top` anchors a compact command popover near the header. */
+export function DialogPopup({
+  className,
+  children,
+  placement = 'center',
+  hideClose = false,
+  ...props
+}: any) {
+  const isTop = placement === 'top'
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/70" />
-      <DialogPrimitive.Viewport className="fixed inset-0 z-50 grid grid-rows-[1fr_auto_3fr] justify-items-center p-4 max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12">
+      <DialogPrimitive.Backdrop className={cn('fixed inset-0 z-50', isTop ? 'bg-black/50' : 'bg-black/70')} />
+      <DialogPrimitive.Viewport
+        className={cn(
+          'fixed inset-0 z-50',
+          isTop
+            ? 'flex items-start justify-center px-3 pt-3 sm:px-4 sm:pt-16'
+            : 'grid grid-rows-[1fr_auto_3fr] justify-items-center p-4 max-sm:grid-rows-[1fr_auto] max-sm:p-0 max-sm:pt-12',
+        )}
+      >
         <DialogPrimitive.Popup
           data-slot="dialog-popup"
-          className={cn('relative row-start-2 flex max-h-full min-h-0 w-full max-w-lg min-w-0 flex-col bg-popover text-popover-foreground outline-none max-sm:max-w-none sm:rounded-2xl', className)}
+          className={cn(
+            'relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none',
+            isTop
+              ? 'max-h-[min(32rem,calc(100dvh-1.5rem))] max-w-md overflow-hidden rounded-xl border border-border sm:max-h-[min(34rem,calc(100dvh-5rem))]'
+              : 'row-start-2 max-w-lg max-sm:max-w-none sm:rounded-2xl',
+            className,
+          )}
           {...props}
         >
           {children}
-          <DialogPrimitive.Close aria-label="Zavřít" className="absolute end-2 top-2" render={<Button size="icon" variant="ghost" />}>
-            <XIcon />
-          </DialogPrimitive.Close>
+          {hideClose ? null : (
+            <DialogPrimitive.Close aria-label="Zavřít" className="absolute end-2 top-2" render={<Button size="icon" variant="ghost" />}>
+              <XIcon />
+            </DialogPrimitive.Close>
+          )}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Viewport>
     </DialogPrimitive.Portal>

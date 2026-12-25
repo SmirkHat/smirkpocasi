@@ -182,4 +182,39 @@ describe('/api/geocode search', () => {
     mockPlaces([['Most', 'SI', 'PPL', 0, 45.9, 15.3]], null)
     expect((await call({ q: 'Most' })).cacheControl).toBe('no-store')
   })
+
+  it('collapses nearby Roman-numeral town parts into the main town unless asked for directly', async () => {
+    mockPlaces([], [
+      ['Klatovy', 'CZ', 'PPL', 22000, 49.39552, 13.29505],
+      ['Klatovy V', 'CZ', 'PPLL', 0, 49.3967, 13.30478],
+    ])
+    expect(await found('klatovy')).toEqual(['Klatovy 49.39552'])
+    expect(await found('Klatovy V')).toEqual(['Klatovy 49.39552', 'Klatovy V 49.3967'])
+  })
+
+  it('drops SO ORP and SO POÚ administrative noise from Photon', async () => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('open-meteo')) {
+        return Response.json({
+          results: [{ name: 'Český Krumlov', country_code: 'CZ', feature_code: 'PPL', population: 13000, latitude: 48.81, longitude: 14.32 }],
+        })
+      }
+      if (url.includes('photon')) {
+        return Response.json({
+          features: [
+            {
+              geometry: { coordinates: [14.32, 48.81] },
+              properties: { name: 'SO ORP Český Krumlov', osm_key: 'boundary', osm_value: 'administrative', countrycode: 'CZ' },
+            },
+            {
+              geometry: { coordinates: [14.32, 48.81] },
+              properties: { name: 'SO POÚ Český Krumlov', osm_key: 'boundary', osm_value: 'administrative', countrycode: 'CZ' },
+            },
+          ],
+        })
+      }
+      return Response.json([])
+    })
+    expect((await call({ q: 'Český Krumlov' })).body.map((item: any) => item.name)).toEqual(['Český Krumlov'])
+  })
 })
