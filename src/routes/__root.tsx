@@ -15,6 +15,7 @@ import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { headPrefetchScript } from '@/lib/headPrefetch'
 import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
+import textFont from '../assets/fonts/Geist-Variable.woff2'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -25,6 +26,8 @@ export const Route = createRootRoute({
   head: () => ({
     links: [
       { rel: 'stylesheet', href: appCss },
+      // Otherwise it is found only when the first text is laid out, and everything is laid out again when it comes.
+      { rel: 'preload', as: 'font', type: 'font/woff2', href: textFont, crossOrigin: 'anonymous' },
       { rel: 'icon', type: 'image/png', href: '/favicon-96x96.png', sizes: '96x96' },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
       { rel: 'shortcut icon', href: '/favicon.ico' },
