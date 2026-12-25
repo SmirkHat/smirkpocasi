@@ -3,6 +3,8 @@ import warningsHandler from './warnings'
 import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
 import { parseCoordinates } from './coordinates'
 import { fetchAQI } from '../src/api/aqi'
+import { openMeteoCurrentUntil } from '../src/api/normalizers/openmeteo'
+import { currentUntil } from '../src/api/normalizers/currentUntil'
 import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openweathermap'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { radarRainAhead } from '../src/server/radarRain'
@@ -23,6 +25,7 @@ const OPTIONAL_BUDGET_MS = 1500
 const UPSTREAM_TIMEOUT_MS = 6000
 // CAMS and OpenWeatherMap both publish air quality by the hour.
 const AIR_QUALITY_CACHE_MS = 15 * 60_000
+const AIR_QUALITY_CURRENT_HOURS = 3
 const NOT_CONFIGURED = 501
 // The client asks again 2.5 s after an incomplete or older answer. By then waiting a little longer pays off.
 const FOLLOW_UP_AFTER_MS = 2000
@@ -191,13 +194,25 @@ function dataTime(startedAt, consensus, weather) {
   return Math.min(startedAt, downloads.length ? Math.max(...downloads) : startedAt)
 }
 
+/** A service that stopped renewing its data still answers. Such an answer counts as a failure, or it would pass for today's. */
+function whileCurrent(payload, until) {
+  if (until !== null && Date.now() > until) throw new Error('The data are out of date.')
+  return payload
+}
+
 function openMeteoBaseline(location, query): Promise<any> {
-  const run = () => withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
+  const run = async () => {
+    const weather = await withTimeout(runLegacyJson(weatherHandler, query), UPSTREAM_TIMEOUT_MS, 'Weather')
+    return whileCurrent(weather, openMeteoCurrentUntil(weather))
+  }
   return sharedRun(`weather-${query.timezone ?? 'local'}`, location, run, untilNextOpenMeteoStep)
 }
 
 function camsAirQuality(location) {
-  const run = () => withTimeout(fetchAQI(location.lat, location.lon), UPSTREAM_TIMEOUT_MS, 'CAMS AQI')
+  const run = async () => {
+    const air = await withTimeout(fetchAQI(location.lat, location.lon), UPSTREAM_TIMEOUT_MS, 'CAMS AQI')
+    return whileCurrent(air, currentUntil(parsePragueTime(air?.updatedAt).getTime() / 1000, AIR_QUALITY_CURRENT_HOURS))
+  }
   return sharedRun('cams-aqi', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }
 
@@ -217,7 +232,8 @@ function openWeatherMapPollution(location, query) {
     if (!result.ok) throw new Error(`Air pollution answered ${result.status}`)
     const { body } = result
     if (!body || typeof body !== 'object' || !('pollution' in body)) return null
-    return normalizeOpenWeatherMapPollution(body.pollution)
+    const air = normalizeOpenWeatherMapPollution(body.pollution)
+    return whileCurrent(air, currentUntil(air?.updatedAt, AIR_QUALITY_CURRENT_HOURS))
   }
   return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }

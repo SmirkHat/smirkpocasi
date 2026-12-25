@@ -1,4 +1,5 @@
 import { kilometersToMeters, metersPerSecondToKmh, numberOrNull } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /**
  * Tomorrow.io weatherCode → WMO.
@@ -71,6 +72,8 @@ export function normalizeTomorrowio(data) {
 
   return {
     id: 'tomorrowio',
+    // The first step is the hour the answer was made in, and a copy is kept for 55 minutes.
+    currentUntil: currentUntil(hourly?.[0]?.time, 2),
     temperature: numberOrNull(values.temperature),
     apparentTemperature: numberOrNull(values.temperatureApparent),
     precipitation: precipMmFromValues(values),

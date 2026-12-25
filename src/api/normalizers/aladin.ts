@@ -7,6 +7,7 @@ import {
   metersPerSecondToKmh,
   parsePragueTime,
 } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -57,6 +58,8 @@ export function normalizeAladin(data, now = Date.now()) {
 
   return {
     id: 'aladin',
+    // Four runs a day, on the mirror up to half a day after their time.
+    currentUntil: currentUntil(parsePragueTime(data?.forecastTimeIso).getTime() / 1000, 24),
     temperature: valueAt(values.TEMPERATURE, position),
     apparentTemperature: valueAt(values.APPARENT_TEMPERATURE, position),
     // Dry hours often come as -0.0002 mm, which the consensus would throw out as impossible.

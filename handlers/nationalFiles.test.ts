@@ -15,6 +15,19 @@ const load = async (name: 'chmi-aqi' | 'aviation') =>
   name === 'chmi-aqi' ? (await import('./chmi-aqi')).default : (await import('./aviation')).default
 
 describe('nationwide files', () => {
+  it.each([[2, 200], [72, 502]])('takes air quality measured %i hours ago with status %i', async (hoursAgo, status) => {
+    vi.resetModules()
+    const program = { Measurements: [{ IdRegistration: 1, ComponentCode: 'PM10' }] }
+    const station = { LocalityCode: 'ALIB', Name: 'Praha 4-Libuš', Localization: { LatAsNumber: 50.007, LonAsNumber: 14.446 }, MeasuringPrograms: [program] }
+    vi.stubGlobal('fetch', async (url: string) =>
+      String(url).includes('metadata')
+        ? Response.json({ data: { Localities: [station] } })
+        : new Response(`id, start, type, value\r\n1, ${new Date(Date.now() - hoursAgo * 3600_000).toISOString()}, 8, 110\r\n`),
+    )
+    const { runLegacyHandler } = await import('../src/server/runLegacyHandler')
+    expect(await runLegacyHandler((await load('chmi-aqi')) as any, { lat: '50.075', lon: '14.438' })).toMatchObject({ status })
+  })
+
   it('does not keep an empty air quality station list for a day', async () => {
     const station = {
       LocalityCode: 'ALIB',
@@ -26,7 +39,7 @@ describe('nationwide files', () => {
     vi.stubGlobal('fetch', async (url: string) =>
       String(url).includes('metadata')
         ? Response.json(lists.shift())
-        : new Response('id, start, type, value\r\n1, 2026-12-24T20:00:00Z, 8, 21.5\r\n'),
+        : new Response(`id, start, type, value\r\n1, ${new Date(Date.now() - 2 * 3600_000).toISOString()}, 8, 21.5\r\n`),
     )
     const handler: any = await load('chmi-aqi')
     await expect(runLegacyJson(handler, PRAHA)).rejects.toThrow()

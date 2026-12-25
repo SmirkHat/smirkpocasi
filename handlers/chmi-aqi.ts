@@ -6,6 +6,8 @@ const DATA_URL = 'https://opendata.chmi.cz/air_quality/now/data/airquality_1h_av
 const META_TTL = 24 * 60 * 60 * 1000;
 const DATA_TTL = 10 * 60 * 1000;
 const STATION_LIST_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
+/** The hour in the file begins 1.5 to 2.5 hours before now. */
+const MAX_MEASUREMENT_AGE_MS = 4 * 60 * 60 * 1000;
 const NEAREST_LIMIT = 10;
 const CANDIDATE_SCAN = 50;
 const MAX_STATION_KM = 80;
@@ -82,7 +84,7 @@ async function loadMeasurements(_previous, signal) {
     const type = Number(idValueType);
     if (type !== 8 && type !== 148) continue;
     const numeric = Number(value);
-    if (!Number.isFinite(numeric)) continue;
+    if (!Number.isFinite(numeric) || !(Date.now() - Date.parse(startTime) <= MAX_MEASUREMENT_AGE_MS)) continue;
 
     if (!rows.has(idRegistration)) rows.set(idRegistration, { updatedAt: startTime });
     const entry = rows.get(idRegistration);
@@ -91,7 +93,7 @@ async function loadMeasurements(_previous, signal) {
     else entry.value = numeric;
   }
 
-  if (!rows.size) throw new Error('AQI data are empty');
+  if (!rows.size) throw new Error('AQI data are empty or out of date');
   return rows;
 }
 

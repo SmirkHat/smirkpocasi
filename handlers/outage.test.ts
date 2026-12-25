@@ -13,6 +13,8 @@ const weatherbit = (url: string) =>
 
 let isDown: boolean
 let isHanging: boolean
+/** Open-Meteo and ČHMÚ still answer, but with what they had at this time. */
+let stoppedAt: number | null
 let ask: (query?: object) => Promise<{ status: number; body: any; cacheControl?: string }>
 
 beforeEach(async () => {
@@ -21,12 +23,15 @@ beforeEach(async () => {
   vi.useFakeTimers({ now: START })
   isDown = false
   isHanging = false
+  stoppedAt = null
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = String(input)
     if (isDown) return new Response('', { status: 503 })
     if (isHanging) return new Promise<Response>(() => undefined)
     if (url.includes('api.weatherbit.io')) return weatherbit(url)
-    return upstreams({ now: Date.now(), chmiMap: (element) => chmiMap(Date.now(), 22, 5)(element), chmiOpenData: () => chmiOpenData(Date.now(), 32, 5) })(url)
+    const hasStopped = stoppedAt !== null && /open-meteo\.com|chmi\.cz/.test(url)
+    const now = hasStopped ? stoppedAt! : Date.now()
+    return upstreams({ now, chmiMap: chmiMap(now, 22, 5), chmiOpenData: () => chmiOpenData(now, 32, 5) })(url)
   })
   vi.resetModules()
   const { default: handler } = await import('./home')
@@ -67,6 +72,18 @@ describe('/api/home while every source is down', () => {
     expect(ageMinutes(body)).toBeGreaterThan(9)
     expect(body.stale).toBe(true)
     expect(cacheControl).toBe('no-store')
+  })
+
+  it('does not take three days old weather and air for the current ones from services that stopped', async () => {
+    expect((await ask()).body.aqi.attribution).toBe('Data: ČHMÚ + Open-Meteo CAMS')
+    stoppedAt = Date.now()
+    await vi.advanceTimersByTimeAsync(3 * 24 * 60 * MINUTE)
+    const { status, body } = await ask()
+    expect(status).toBe(200)
+    expect(body.weather).toBeNull()
+    const used = body.consensus.sources.filter((source: any) => source.status === 'ok').map((source: any) => source.id)
+    expect(used).toEqual(['yr', 'weatherbit'])
+    expect(body.aqi.attribution).toBe('Data: Open-Meteo CAMS')
   })
 
   it('says so after five seconds when nothing answers at all', async () => {

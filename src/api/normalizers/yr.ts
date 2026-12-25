@@ -1,4 +1,5 @@
 import { calculateDewPoint, metersPerSecondToKmh, symbolCodeToWeatherCode } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 function firstAvailable(...values) {
   return values.find((value) => value !== null && value !== undefined) ?? null;
@@ -23,6 +24,8 @@ export function normalizeYr(data) {
 
   return {
     id: 'yr',
+    // The first step is the hour the answer was made in, and a copy is kept until that hour ends.
+    currentUntil: currentUntil(data?.properties?.timeseries?.[0]?.time, 2),
     temperature,
     apparentTemperature: null,
     precipitation: firstAvailable(

@@ -1,4 +1,5 @@
 import { toLocalDayMinutes } from '../../utils/weatherMath.ts';
+import { currentUntil } from './currentUntil.ts';
 
 /** AIFS-style models publish 6-hourly, so a gap this wide is still a real neighbour to interpolate from. */
 const MAX_HOURLY_GAP = 6;
@@ -82,10 +83,22 @@ function precipitationIntervalMinutes(data) {
   return (Number(data.current.interval) || 3600) / 60;
 }
 
+/**
+ * `current` moves every 15 minutes, or every hour. Without it the answer still starts with the day it was made on. One that
+ * is older comes from a service that stopped, and passed three days old weather off as current.
+ */
+export function openMeteoCurrentUntil(data) {
+  const offsetSeconds = Number(data?.utc_offset_seconds) || 0;
+  const epoch = (time) => Date.parse(`${time}Z`) / 1000 - offsetSeconds;
+  if (data?.current?.time) return currentUntil(epoch(data.current.time), 1 + (Number(data.current.interval) || 0) / 3600);
+  return currentUntil(epoch(data?.hourly?.time?.[0]), 25);
+}
+
 export function normalizeOpenMeteo(data, now = Date.now()) {
   const position = hourlyPosition(data, now);
 
   return {
+    currentUntil: openMeteoCurrentUntil(data),
     temperature: pick(data, 'temperature_2m', position),
     apparentTemperature: pick(data, 'apparent_temperature', position),
     dewPoint: pick(data, 'dew_point_2m', position),

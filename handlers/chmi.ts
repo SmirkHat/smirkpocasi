@@ -372,7 +372,7 @@ export default async function handler(req, res) {
     ]);
     const newestReport = timestampMs(report?.current.time);
     const nearby = agreesWithReport(mapped, report)
-      ? mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS)
+      ? mapped.filter(({ time }) => measurementIsFresh({ dt: time }) && (newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS))
       : [];
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 

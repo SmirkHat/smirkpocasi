@@ -1,16 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PROVIDERS } from '../../config/providers'
 import { buildResult, newestDownloadAt } from '../../utils/consensusCore'
 import { normalizeAccuweather } from './accuweather'
+import { normalizeAladin } from './aladin'
 import { normalizeMeteosource } from './meteosource'
+import { normalizeOpenMeteo } from './openmeteo'
 import { normalizeOpenWeatherMap } from './openweathermap'
 import { normalizePirateWeather } from './pirateweather'
 import { normalizePocasiCz } from './pocasicz'
+import { normalizeTomorrowio } from './tomorrowio'
 import { normalizeWeatherApi } from './weatherapi'
 import { normalizeWeatherbit } from './weatherbit'
 import { normalizeWeatherCom } from './weathercom'
 import { normalizeWttr } from './wttr'
 import { normalizeXweather } from './xweather'
+import { normalizeYr } from './yr'
 
 const MINUTE = 60_000
 const NOW = Date.parse('2026-12-25T09:40:00Z')
@@ -31,6 +35,22 @@ const SERVICES: [string, (time: number) => any][] = [
   }],
 ]
 
+const HOUR = 60 * MINUTE
+const local = (time: number) => new Date(time + HOUR).toISOString().slice(0, 16)
+const hoursFrom = (time: number) => Array.from({ length: 8 * 24 }, (_, hour) => time + hour * HOUR)
+const lastHour = (time: number) => Math.floor(time / HOUR) * HOUR
+const midnight = (time: number) => Math.floor((time + HOUR) / (24 * HOUR)) * 24 * HOUR - HOUR
+const openMeteoHours = (time: number) => ({ time: hoursFrom(midnight(time)).map(local), temperature_2m: hoursFrom(0).map(() => 5) })
+
+/** Forecasts whose "now" we read out of their hours, as they answered at that time. */
+const FORECASTS: [string, (time: number) => any][] = [
+  ['Open-Meteo', (time) => normalizeOpenMeteo({ utc_offset_seconds: 3600, current: { time: local(time), interval: 900, temperature_2m: 5 }, hourly: openMeteoHours(time) }, NOW)],
+  ['Open-Meteo without a current block', (time) => normalizeOpenMeteo({ utc_offset_seconds: 3600, hourly: openMeteoHours(time) }, NOW)],
+  ['MET Norway', (time) => normalizeYr({ properties: { timeseries: hoursFrom(lastHour(time)).map((at) => ({ time: new Date(at).toISOString(), data: { instant: { details: { air_temperature: 5 } } } })) } })],
+  ['Tomorrow.io', (time) => normalizeTomorrowio({ timelines: { hourly: hoursFrom(lastHour(time)).map((at) => ({ time: new Date(at).toISOString(), values: { temperature: 5 } })) } })],
+  ['Aladin', (time) => normalizeAladin({ forecastTimeIso: local(time - 8 * HOUR).replace('T', ' '), parameterValues: { TEMPERATURE: hoursFrom(0).map(() => 5) } }, NOW)],
+]
+
 /** The answer when only one source has delivered this value. */
 function resultOf(value: any, id = 'yr') {
   const enabled = PROVIDERS.filter((provider) => provider.enabled)
@@ -43,6 +63,14 @@ describe('a "now" from the cache of a service or from one that stopped renewing 
     expect(resultOf(normalize(NOW - 50 * MINUTE)).consensus.temperature).toBe(5)
     expect(resultOf(normalize(NOW - 70 * MINUTE)).consensus.temperature).toBeNull()
     expect(resultOf(normalize(NOW - 3 * 24 * 60 * MINUTE)).consensus.temperature).toBeNull()
+  })
+
+  it.each(FORECASTS)('is not read out of a forecast that stopped three days ago: %s', (_name, answeredAt) => {
+    vi.useFakeTimers({ now: NOW })
+    expect(resultOf(answeredAt(NOW)).consensus.temperature).toBe(5)
+    expect(resultOf(answeredAt(NOW - 45 * MINUTE)).consensus.temperature).toBe(5)
+    expect(resultOf(answeredAt(NOW - 72 * HOUR)).consensus.temperature).toBeNull()
+    vi.useRealTimers()
   })
 
   it('is told by the first hour where the answer has no other time: Meteosource', () => {
