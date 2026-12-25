@@ -47,9 +47,13 @@ function TopNav() {
 
   useEffect(() => {
     const sync = () => setScrolled(window.scrollY > 8)
-    sync()
+    // Asking for the position lays the page out. In the frame's own turn that work is not done twice.
+    const frame = requestAnimationFrame(sync)
     window.addEventListener('scroll', sync, { passive: true })
-    return () => window.removeEventListener('scroll', sync)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', sync)
+    }
   }, [])
 
   return (

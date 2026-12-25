@@ -291,11 +291,13 @@ export function aladinIconToWeatherCode(iconName) {
 
 const SUN_TZ = 'Europe/Prague';
 
-const PRAGUE_OFFSET_FORMAT = new Intl.DateTimeFormat('en-US', { timeZone: SUN_TZ, timeZoneName: 'longOffset' });
+let pragueOffsetFormat: Intl.DateTimeFormat | undefined;
 const pragueTimeCache = new Map();
 
 function pragueOffsetMs(utcMs) {
-  const zone = PRAGUE_OFFSET_FORMAT.formatToParts(utcMs).find((part) => part.type === 'timeZoneName')?.value;
+  // Not at module scope: names of time zones take a phone over 100 ms to load, and the home page needs none.
+  pragueOffsetFormat ??= new Intl.DateTimeFormat('en-US', { timeZone: SUN_TZ, timeZoneName: 'longOffset' });
+  const zone = pragueOffsetFormat.formatToParts(utcMs).find((part) => part.type === 'timeZoneName')?.value;
   const match = String(zone).match(/([+-])(\d{2}):(\d{2})/);
   if (!match) return 0;
   const minutes = Number(match[2]) * 60 + Number(match[3]);
