@@ -4,7 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** Lives apart from ForecastExplorer so showing it does not pull in the chart library. */
 export function ForecastExplorerSkeleton() {
   return (
-    <Card aria-busy="true" aria-label="Načítám předpověď na týden">
+    <Card aria-busy="true" aria-label="Načítání předpovědi na týden">
       <CardHeader className="px-4 pb-1! sm:px-6">
         <CardTitle>Týden</CardTitle>
       </CardHeader>

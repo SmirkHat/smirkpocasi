@@ -544,7 +544,7 @@ function ForecastCalculationPanel({
         })}
       </ul>
       <p className="mt-2 text-[0.6875rem] text-muted-foreground">
-        Přesné hodnoty, váhy a případně vyřazené vstupy zobrazíš najetím nebo klepnutím na konkrétní bod grafu.
+        Přesné hodnoty, váhy a případně vyřazené vstupy se zobrazí po najetí nebo klepnutí na bod grafu.
       </p>
     </section>
   );

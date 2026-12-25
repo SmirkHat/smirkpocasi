@@ -90,7 +90,7 @@ export default function VodaPreview({
 
   if (loading) {
     return (
-      <Card className="h-full" aria-busy="true" aria-label="Načítám vodu v okolí">
+      <Card className="h-full" aria-busy="true" aria-label="Načítání stavu vody v okolí">
         <CardHeader className="px-4 sm:px-6">
           <CardTitle>Voda</CardTitle>
         </CardHeader>

@@ -81,7 +81,7 @@ function locationPrecisionLabel(location, locating) {
   if (!location) return null;
   if (isPreciseLocation(location) && isAutoLocation(location)) return coarseFixLabel(location.accuracyMeters);
   if (!isAutoLocation(location)) return null;
-  return locating ? 'Zpřesňuji polohu…' : 'Přibližná poloha';
+  return locating ? 'Zpřesňování polohy…' : 'Přibližná poloha';
 }
 
 const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-border bg-card';
@@ -137,7 +137,7 @@ function Placeholder({ className }: { className: string }) {
 /** The place and its photo are known before the weather is, so only the numbers are placeholders. */
 export function WeatherHeroSkeleton({ location = null, image = null, credit = null }: { location?: any; image?: any; credit?: string | null }) {
   return (
-    <HeroFrame aria-busy="true" aria-label="Načítám aktuální počasí">
+    <HeroFrame aria-busy="true" aria-label="Načítání aktuálního počasí">
       <div className={PHOTO_CLASS}>
         {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} /> : null}
         <div className={PHOTO_TEXT_CLASS}>

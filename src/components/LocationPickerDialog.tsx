@@ -108,7 +108,7 @@ export default function LocationPickerDialog({
       fetch(apiUrl(`/api/geocode?q=${encodeURIComponent(trimmedQuery)}`), { signal: controller.signal })
         .then(async (response) => {
           const payload = await response.json().catch(() => null)
-          if (!response.ok) throw new Error(payload?.error || 'Našeptávání se nepodařilo.')
+          if (!response.ok) throw new Error(payload?.error || 'Hledání míst se nepodařilo.')
           return payload
         })
         .then((items) => setResults(Array.isArray(items) ? items : []))
@@ -168,7 +168,7 @@ export default function LocationPickerDialog({
               loading={loadingGps}
             >
               <HiMapPin aria-hidden="true" />
-              {loadingGps ? 'Zjišťuji polohu' : 'Moje poloha'}
+              {loadingGps ? 'Zjišťování polohy…' : 'Moje poloha'}
             </Button>
             {location?.name ? (
               <p className="truncate text-xs text-muted-foreground">
@@ -246,7 +246,7 @@ export default function LocationPickerDialog({
               <section className="min-w-0 rounded-xl border border-border/60 bg-background/40">
                 <div className="flex items-center justify-between gap-2 border-b border-border/60 px-3 py-2">
                   <h3 className="text-sm font-semibold text-foreground">Nalezená místa</h3>
-                  {loading ? <Badge variant="secondary">Hledám…</Badge> : null}
+                  {loading ? <Badge variant="secondary">Hledání…</Badge> : null}
                 </div>
                 <div className="px-3 py-2">
                   {results.length === 0 && !loading && !error ? (
@@ -255,8 +255,8 @@ export default function LocationPickerDialog({
                         <EmptyMedia variant="icon">
                           <HiMapPin aria-hidden="true" />
                         </EmptyMedia>
-                        <EmptyTitle>Nic jsem nenašel</EmptyTitle>
-                        <EmptyDescription>Zkuste kratší název nebo přesnější adresu.</EmptyDescription>
+                        <EmptyTitle>Nic nenalezeno</EmptyTitle>
+                        <EmptyDescription>Pomůže kratší název nebo přesnější adresa.</EmptyDescription>
                       </EmptyHeader>
                     </Empty>
                 ) : null}
@@ -380,7 +380,7 @@ export default function LocationPickerDialog({
             <section className="rounded-xl border border-border/60 bg-background/40 px-3 py-3">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-foreground">Historie (Meteostat)</h3>
-                {meteostat.loading ? <Badge variant="secondary">Načítám...</Badge> : null}
+                {meteostat.loading ? <Badge variant="secondary">Načítání…</Badge> : null}
               </div>
               {meteostat.data?.disabled ? (
                 <p className="text-sm text-muted-foreground">

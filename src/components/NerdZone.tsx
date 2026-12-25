@@ -101,7 +101,7 @@ function statusVariant(source) {
 }
 
 function statusLabel(source) {
-  if (source.status === 'pending') return 'Načítám';
+  if (source.status === 'pending') return 'Načítá se';
   if (source.status === 'no-data') return 'Bez dat';
   if (source.status === 'not-applicable') return 'Mimo oblast';
   if (source.status === 'error') return 'Chyba';
@@ -518,7 +518,7 @@ export default function NerdZone({
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <p className="text-sm text-muted-foreground">
               Předpovědi ze všech zdrojů se skládají do jedné. Aktuální teplotu, vlhkost a rosný bod pak upřesní čerstvá měření z blízkých stanic.
-              {offline ? ' Zobrazuji uložená data.' : ''}
+              {offline ? ' Zobrazena jsou uložená data.' : ''}
             </p>
             {onShowFieldSourcesChange ? (
               <Label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">

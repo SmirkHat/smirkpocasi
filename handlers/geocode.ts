@@ -567,7 +567,7 @@ export default async function handler(req, res) {
   const query = String(req.query.q || '').trim().slice(0, MAX_QUERY_LENGTH);
 
   if (query.length < 2) {
-    res.status(400).json({ error: 'Zadej alespoň 2 znaky.' });
+    res.status(400).json({ error: 'Hledání potřebuje alespoň 2 znaky.' });
     return;
   }
 

@@ -87,7 +87,7 @@ export function InstallPrompt() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            SmirkPočasí jako aplikace — rychlejší start, fullscreen bez prohlížeče.
+            SmirkPočasí jako aplikace: rychlejší start a celá obrazovka bez prohlížeče.
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             <Button type="button" size="sm" onClick={() => void install()}>

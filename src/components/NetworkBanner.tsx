@@ -28,8 +28,8 @@ export function NetworkBanner() {
       <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="warning">
           <HiWifi aria-hidden="true" />
-          <AlertTitle>Jste offline</AlertTitle>
-          <AlertDescription>Zobrazuji poslední uložená data. Po obnovení sítě se načtou nová.</AlertDescription>
+          <AlertTitle>Bez připojení k internetu</AlertTitle>
+          <AlertDescription>Zobrazena jsou poslední uložená data. Po obnovení připojení se načtou nová.</AlertDescription>
         </Alert>
       </div>
     )
@@ -40,8 +40,8 @@ export function NetworkBanner() {
       <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="success">
           <HiWifi aria-hidden="true" />
-          <AlertTitle>Zpět online</AlertTitle>
-          <AlertDescription>Připojení je obnovené.</AlertDescription>
+          <AlertTitle>Připojení je zpět</AlertTitle>
+          <AlertDescription>Data se zase aktualizují.</AlertDescription>
         </Alert>
       </div>
     )

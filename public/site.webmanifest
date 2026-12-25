@@ -79,9 +79,9 @@
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Lokace",
-      "short_name": "Lokace",
-      "description": "Nastavení místa",
+      "name": "Změnit místo",
+      "short_name": "Místo",
+      "description": "Výběr místa pro předpověď",
       "url": "/settings?utm_source=pwa_shortcut",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

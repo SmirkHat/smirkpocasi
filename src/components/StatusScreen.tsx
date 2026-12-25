@@ -123,7 +123,7 @@ export function NotFoundScreen() {
       <StatusScreen
         kind="not-found"
         title="Tady nic není"
-        description="Tahle adresa v SmirkPočasí neexistuje. Možná je překlep, nebo stránka už zmizela v mlze."
+        description="Tahle adresa v SmirkPočasí neexistuje. Možná je v ní překlep, nebo stránka zmizela v mlze."
         primary={
           <Button render={<Link to="/" />}>
             <Home aria-hidden="true" />
@@ -175,8 +175,8 @@ export function RouteErrorScreen({
         title="Něco se pokazilo"
         description={
           staleChunk
-            ? 'Aplikace se nepodařilo načíst po hot-reloadu. Obnovení s vyčištěním cache to obvykle spraví.'
-            : 'Při načítání stránky nastala chyba. Zkus to znovu, nebo se vrať na přehled počasí.'
+            ? 'Aplikace se mezitím aktualizovala. Obnovení s vyčištěním cache to spraví.'
+            : 'Při načítání stránky nastala chyba. Pomůže nový pokus nebo návrat na přehled počasí.'
         }
         detail={import.meta.env.DEV ? failure.message : null}
         primary={
@@ -233,8 +233,8 @@ export function CrashScreen({ error }: { error: Error }) {
           title="Aplikace spadla"
           description={
             staleChunk
-              ? 'Dev server má zastaralý modul po úpravách kódu. Obnovení s vyčištěním cache to spraví.'
-              : 'Zkus obnovit stránku. Pokud problém zůstane, smaž lokální cache přes reset cache.'
+              ? 'Aplikace se mezitím aktualizovala. Obnovení s vyčištěním cache to spraví.'
+              : 'Pomůže obnovení stránky. Když problém zůstane, spraví ho Reset cache.'
           }
           detail={error.message}
           primary={

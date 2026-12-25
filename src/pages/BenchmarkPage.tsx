@@ -78,7 +78,7 @@ function StatusLine({ report, dataset }: { report: BenchmarkReport; dataset: Ben
         {dataset === 'live'
           ? status.firstSnapshot === null
             ? 'Sběr právě začíná, první snímek se ještě ukládá.'
-            : `Měříme od ${asDate(status.firstSnapshot)}. Poslední snímek ${asDate(status.lastSnapshot as number)}, celkem ${formatCount(status.livePairs)} porovnaných hodnot.`
+            : `Měření běží od ${asDate(status.firstSnapshot)}. Poslední snímek ${asDate(status.lastSnapshot as number)}, celkem ${formatCount(status.livePairs)} porovnaných hodnot.`
           : `Starší běhy modelů z archivu Open-Meteo proti stanicím ČHMÚ, celkem ${formatCount(status.archivePairs)} porovnaných hodnot.`}
       </p>
       {stopped ? (
@@ -228,7 +228,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
       <CardHeader>
         <CardTitle render={<h2 />}>Jak se předpověď blížila ke skutečnosti</CardTitle>
         <CardDescription>
-          Co zdroje říkaly o jedné konkrétní hodině, od prvního snímku až po ten poslední. Vodorovná čára je naměřená hodnota. Komerční zdroje tady nejsou, jejich surové hodnoty neukládáme.
+          Co zdroje říkaly o jedné konkrétní hodině, od prvního snímku až po ten poslední. Vodorovná čára je naměřená hodnota. Komerční zdroje tady nejsou, jejich surové hodnoty se neukládají.
         </CardDescription>
       </CardHeader>
       <CardPanel>
@@ -263,7 +263,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
           </>
         ) : (
           <p className="py-8 text-center text-sm text-muted-foreground">
-            {target.loading ? 'Načítám…' : target.error ?? 'Pro tuhle hodinu zatím nejsou uložené předpovědi.'}
+            {target.loading ? 'Načítání…' : target.error ?? 'Pro tuhle hodinu zatím nejsou uložené předpovědi.'}
           </p>
         )}
       </CardPanel>
@@ -277,7 +277,7 @@ function Methodology() {
       <summary className="cursor-pointer font-medium text-foreground">Jak se to měří</summary>
       <div className="mt-3 flex flex-col gap-2">
         <p>
-          Čtyřikrát denně uložíme, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovnáme to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
+          Čtyřikrát denně se uloží, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovná se to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
         </p>
         <p>
           <strong className="font-medium text-foreground">Chyba</strong> je průměrná absolutní odchylka. <strong className="font-medium text-foreground">Proti konsenzu</strong> srovnává zdroj s konsenzem otevřených zdrojů jen na stanicích, měsících a předstizích, kde byl zdroj opravdu měřený, protože jinak by zdroje z lehčích stanic vypadaly lépe. <strong className="font-medium text-foreground">Zkreslení</strong> říká, jestli zdroj systematicky přestřeluje (+) nebo podstřeluje (−).
@@ -289,10 +289,10 @@ function Methodology() {
           Srážky se hodnotí po šestihodinových úhrnech a déšť znamená aspoň 0,5 mm. Kratší okna by trestala přeháňku o hodinu vedle dvakrát. Když je během okna 2 °C a méně, srážky se nehodnotí, protože nevyhřívané srážkoměry v chladu nemusí sníh zachytit. ETS 0 znamená úspěšnost náhodného tipu, 1 je dokonalá předpověď.
         </p>
         <p>
-          Komerční a neoficiální zdroje mají denní limity nebo nemají žádnou dohodu, takže běží jen na dvou stanicích dvakrát denně. Hodnoty hodnotíme pro bod stanice, kdežto model počítá průměr své buňky, proto žádný zdroj nedosáhne nulové chyby. První pořadí se ukáže po 14 dnech, do té doby jsou čísla jen orientační.
+          Komerční a neoficiální zdroje mají denní limity nebo nemají žádnou dohodu, takže běží jen na dvou stanicích dvakrát denně. Hodnotí se bod stanice, kdežto model počítá průměr své buňky, proto žádný zdroj nedosáhne nulové chyby. První pořadí se ukáže po 14 dnech, do té doby jsou čísla jen orientační.
         </p>
         <p>
-          DWD ICON v prvních dnech přebírá hodnoty z ICON-D2, proto mají oba stejná čísla. AROME odpovídá jen pro západní část republiky (z našich stanic Praha, Plzeň, České Budějovice, Cheb a Doksany), a proto má méně párů.
+          DWD ICON v prvních dnech přebírá hodnoty z ICON-D2, proto mají oba stejná čísla. AROME odpovídá jen pro západní část republiky (ze stanic Praha, Plzeň, České Budějovice, Cheb a Doksany), a proto má méně párů.
         </p>
       </div>
     </details>
@@ -410,8 +410,8 @@ export default function BenchmarkPage() {
 
           {field === 'rain' && report.stations.find((entry) => entry.id === station)?.country === 'sk' ? (
             <p className="mb-4 text-sm text-muted-foreground">
-              Slovenské stanice neměří hodinové úhrny srážek, takže se pro ně déšť neskořuje. Vyberte jinou stanici nebo
-              jiné pole.
+              Slovenské stanice neměří hodinové úhrny srážek, takže se pro ně déšť nehodnotí. Teplota a vítr
+              k dispozici jsou.
             </p>
           ) : null}
 
@@ -494,7 +494,7 @@ export default function BenchmarkPage() {
           <Methodology />
 
           <p className="mb-4 text-xs text-muted-foreground">
-            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro naše stanice a období.
+            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
           </p>
         </div>
       ) : null}
