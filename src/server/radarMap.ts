@@ -41,12 +41,11 @@ function paletteLevels(palette: Uint8Array) {
 
 /** Cuts the map out of a ČHMÚ picture and turns its colours into echo levels. */
 export function readRadarMap(file: Uint8Array) {
-  const { width, height, palette, pixels } = decodePalettePng(file)
-  if (width !== IMAGE.width || height !== IMAGE.height) throw new Error('ČHMÚ changed the size of its radar picture.')
+  const { palette, pixels } = decodePalettePng(file, IMAGE)
   const levels = paletteLevels(palette)
   const map = new Uint8Array(MAP.width * MAP.height)
   for (let row = 0; row < MAP.height; row += 1) {
-    const source = (row + MAP.top) * width + MAP.left
+    const source = (row + MAP.top) * IMAGE.width + MAP.left
     for (let col = 0; col < MAP.width; col += 1) map[row * MAP.width + col] = levels[pixels[source + col]]
   }
   return map

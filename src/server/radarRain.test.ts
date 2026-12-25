@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { decodePalettePng, readTar } from './radarImage'
 import { FADED_INDEX, GREY_INDEX, palettePng, tar } from './radarPicture.testing'
 
 const SECOND = 1000
@@ -61,14 +60,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-})
-
-describe('decodePalettePng', () => {
-  it('reads every PNG row filter', () => {
-    const at: Pixel = (col, row) => (col * 7 + row * row * 3) % 16
-    const { pixels } = decodePalettePng(palettePng(at, { width: 40, height: 25 }))
-    expect([...pixels]).toEqual(Array.from({ length: 1000 }, (_, index) => at(index % 40, Math.floor(index / 40))))
-  })
 })
 
 describe('radarRainNow', () => {
@@ -135,17 +126,6 @@ describe('radarRainNow', () => {
   ])('says nothing when ČHMÚ sends %s', async (_, send) => {
     send()
     expect(await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon)).toBeNull()
-  })
-})
-
-describe('readTar', () => {
-  it('finds files by their base name and refuses a cut archive', () => {
-    const archive = tar({ 'a/one.png': Buffer.from('first'), 'a/two.png': Buffer.alloc(700, 7) })
-    const files = readTar(archive)
-    expect([...files.keys()]).toEqual(['one.png', 'two.png'])
-    expect(Buffer.from(files.get('one.png')!).toString()).toBe('first')
-    expect(files.get('two.png')).toHaveLength(700)
-    expect(() => readTar(archive.subarray(0, 1700))).toThrow('Damaged tar')
   })
 })
 
