@@ -30,22 +30,34 @@ export function distanceToRingKm(ring: number[][], [lon, lat]: Point) {
   return nearest
 }
 
+/** Every outline with the rectangle in which it can matter, a little larger than the outline itself. */
+const OUTLINES = ORP_AREAS.flatMap(({ code, rings }) =>
+  rings.map((ring) => {
+    const [lons, lats] = [0, 1].map((axis) => ring.map((point) => point[axis]))
+    const margin = BORDER_TOLERANCE_KM / KM_PER_DEGREE
+    // A degree of longitude is shorter, but in Czechia never by half.
+    const [west, east] = [Math.min(...lons) - 2 * margin, Math.max(...lons) + 2 * margin]
+    const [south, north] = [Math.min(...lats) - margin, Math.max(...lats) + margin]
+    return { code, ring, isNear: ([lon, lat]: Point) => lon >= west && lon <= east && lat >= south && lat <= north }
+  }),
+)
+
 /**
  * Code of the district (ORP) that ČHMÚ issues warnings for, or null outside Czechia.
  * An even number of rings around a point means it lies in a hole, such as Praha inside Černošice.
  */
 export function orpCodeAt(lat: number, lon: number): number | null {
   const point: Point = [lon, lat]
-  for (const { code, rings } of ORP_AREAS) {
-    if (rings.filter((ring) => isInside(ring, point)).length % 2 === 1) return code
-  }
+  // Places abroad are near none of them. Measuring the way to every border would block the server for milliseconds.
+  const near = OUTLINES.filter(({ isNear }) => isNear(point))
+  const around = near.filter(({ ring }) => isInside(ring, point)).map(({ code }) => code)
+  const own = around.find((code) => around.filter((other) => other === code).length % 2 === 1)
+  if (own !== undefined) return own
 
   let nearest = { code: null as number | null, km: BORDER_TOLERANCE_KM }
-  for (const { code, rings } of ORP_AREAS) {
-    for (const ring of rings) {
-      const km = distanceToRingKm(ring, point)
-      if (km < nearest.km) nearest = { code, km }
-    }
+  for (const { code, ring } of near) {
+    const km = distanceToRingKm(ring, point)
+    if (km < nearest.km) nearest = { code, km }
   }
   return nearest.code
 }
