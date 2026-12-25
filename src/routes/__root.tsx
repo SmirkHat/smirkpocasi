@@ -15,6 +15,7 @@ import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { headPrefetchScript } from '@/lib/headPrefetch'
 import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
+import textFont from '../assets/fonts/Geist-Variable.woff2'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -24,7 +25,8 @@ export const Route = createRootRoute({
   headers: () => ({ 'Vercel-CDN-Cache-Control': 'max-age=86400, stale-while-revalidate=604800' }),
   head: () => ({
     links: [
-      { rel: 'stylesheet', href: appCss },
+      // Otherwise it is found only when the first text is laid out, and everything is laid out again when it comes.
+      { rel: 'preload', as: 'font', type: 'font/woff2', href: textFont, crossOrigin: 'anonymous' },
       { rel: 'icon', type: 'image/png', href: '/favicon-96x96.png', sizes: '96x96' },
       { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
       { rel: 'shortcut icon', href: '/favicon.ico' },
@@ -127,8 +129,13 @@ function RootDocument({ children }: { children: ReactNode }) {
   return (
     <html lang="cs" className="dark" suppressHydrationWarning>
       <head>
+        {/* A script waits for every stylesheet above it, and this one must not wait for anything. The styles are
+            linked here and not in head(), because React would move them to the top. The preload does stand there,
+            so on a first visit they are still asked for before the scripts. */}
+        <link rel="preload" as="style" href={appCss} />
+        <script dangerouslySetInnerHTML={{ __html: headPrefetchScript() }} />
+        <link rel="stylesheet" href={appCss} />
         <HeadContent />
-        <script type="module" async dangerouslySetInnerHTML={{ __html: headPrefetchScript() }} />
         {import.meta.env.DEV ? null : (
           <script type="module" async dangerouslySetInnerHTML={{ __html: serviceWorkerScript() }} />
         )}

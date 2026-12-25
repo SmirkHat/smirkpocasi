@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties, MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { CloudSun, Droplets, Radar } from 'lucide-react'
@@ -28,6 +28,14 @@ const pageNavItems = [
   { path: '/hydro', label: 'Voda', Icon: Droplets },
 ] as const
 
+/** On the page that is open already, its tab leads back to the top. */
+function scrollToTopWhenActive(event: MouseEvent, active: boolean) {
+  if (!active || event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
+}
+
 function BrandLink({ className }: { className?: string }) {
   return (
     <Link
@@ -47,9 +55,13 @@ function TopNav() {
 
   useEffect(() => {
     const sync = () => setScrolled(window.scrollY > 8)
-    sync()
+    // Asking for the position lays the page out. In the frame's own turn that work is not done twice.
+    const frame = requestAnimationFrame(sync)
     window.addEventListener('scroll', sync, { passive: true })
-    return () => window.removeEventListener('scroll', sync)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', sync)
+    }
   }, [])
 
   return (
@@ -75,6 +87,7 @@ function TopNav() {
                 key={path}
                 to={path}
                 aria-current={active ? 'page' : undefined}
+                onClick={(event) => scrollToTopWhenActive(event, active)}
                 className={cn(
                   'flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline transition-colors',
                   active
@@ -109,7 +122,10 @@ function BottomNav() {
               key={path}
               to={path}
               aria-current={active ? 'page' : undefined}
-              onClick={() => hapticLight()}
+              onClick={(event) => {
+                hapticLight()
+                scrollToTopWhenActive(event, active)
+              }}
               className={cn(
                 'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline transition-colors',
                 // The accent comes from the place photo, so it colours the icon and never carries the text.
@@ -169,9 +185,10 @@ export function AppPage({
   const hydrated = useWeatherStore((state) => state.hydrated)
   const location = useWeatherStore((state) => state.location)
   // Before hydration the store still holds the default city, not the user's place.
-  const placeImage = usePlaceImage(hydrated ? location : null)
+  const readyLocation = hydrated ? location : null
+  const placeImage = usePlaceImage(readyLocation)
   const palette = useImagePalette(paletteImageUrl(placeImage), { count: 4 })
-  usePlaceTheme(palette?.[0] ?? null)
+  usePlaceTheme(palette?.[0] ?? null, readyLocation)
   const locationPickerOpen = useUiStore((state) => state.locationPickerOpen)
   const setLocationPickerOpen = useUiStore((state) => state.setLocationPickerOpen)
   const [pickerRequested, setPickerRequested] = useState(false)

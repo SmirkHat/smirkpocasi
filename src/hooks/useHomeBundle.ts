@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
-import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
+import { earlyHomeAnswer, homeUrl, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
+import {
+  HOME_CACHE_KEY,
+  INSTANT_MAX_AGE_MS,
+  bundleAge,
+  isSameCell,
+  isSamePlace,
+  locationKey,
+  pickBundle,
+  withClientMeta,
+} from '../utils/homeBundles'
+import { useWeatherStore } from '../store/weatherStore'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest, retryAfterFailure } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
+import { readShowFieldSources } from './useShowFieldSources'
 
-const CACHE_KEY = 'smirkpocasi:last-home:v2'
-/** Older data is never shown as current: skeleton until fresh numbers arrive. */
-const INSTANT_MAX_AGE_MS = 5 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
@@ -22,7 +30,7 @@ const recentBundles = new Map<string, any>()
 
 function readStoredBundle() {
   try {
-    return JSON.parse(localStorage.getItem(CACHE_KEY) as string)
+    return JSON.parse(localStorage.getItem(HOME_CACHE_KEY) as string)
   } catch {
     return null
   }
@@ -33,6 +41,12 @@ function readKnownBundle(location, maxAgeMs) {
   return pickBundle([...recentBundles.values(), readStoredBundle()], location, maxAgeMs)
 }
 
+/** What the head script wrote into the page. The first render has to show the same, without a skeleton in between. */
+function readEarlyBundle(location, withSources) {
+  const answer = earlyHomeAnswer(homeUrl(location, withSources))
+  return answer?.body?.consensus ? withClientMeta(answer.body, answer.headers, answer.receivedAt) : null
+}
+
 /** The place's time zone, if its weather has been loaded on this device; undefined means the device's own. */
 export function knownTimeZone(location): string | undefined {
   return readKnownBundle(location, Infinity)?.weather?.timezone
@@ -40,9 +54,9 @@ export function knownTimeZone(location): string | undefined {
 
 function persistBundle(bundle) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(bundle))
+    localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(bundle))
   } catch {
-    localStorage.removeItem(CACHE_KEY)
+    localStorage.removeItem(HOME_CACHE_KEY)
   }
 }
 
@@ -57,6 +71,18 @@ function needsRevalidation(bundle, location, withSources) {
   if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing || bundle.warningsMissing) return true
   if (withSources && bundle.forecast) return true
   return !isSameCell(bundle, location) || bundleAge(bundle) >= SKIP_REVALIDATE_MS
+}
+
+/**
+ * To be called right before a place is set. Rendering the page for it takes a phone some hundred milliseconds, and the
+ * request need not wait for them. Only a choice that is made is worth it: each place costs about 30 calls to providers.
+ */
+export function loadChosenPlace(location) {
+  // The other pages do not show the weather, and choosing the same place again changes nothing.
+  if (window.location.pathname !== '/' || locationKey(location) === locationKey(useWeatherStore.getState().location)) return
+  const withSources = readShowFieldSources()
+  const known = readKnownBundle(location, INSTANT_MAX_AGE_MS)
+  if (needsRevalidation(known, location, withSources)) prefetchHome(homeUrl(location, withSources))
 }
 
 const emptyConsensus = () => ({
@@ -97,7 +123,9 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const retryRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the position the bundle is for
-  const instant = useMemo(() => (key ? readKnownBundle(location, INSTANT_MAX_AGE_MS) : null), [key])
+  const early = useMemo(() => (key ? readEarlyBundle(location, withSources) : null), [key])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const instant = useMemo(() => early ?? (key ? readKnownBundle(location, INSTANT_MAX_AGE_MS) : null), [early, key])
 
   // Derived while rendering, not in an effect: a bundle for another place must not survive one frame.
   const visible: HomeState =
@@ -106,6 +134,18 @@ export function useHomeBundle(location, { withSources = false } = {}) {
       : { key, bundle: instant, loading: !instant, error: null }
   const visibleRef = useRef(visible)
   visibleRef.current = visible
+
+  const loadRef = useRef<(target, options?: { isFollowUp?: boolean }) => Promise<void>>(() => Promise.resolve())
+
+  const accept = useCallback((targetKey, payload, isFollowUp) => {
+    rememberBundle(targetKey, payload)
+    setState({ key: targetKey, bundle: payload, loading: false, error: null })
+    const next = nextRequest(payload, isFollowUp)
+    if (!next) return
+    retryRef.current = setTimeout(() => {
+      if (next.isFollowUp || document.visibilityState === 'visible') void loadRef.current(locationRef.current, next)
+    }, next.afterMs)
+  }, [])
 
   const load = useCallback((target, { isFollowUp = false, earlierFailures = 0 } = {}) => {
     const targetKey = locationKey(target)
@@ -123,15 +163,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
 
     return fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
       .then((payload) => {
-        if (controller.signal.aborted) return
-        rememberBundle(targetKey, payload)
-        setState({ key: targetKey, bundle: payload, loading: false, error: null })
-        const next = nextRequest(payload, isFollowUp)
-        if (next) {
-          retryRef.current = setTimeout(() => {
-            if (next.isFollowUp || document.visibilityState === 'visible') void load(locationRef.current, next)
-          }, next.afterMs)
-        }
+        if (!controller.signal.aborted) accept(targetKey, payload, isFollowUp)
       })
       .catch((fetchError) => {
         // The name of the error says nothing: browsers disagree on what an aborted request rejects with.
@@ -149,19 +181,22 @@ export function useHomeBundle(location, { withSources = false } = {}) {
         }, afterMs)
       })
       .finally(() => clearTimeout(timeout))
-  }, [withSources])
+  }, [accept, withSources])
+  loadRef.current = load
 
   useEffect(() => {
     if (!key) return undefined
     setState({ ...visibleRef.current, key })
-    if (needsRevalidation(visibleRef.current.bundle, locationRef.current, withSources)) void load(locationRef.current)
+    // Taking the request makes sure that its answer counts once: a later run of this effect wants a new one.
+    if (early && takePrefetched('home', homeUrl(locationRef.current, withSources))) accept(key, early, false)
+    else if (needsRevalidation(visibleRef.current.bundle, locationRef.current, withSources)) void load(locationRef.current)
     return () => {
       const request = requestRef.current
       requestRef.current = null
       request?.abort()
       clearTimeout(retryRef.current)
     }
-  }, [key, load, withSources])
+  }, [accept, early, key, load, withSources])
 
   useEffect(() => {
     if (!key) return undefined

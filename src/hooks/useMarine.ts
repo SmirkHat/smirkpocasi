@@ -1,22 +1,25 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
-/** The card on the home page and the page itself ask for different numbers of places. With one slot each would erase the other. */
-const cacheKey = (limit) => `smirkpocasi:last-marine:${limit}`
+/** One slot for the card on the home page and the page itself: both ask the same question. */
+const CACHE_KEY = 'smirkpocasi:last-marine:all'
 const FRESH_MS = 10 * 60 * 1000
+/** Going between the pages asks for nothing again. */
+const SKIP_REVALIDATE_MS = 60 * 1000
+const MAX_SPOTS = 16
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 type MarineState = { key: string | null; data: any; loading: boolean; error: string | null }
 
-function requestKey(limit, lat, lon) {
-  return `${limit}|${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
+function requestKey(lat, lon) {
+  return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
-function readCache(limit, key, maxAgeMs) {
+function readCache(key, maxAgeMs) {
   if (typeof window === 'undefined') return null
   try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey(limit)) as string)
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) as string)
     if (cached?.key !== key) return null
     return Date.now() - Date.parse(cached.payload?.updatedAt) < maxAgeMs ? cached.payload : null
   } catch {
@@ -24,31 +27,32 @@ function readCache(limit, key, maxAgeMs) {
   }
 }
 
-function writeCache(limit, key, payload) {
+function writeCache(key, payload) {
   try {
-    localStorage.setItem(cacheKey(limit), JSON.stringify({ key, payload }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ key, payload }))
   } catch {
-    localStorage.removeItem(cacheKey(limit))
+    localStorage.removeItem(CACHE_KEY)
   }
 }
 
-export function useMarine(location: any = null, limit = 16) {
+/** The home page and the water page share the answer, so the second one opens with that of the first. */
+export function useMarine(location: any = null) {
   const lat = location?.lat
   const lon = location?.lon
   const key = Number.isFinite(Number(lat)) && Number.isFinite(Number(lon)) && lat != null && lon != null
-    ? requestKey(limit, lat, lon)
+    ? requestKey(lat, lon)
     : null
-  // Always start empty so SSR and the first client paint match.
   const [state, setState] = useState<MarineState>({ key: null, data: null, loading: true, error: null })
+  // There is no key before hydration, so the first client render still matches the server's.
+  const known = useMemo(() => (key ? readCache(key, FRESH_MS) : null), [key])
 
   useEffect(() => {
     if (!key) return undefined
 
-    const controller = new AbortController()
-    const cached = readCache(limit, key, FRESH_MS)
-    setState({ key, data: cached, loading: !cached, error: null })
+    if (readCache(key, SKIP_REVALIDATE_MS)) return undefined
 
-    const params = new URLSearchParams({ limit: String(limit), lat: String(lat), lon: String(lon) })
+    const controller = new AbortController()
+    const params = new URLSearchParams({ limit: String(MAX_SPOTS), lat: String(lat), lon: String(lon) })
 
     fetch(apiUrl(`/api/marine?${params}`), { signal: controller.signal })
       .then((response) => {
@@ -57,19 +61,19 @@ export function useMarine(location: any = null, limit = 16) {
       })
       .then((payload) => {
         const next = { ...payload, updatedAt: new Date().toISOString() }
-        writeCache(limit, key, next)
+        writeCache(key, next)
         setState({ key, data: next, loading: false, error: null })
       })
       .catch((fetchError) => {
         if (fetchError.name === 'AbortError') return
-        setState({ key, data: readCache(limit, key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
+        setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
       })
 
     return () => controller.abort()
-  }, [key, lat, lon, limit])
+  }, [key, lat, lon])
 
   // Spots from the previous place are dropped while rendering, before the effect above runs.
-  const { data, loading, error } = state.key === key ? state : { data: null, loading: true, error: null }
+  const { data, loading, error } = state.key === key ? state : { data: known, loading: !known, error: null }
 
   return { data, loading, error, offline: Boolean(error && data) }
 }

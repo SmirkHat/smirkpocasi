@@ -24,8 +24,9 @@ async function runScript({ storage = {}, pathname = '/', permission = 'prompt', 
   const fetched: string[] = []
   vi.stubGlobal('window', {})
   const permissions = permission === 'unsupported' ? undefined : { query: async () => ({ state: permission }) }
-  new Function('window', 'location', 'localStorage', 'navigator', 'innerWidth', 'innerHeight', 'fetch', headPrefetchScript())(
+  new Function('window', 'document', 'location', 'localStorage', 'navigator', 'innerWidth', 'innerHeight', 'fetch', headPrefetchScript())(
     window,
+    { getElementById: () => null, readyState: 'complete' },
     { pathname },
     { getItem: (key: string) => storage[key] ?? null },
     { permissions },

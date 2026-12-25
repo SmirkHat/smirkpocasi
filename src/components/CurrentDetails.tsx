@@ -143,6 +143,7 @@ export function CurrentDetailsSkeleton() {
 
 /** Everything measured or computed for this moment that the hero does not already say. */
 export default function CurrentDetails({
+  title = 'Právě teď podrobně',
   weather,
   consensusValues,
   currentRain = null,
@@ -155,6 +156,7 @@ export default function CurrentDetails({
   timeZone,
   now,
 }: {
+  title?: string
   weather?: any
   consensusValues?: any
   currentRain?: { state?: string; observedMm60?: number | null } | null
@@ -185,7 +187,7 @@ export default function CurrentDetails({
   return (
     <Card>
       <CardHeader className="px-4 sm:px-6">
-        <CardTitle render={<h2 />}>Právě teď podrobně</CardTitle>
+        <CardTitle render={<h2 />}>{title}</CardTitle>
       </CardHeader>
       <CardPanel className="px-4 sm:px-6">
         <dl className={GRID_CLASS}>

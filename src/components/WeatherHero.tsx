@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { MapPin, RefreshCw, Umbrella, UmbrellaOff } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { EARLY_HERO } from '@/lib/earlyHero';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { HeroLandscape } from './HeroLandscape';
@@ -10,7 +11,7 @@ import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
-import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
+import { formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
@@ -57,9 +58,16 @@ function HeroPicture({ image, credit, location, now, clear }: {
   return image === null ? <HeroLandscape clear={clear} night={night} /> : null;
 }
 
-/** Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. */
+/** Photos that have faded in already, on this or another page. */
+const seenPhotos = new Set<string>();
+
+/**
+ * Fades in only once fully decoded, so a half-loaded photo or the previous place's is never visible. A photo that was
+ * on screen a moment ago is there at once, because each return to the page starts it anew.
+ */
 function HeroPhoto({ image, credit, night }) {
-  const [loaded, setLoaded] = useState(false);
+  const [wasSeen] = useState(() => seenPhotos.has(image.imageUrl));
+  const [loaded, setLoaded] = useState(wasSeen);
   const [thumbnailFailed, setThumbnailFailed] = useState(false);
   const imageRef = useRef<HTMLImageElement>(null);
   const { src, srcSet } = heroImageSources(image);
@@ -68,6 +76,9 @@ function HeroPhoto({ image, credit, night }) {
   useEffect(() => {
     if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) setLoaded(true);
   }, []);
+  useEffect(() => {
+    if (loaded) seenPhotos.add(image.imageUrl);
+  }, [loaded, image.imageUrl]);
 
   return (
     <>
@@ -78,7 +89,7 @@ function HeroPhoto({ image, credit, night }) {
         srcSet={thumbnailFailed ? undefined : srcSet}
         src={src}
         alt=""
-        decoding="async"
+        decoding={wasSeen ? 'sync' : 'async'}
         fetchPriority="high"
         onLoad={() => setLoaded(true)}
         onError={() => setThumbnailFailed(true)}
@@ -170,14 +181,38 @@ function Placeholder({ className }: { className: string }) {
   return <div className={cn('animate-pulse rounded-md bg-white/15', className)} aria-hidden="true" />;
 }
 
-export function CurrentWeatherSkeleton() {
+/**
+ * A placeholder until the head script writes into it (src/lib/earlyHero.ts), which happens before React runs.
+ * React leaves the content alone, because it is not told about any.
+ */
+function EarlyText({ id, className }: { id: string; className: string }) {
+  return (
+    <p
+      id={id}
+      className={cn('empty:animate-pulse empty:rounded-md empty:bg-white/15', className)}
+      dangerouslySetInnerHTML={{ __html: '' }}
+      suppressHydrationWarning
+    />
+  );
+}
+
+/** `isEarly` until React knows the place: so long the head script may write into it. */
+export function CurrentWeatherSkeleton({ isEarly = false }: { isEarly?: boolean }) {
   return (
     <>
       <div className="flex items-end justify-between gap-4 sm:justify-start sm:gap-8">
-        <Placeholder className="h-[calc(clamp(5rem,14vw,7rem)*0.95)] w-32 sm:w-44" />
+        {isEarly ? (
+          <EarlyText id={EARLY_HERO.temperature} className={cn(TEMPERATURE_CLASS, 'empty:h-[calc(clamp(5rem,14vw,7rem)*0.95)] empty:w-32 sm:empty:w-44')} />
+        ) : (
+          <Placeholder className="h-[calc(clamp(5rem,14vw,7rem)*0.95)] w-32 sm:w-44" />
+        )}
         <Placeholder className={cn(ICON_SIZE_CLASS, 'shrink-0 rounded-full')} />
       </div>
-      <Placeholder className="mt-1.5 h-7 w-48" />
+      {isEarly ? (
+        <EarlyText id={EARLY_HERO.note} className="mt-1.5 h-7 text-lg font-semibold text-white empty:w-48 [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]" />
+      ) : (
+        <Placeholder className="mt-1.5 h-7 w-48" />
+      )}
     </>
   );
 }
@@ -329,7 +364,7 @@ export function HeroPanel({ outlook, quietLines = [], temperatureSources = null,
  * component for every state of the page: a hero of its own for each would take the place name away in the moment when
  * the closing dialog gives the keyboard focus back to it.
  */
-export default function WeatherHero({ location, image, credit, now, clear, state, staleSince = null, current, children }: {
+export default function WeatherHero({ location, image, credit, now, clear, state, staleNote = null, current, children }: {
   /** Null until the saved place has been read. */
   location?: any
   /** Null when the place has none, undefined until that is known. */
@@ -339,8 +374,8 @@ export default function WeatherHero({ location, image, credit, now, clear, state
   /** The sky of the landscape that stands in for a missing photo. */
   clear: boolean
   state: 'loading' | 'failed' | 'ready'
-  /** Set when the last request failed and these are saved numbers. */
-  staleSince?: string | null
+  /** Set when the last request failed: what these saved numbers are and when they were made. */
+  staleNote?: string | null
   /** Under the place name, over the photo. */
   current?: ReactNode
   children?: ReactNode
@@ -358,7 +393,7 @@ export default function WeatherHero({ location, image, credit, now, clear, state
           {image === undefined ? null : <div className={SCRIM_CLASS} aria-hidden="true" />}
           {location ? (
             <PlaceName placeName={placeName}>
-              {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
+              {staleNote ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">{staleNote}</Badge> : null}
               {precisionLabel ? (
                 <span className="shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white/90">
                   {precisionLabel}
@@ -366,7 +401,9 @@ export default function WeatherHero({ location, image, credit, now, clear, state
               ) : null}
             </PlaceName>
           ) : (
-            <Placeholder className="my-2 h-7 w-40 sm:w-52" />
+            <div className="flex min-h-11 items-center">
+              <EarlyText id={EARLY_HERO.place} className={cn(PLACE_NAME_CLASS, 'empty:h-7 empty:w-40 sm:empty:w-52')} />
+            </div>
           )}
           {current}
         </div>

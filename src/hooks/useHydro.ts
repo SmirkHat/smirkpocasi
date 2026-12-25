@@ -1,25 +1,27 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
-/** The card on the home page and the page itself ask for different numbers of places. With one slot each would erase the other. */
-const cacheKey = (limit) => `smirkpocasi:last-hydro:${limit}`
+/** One slot for the card on the home page and the page itself: both ask the same question. */
+const CACHE_KEY = 'smirkpocasi:last-hydro:all'
 const FRESH_MS = 10 * 60 * 1000
+/** Going between the pages asks for nothing again. */
+const SKIP_REVALIDATE_MS = 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
 type HydroState = { key: string | null; data: any; loading: boolean; error: string | null }
 
 const EMPTY_STATE: HydroState = { key: null, data: null, loading: false, error: null }
 
-function requestKey(limit, lat, lon, query) {
-  return `${limit}|${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}|${query}`
+function requestKey(lat, lon) {
+  return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
-function readCache(limit, key, maxAgeMs) {
+function readCache(key, maxAgeMs) {
   if (typeof window === 'undefined') return null
   try {
-    const cached = JSON.parse(localStorage.getItem(cacheKey(limit)) as string)
+    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) as string)
     if (cached?.key !== key) return null
     return Date.now() - Date.parse(cached.payload?.updatedAt) < maxAgeMs ? cached.payload : null
   } catch {
@@ -27,38 +29,31 @@ function readCache(limit, key, maxAgeMs) {
   }
 }
 
-function writeCache(limit, key, payload) {
+function writeCache(key, payload) {
   try {
-    localStorage.setItem(cacheKey(limit), JSON.stringify({ key, payload }))
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ key, payload }))
   } catch {
-    localStorage.removeItem(cacheKey(limit))
+    localStorage.removeItem(CACHE_KEY)
   }
 }
 
-export function useHydro(limit = 20, location: any = null, query = '') {
+/** The home page and the water page share the answer, so the second one opens with that of the first. */
+export function useHydro(location: any = null) {
   const lat = location?.lat
   const lon = location?.lon
   const inCoverage = locationInHydroCoverage({ lat, lon })
-  const key = inCoverage ? requestKey(limit, lat, lon, query) : null
-  // Always start empty so SSR and the first client paint match.
+  const key = inCoverage ? requestKey(lat, lon) : null
   const [state, setState] = useState<HydroState>(EMPTY_STATE)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // There is no key before hydration, so the first client render still matches the server's.
+  const known = useMemo(() => (key ? readCache(key, FRESH_MS) : null), [key])
 
   useEffect(() => {
     if (!key) return undefined
 
-    const showSavedWhileLoading = () => setState({ key, data: !query ? readCache(limit, key, FRESH_MS) : null, loading: true, error: null })
-    showSavedWhileLoading()
-
     const controller = new AbortController()
 
     const fetchData = () => {
-      const params = new URLSearchParams({ limit: String(limit) })
-      if (query) params.set('q', query)
-      if (lat !== undefined && lon !== undefined) {
-        params.set('lat', String(lat))
-        params.set('lon', String(lon))
-      }
+      const params = new URLSearchParams({ lat: String(lat), lon: String(lon) })
 
       fetch(apiUrl(`/api/hydro?${params}`), { signal: controller.signal })
         .then((response) => {
@@ -68,30 +63,24 @@ export function useHydro(limit = 20, location: any = null, query = '') {
         .then((hydro) => {
           // The server's own time: a copy kept on the way must not pass for data from this moment.
           const payload = { ...hydro, updatedAt: hydro.updated ?? new Date().toISOString() }
-          if (!query) writeCache(limit, key, payload)
+          writeCache(key, payload)
           setState({ key, data: payload, loading: false, error: null })
         })
         .catch((fetchError) => {
           if (fetchError.name === 'AbortError') return
-          setState({
-            key,
-            data: !query ? readCache(limit, key, OFFLINE_MAX_AGE_MS) : null,
-            loading: false,
-            error: failureMessage(fetchError),
-          })
+          setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
         })
     }
 
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(fetchData, query ? 300 : 0)
+    if (!readCache(key, SKIP_REVALIDATE_MS)) fetchData()
 
     const refresh = () => {
       if (document.visibilityState === 'visible') fetchData()
     }
     // A phone waking the page up hours later must not present the rivers of the morning.
     const onResume = () => {
-      if (document.visibilityState !== 'visible' || (!query && readCache(limit, key, FRESH_MS))) return
-      showSavedWhileLoading()
+      if (document.visibilityState !== 'visible' || readCache(key, FRESH_MS)) return
+      setState({ key, data: null, loading: true, error: null })
       fetchData()
     }
     const interval = setInterval(refresh, FRESH_MS)
@@ -103,13 +92,12 @@ export function useHydro(limit = 20, location: any = null, query = '') {
       clearInterval(interval)
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('online', onResume)
-      if (timerRef.current) clearTimeout(timerRef.current)
     }
-  }, [key, limit, query, lat, lon])
+  }, [key, lat, lon])
 
   // Stations from the previous place are dropped while rendering, before the effect above runs.
   const { data, loading, error } =
-    state.key === key ? state : { ...EMPTY_STATE, loading: key != null || location == null }
+    key && state.key === key ? state : { ...EMPTY_STATE, data: known, loading: location == null || (key != null && !known) }
 
   const sortedProfiles = (data?.profiles || [])
     .map((p) => ({

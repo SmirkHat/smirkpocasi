@@ -14,6 +14,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { apiUrl } from '@/lib/apiBase'
 import { cn } from '@/lib/utils'
+import { loadChosenPlace } from '../hooks/useHomeBundle'
 import { useLocation } from '../hooks/useLocation'
 import { useMeteostatHistory } from '../hooks/useMeteostatHistory'
 import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
@@ -141,6 +142,7 @@ export default function LocationPickerDialog({
       ...(place.source ? { source: place.source } : {}),
     }
     hapticMedium()
+    loadChosenPlace(nextLocation)
     setLocation(nextLocation)
     addFavorite(nextLocation)
     onOpenChange(false)
@@ -148,6 +150,7 @@ export default function LocationPickerDialog({
 
   function chooseFavorite(favorite: any) {
     hapticMedium()
+    loadChosenPlace(favorite)
     // A favorite saved from GPS is still a deliberate choice: detection must leave it alone.
     setLocation({ ...favorite, source: 'favorite' })
     onOpenChange(false)

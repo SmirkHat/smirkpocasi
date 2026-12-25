@@ -3,7 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 export const SHOW_FIELD_SOURCES_KEY = 'smirkpocasi:show-field-sources'
 const CHANGE_EVENT = 'smirkpocasi:show-field-sources-change'
 
-function readEnabled(): boolean {
+export function readShowFieldSources(): boolean {
   if (typeof window === 'undefined') return false
   try {
     return localStorage.getItem(SHOW_FIELD_SOURCES_KEY) === '1'
@@ -29,7 +29,7 @@ function subscribe(onStoreChange: () => void) {
 
 /** Nerd-zone preference: show which providers fed each consensus value. */
 export function useShowFieldSources() {
-  const enabled = useSyncExternalStore(subscribe, readEnabled, () => false)
+  const enabled = useSyncExternalStore(subscribe, readShowFieldSources, () => false)
 
   const setEnabled = useCallback((next: boolean) => {
     try {
