@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { WiDirectionUp } from 'react-icons/wi';
+import { ArrowUp } from 'lucide-react';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -182,7 +182,7 @@ export default function CurrentDetails({
               <>
                 {formatWind(windSpeed)}
                 {wind ? (
-                  <WiDirectionUp className="ml-1 inline size-6 text-primary" style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
+                  <ArrowUp className="mb-0.5 ml-1.5 inline size-4.5 text-primary" strokeWidth={2.5} style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
                 ) : null}
               </>
             }

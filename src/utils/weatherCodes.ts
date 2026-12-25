@@ -1,64 +1,48 @@
-import {
-  WiCloud,
-  WiDayCloudy,
-  WiDayFog,
-  WiDayRain,
-  WiDayShowers,
-  WiDaySunny,
-  WiNightAltCloudy,
-  WiNightAltRain,
-  WiNightAltShowers,
-  WiNightClear,
-  WiNightFog,
-  WiRain,
-  WiRainMix,
-  WiSnow,
-  WiStormShowers,
-  WiThermometer
-} from 'react-icons/wi';
+import { icons } from '../components/WeatherIcons';
 
 const WEATHER_CODES = {
-  0: ['Jasno', WiDaySunny],
-  1: ['Převážně jasno', WiDaySunny],
-  2: ['Polojasno', WiDayCloudy],
-  3: ['Zataženo', WiCloud],
-  45: ['Mlha', WiDayFog],
-  48: ['Namrzající mlha', WiDayFog],
-  51: ['Slabé mrholení', WiDayShowers],
-  53: ['Mrholení', WiDayShowers],
-  55: ['Silné mrholení', WiRain],
-  56: ['Slabé namrzající mrholení', WiRainMix],
-  57: ['Namrzající mrholení', WiRainMix],
-  61: ['Slabý déšť', WiDayRain],
-  63: ['Déšť', WiRain],
-  65: ['Silný déšť', WiRain],
-  66: ['Slabý namrzající déšť', WiRainMix],
-  67: ['Namrzající déšť', WiRainMix],
-  71: ['Slabé sněžení', WiSnow],
-  73: ['Sněžení', WiSnow],
-  75: ['Silné sněžení', WiSnow],
-  77: ['Sněhová zrna', WiSnow],
-  80: ['Slabé přeháňky', WiDayShowers],
-  81: ['Přeháňky', WiDayShowers],
-  82: ['Silné přeháňky', WiStormShowers],
-  85: ['Slabé sněhové přeháňky', WiSnow],
-  86: ['Sněhové přeháňky', WiSnow],
-  95: ['Bouřka', WiStormShowers],
-  96: ['Bouřka s krupami', WiStormShowers],
-  99: ['Silná bouřka s krupami', WiStormShowers]
+  0: ['Jasno', icons.clear],
+  1: ['Převážně jasno', icons.mostlyClear],
+  2: ['Polojasno', icons.partlyCloudy],
+  3: ['Zataženo', icons.overcast],
+  45: ['Mlha', icons.fog],
+  48: ['Namrzající mlha', icons.fog],
+  51: ['Slabé mrholení', icons.drizzleLight],
+  53: ['Mrholení', icons.drizzle],
+  55: ['Silné mrholení', icons.drizzle],
+  56: ['Slabé namrzající mrholení', icons.freezing],
+  57: ['Namrzající mrholení', icons.freezing],
+  61: ['Slabý déšť', icons.rainLight],
+  63: ['Déšť', icons.rain],
+  65: ['Silný déšť', icons.rainHeavy],
+  66: ['Slabý namrzající déšť', icons.freezing],
+  67: ['Namrzající déšť', icons.freezing],
+  71: ['Slabé sněžení', icons.snowLight],
+  73: ['Sněžení', icons.snow],
+  75: ['Silné sněžení', icons.snowHeavy],
+  77: ['Sněhová zrna', icons.snowLight],
+  80: ['Slabé přeháňky', icons.showers],
+  81: ['Přeháňky', icons.showers],
+  82: ['Silné přeháňky', icons.showersHeavy],
+  85: ['Slabé sněhové přeháňky', icons.snowShowers],
+  86: ['Sněhové přeháňky', icons.snowShowers],
+  95: ['Bouřka', icons.storm],
+  96: ['Bouřka s krupami', icons.hail],
+  99: ['Silná bouřka s krupami', icons.hail]
 };
 
 /** Only the day icons that show a sun need a night version. */
 const NIGHT_ICONS = new Map([
-  [WiDaySunny, WiNightClear],
-  [WiDayCloudy, WiNightAltCloudy],
-  [WiDayFog, WiNightFog],
-  [WiDayShowers, WiNightAltShowers],
-  [WiDayRain, WiNightAltRain],
+  [icons.clear, icons.clearNight],
+  [icons.mostlyClear, icons.mostlyClearNight],
+  [icons.partlyCloudy, icons.partlyCloudyNight],
+  [icons.showers, icons.showersNight],
+  [icons.showersHeavy, icons.showersHeavyNight],
+  [icons.snowShowers, icons.snowShowersNight],
 ]);
 
 export function getWeatherInfo(code, { night = false } = {}) {
-  const [label, Icon] = WEATHER_CODES[code] || ['Neznámé počasí', WiThermometer];
+  const [label, Icon] = WEATHER_CODES[code] || ['Neznámé počasí', icons.unknown];
   return { label, Icon: (night && NIGHT_ICONS.get(Icon)) || Icon };
 }
 
