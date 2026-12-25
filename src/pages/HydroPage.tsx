@@ -161,7 +161,7 @@ export default function HydroPage() {
       {oldSince && stations.length ? (
         <p role="status" className="mb-3 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
       ) : null}
-      {notice ? <Notice notice={notice} /> : null}
+      {notice ? <Notice notice={notice} /> : hydro.loading ? <Skeleton className="h-5 w-56" /> : null}
 
       <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="mt-3 gap-4">
         <TabsList aria-label="Řeky nebo moře" className="w-full sm:w-fit">
