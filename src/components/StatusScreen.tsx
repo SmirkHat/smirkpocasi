@@ -213,7 +213,7 @@ export function CrashScreen({ error }: { error: Error }) {
       <div className="relative z-10 mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 py-6 sm:px-6 lg:px-8">
         <a
           href="/"
-          className="flex w-fit items-center gap-2.5 text-foreground no-underline"
+          className="flex w-fit items-center gap-2.5 text-foreground no-underline hover:opacity-85 active:opacity-60"
           aria-label="SmirkPočasí — domů"
         >
           <img src="/logo.svg" alt="" width={28} height={17} className="h-7 w-auto" decoding="async" />

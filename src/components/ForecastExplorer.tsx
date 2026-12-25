@@ -163,7 +163,7 @@ function DayRow({
           aria-expanded={open}
           aria-controls={panelId}
           onClick={onToggle}
-          className="grid min-h-14 w-full grid-cols-[4.75rem_2rem_2.75rem_minmax(0,1fr)_1rem] items-center gap-x-2 rounded-lg text-left outline-none transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring sm:grid-cols-[8rem_2.25rem_3.5rem_minmax(0,1fr)_1.25rem] sm:gap-x-3"
+          className="press-row grid min-h-14 grid-cols-[4.75rem_2rem_2.75rem_minmax(0,1fr)_1rem] items-center gap-x-2 text-left sm:grid-cols-[8rem_2.25rem_3.5rem_minmax(0,1fr)_1.25rem] sm:gap-x-3"
         >
           <span className="min-w-0">
             <span className="block text-sm font-semibold sm:text-base">{label}</span>

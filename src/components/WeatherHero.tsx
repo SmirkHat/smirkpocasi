@@ -112,7 +112,7 @@ function PlaceName({ placeName, children }: { placeName: string; children?: Reac
           type="button"
           onClick={openLocationPicker}
           aria-haspopup="dialog"
-          className="group min-h-11 max-w-full rounded-lg text-left text-balance break-words transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+          className="group -mx-2 min-h-11 max-w-[calc(100%+--spacing(4))] rounded-lg px-2 text-left text-balance break-words transition-colors hover:bg-white/15 active:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
         >
           {placeName}
           {'\u00a0'}

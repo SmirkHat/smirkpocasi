@@ -40,7 +40,7 @@ const DEFAULT_TARGET_HOUR = 15
 const DEFAULT_HIGHLIGHTED_SOURCES = 3
 
 const SELECT_CLASS =
-  'h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground sm:h-9 sm:text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
+  'h-11 min-w-0 rounded-lg border border-input bg-background px-2.5 text-base text-foreground sm:h-9 sm:text-sm outline-none transition-colors hover:bg-accent focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24'
 
 function FilterSelect({
   label,
@@ -147,7 +147,7 @@ function CurveTable({ report, field, highlights }: { report: BenchmarkReport; fi
   const shown = report.sources.filter((source) => ids.has(source.id))
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
+      <summary className="py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
       <div className="mt-2 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -189,7 +189,7 @@ function TargetTable({ report, highlights }: { report: TargetReport; highlights:
   const { unit } = FIELD_META[report.field]
   return (
     <details className="text-sm">
-      <summary className="cursor-pointer py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
+      <summary className="py-3 text-muted-foreground">Hodnoty z grafu v tabulce</summary>
       <div className="mt-2 overflow-x-auto">
         <Table>
           <TableHeader>
@@ -291,7 +291,7 @@ function TargetSection({ field, station, stations, highlights }: { field: Benchm
 function Methodology() {
   return (
     <details className="mb-4 rounded-xl border border-border bg-card/48 px-4 py-1 text-sm text-muted-foreground">
-      <summary className="cursor-pointer py-3 font-medium text-foreground">Jak se to měří</summary>
+      <summary className="py-3 font-medium text-foreground">Jak se to měří</summary>
       <div className="flex flex-col gap-2 pb-3">
         <p>
           Čtyřikrát denně se uloží, co zdroje předpovídají pro 18 stanic ČHMÚ a 3 stanice SHMÚ, přesně tak, jak by to viděl návštěvník. Až nastane předpovězený čas, porovná se to s naměřenou hodnotou. Předstih je doba mezi uložením a předpovězeným časem, ne stáří běhu modelu.
@@ -481,7 +481,7 @@ export default function BenchmarkPage() {
                   {table(report.sources.filter((source) => !fewData.includes(source)))}
                   {fewData.length ? (
                     <details className="mt-3 text-sm">
-                      <summary className="flex min-h-11 cursor-pointer items-center text-muted-foreground">
+                      <summary className="flex min-h-11 items-center text-muted-foreground">
                         Zdroje, o kterých je zatím málo dat ({fewData.length})
                       </summary>
                       {table(fewData)}

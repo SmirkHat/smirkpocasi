@@ -32,7 +32,7 @@ function BrandLink({ className }: { className?: string }) {
   return (
     <Link
       to="/"
-      className={cn('flex min-w-0 items-center gap-2.5 text-foreground no-underline', className)}
+      className={cn('flex min-w-0 items-center gap-2.5 text-foreground no-underline hover:opacity-85 active:opacity-60', className)}
       aria-label="SmirkPočasí — domů"
     >
       <img src="/logo.svg" alt="" width={28} height={17} className="h-7 w-auto shrink-0" decoding="async" />
@@ -78,7 +78,7 @@ function TopNav() {
                 className={cn(
                   'flex h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline transition-colors',
                   active
-                    ? 'bg-primary/20 text-foreground [&_svg]:text-primary'
+                    ? 'bg-primary/20 text-foreground hover:bg-primary/30 [&_svg]:text-primary'
                     : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                 )}
               >
@@ -114,7 +114,7 @@ function BottomNav() {
                 'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline transition-colors',
                 // The accent comes from the place photo, so it colours the icon and never carries the text.
                 active
-                  ? 'bg-primary/20 text-foreground [&_svg]:text-primary'
+                  ? 'bg-primary/20 text-foreground hover:bg-primary/30 [&_svg]:text-primary'
                   : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
               )}
             >

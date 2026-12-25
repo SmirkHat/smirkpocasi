@@ -380,6 +380,25 @@ input {
   --code-highlight: #2a2a2a;
 }
 
+/* A list row that is clicked as a whole. The tint reaches past the text, which keeps its place in the list. */
+@utility press-row {
+  margin-inline: --spacing(-2);
+  padding-inline: --spacing(2);
+  width: calc(100% + --spacing(4));
+  border-radius: var(--radius-lg);
+  outline: none;
+  transition: background-color 0.15s;
+  @variant hover {
+    background-color: --alpha(var(--foreground) / 7%);
+  }
+  &:active {
+    background-color: --alpha(var(--foreground) / 14%);
+  }
+  &:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--ring);
+  }
+}
+
 /* Stagger reveal pro sekce feedu — zpoždění se řídí přes [animation-delay:*] utility. */
 @keyframes rise {
   from {
@@ -470,6 +489,27 @@ input {
   }
   html {
     @apply font-sans;
+  }
+  /* Tailwind leaves the arrow over everything but links. */
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  [role="tab"]:not([data-disabled]),
+  [role="switch"]:not([data-disabled]) {
+    cursor: pointer;
+  }
+  a.underline {
+    text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    transition: text-decoration-color 0.15s, opacity 0.15s;
+  }
+  @media (hover: hover) {
+    a.underline:hover {
+      text-decoration-color: currentColor;
+    }
+    summary:hover {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
   }
   /* A touch screen has no hover, so a press used to show nothing until something happened. It answers at once
      and fades out. */

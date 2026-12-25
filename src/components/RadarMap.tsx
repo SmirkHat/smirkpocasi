@@ -406,7 +406,7 @@ export default function RadarMap({ location, fullscreen = false }) {
               ) : null}
               <button
                 type="button"
-                className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-10 w-28 shrink-0 rounded-md text-right sm:text-center outline-none transition-colors hover:bg-foreground/7 active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring"
                 title={activeFrame.extrapolated ? 'Odhad posunu srážek podle větru ve výšce' : 'Zpátky na poslední měření'}
                 onClick={() => showFrame(observationIndex)}
               >
@@ -437,7 +437,7 @@ export default function RadarMap({ location, fullscreen = false }) {
       <div className="relative aspect-square overflow-hidden rounded-md sm:aspect-[4/3] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
         {map}
         {/* Above the still map, below the time slider: the picture itself opens the full radar. */}
-        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2" />
+        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2 transition-colors hover:bg-white/5 active:bg-white/10" />
       </div>
       <RadarLegend source={source} snow={progress.snow} />
     </div>

@@ -35,19 +35,19 @@ function GeocodeAttribution() {
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
       <span>
         Našeptává{' '}
-        <a className="hover:text-foreground" href="https://open-meteo.com/en/docs/geocoding-api" rel="noreferrer" target="_blank">
+        <a className="underline underline-offset-2 hover:text-foreground" href="https://open-meteo.com/en/docs/geocoding-api" rel="noreferrer" target="_blank">
           Open-Meteo
         </a>
         {' · '}
-        <a className="hover:text-foreground" href="https://photon.komoot.io/" rel="noreferrer" target="_blank">
+        <a className="underline underline-offset-2 hover:text-foreground" href="https://photon.komoot.io/" rel="noreferrer" target="_blank">
           Photon
         </a>
         {' · '}
-        <a className="hover:text-foreground" href="https://nominatim.org/" rel="noreferrer" target="_blank">
+        <a className="underline underline-offset-2 hover:text-foreground" href="https://nominatim.org/" rel="noreferrer" target="_blank">
           Nominatim
         </a>
       </span>
-      <a className="hover:text-foreground" href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
+      <a className="underline underline-offset-2 hover:text-foreground" href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
         © OpenStreetMap
       </a>
     </div>
@@ -265,26 +265,27 @@ export default function LocationPickerDialog({
                 {results.length > 0 ? (
                   <div id="location-suggestions" className="divide-y divide-border" role="listbox">
                     {results.map((place) => (
-                      <button
-                        key={place.id || `${place.lat}-${place.lon}`}
-                        type="button"
-                        role="option"
-                        aria-selected="false"
-                        className="grid w-full grid-cols-[auto_1fr] items-center gap-3 py-2.5 text-left first:pt-0 last:pb-0"
-                        onClick={() => choosePlace(place)}
-                      >
-                        <HiMapPin className="size-5 text-primary" aria-hidden="true" />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-semibold text-foreground">
-                            {formatPlaceName(place.name)}
-                          </span>
-                          {placeDetail(place) ? (
-                            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                              {placeDetail(place)}
+                      <div key={place.id || `${place.lat}-${place.lon}`} role="presentation" className="py-1">
+                        <button
+                          type="button"
+                          role="option"
+                          aria-selected="false"
+                          className="press-row grid min-h-12 grid-cols-[auto_1fr] items-center gap-3 text-left"
+                          onClick={() => choosePlace(place)}
+                        >
+                          <HiMapPin className="size-5 text-primary" aria-hidden="true" />
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-semibold text-foreground">
+                              {formatPlaceName(place.name)}
                             </span>
-                          ) : null}
-                        </span>
-                      </button>
+                            {placeDetail(place) ? (
+                              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                {placeDetail(place)}
+                              </span>
+                            ) : null}
+                          </span>
+                        </button>
+                      </div>
                     ))}
                   </div>
                 ) : null}
@@ -345,20 +346,24 @@ export default function LocationPickerDialog({
                   return (
                     <div
                       key={`${favorite.name}-${favorite.lat}-${favorite.lon}`}
-                      className="grid min-h-14 grid-cols-[auto_1fr_auto] items-center gap-3"
+                      className="flex min-h-14 items-center gap-3"
                     >
-                      <HiStar className="size-5 text-warning" aria-hidden="true" />
                       <button
                         type="button"
-                        className="min-h-11 min-w-0 text-left"
+                        aria-current={active ? 'true' : undefined}
+                        className={cn(
+                          'press-row my-1 grid min-h-12 min-w-0 flex-1 grid-cols-[auto_1fr] items-center gap-3 text-left',
+                          active && 'bg-primary/15 hover:bg-primary/25 active:bg-primary/35',
+                        )}
                         // "Vrátit" goes away with the click, and the focus with it.
                         autoFocus={favorite.name === restored}
                         onClick={() => chooseFavorite(favorite)}
                       >
-                        <div className="truncate text-sm font-semibold text-foreground">
-                          {placeName}
-                        </div>
-                        <div className="truncate text-xs text-muted-foreground">{detail}</div>
+                        <HiStar className="size-5 text-warning" aria-hidden="true" />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold text-foreground">{placeName}</span>
+                          <span className="block truncate text-xs text-muted-foreground">{detail}</span>
+                        </span>
                       </button>
                       <div className="flex items-center gap-1">
                         {active ? (
