@@ -13,7 +13,7 @@ import {
   networkEstimate,
   withPlaceName,
 } from '../utils/locationPolicy'
-import { untilAborted } from '../utils/untilAborted'
+import { timeoutSignal, untilAborted } from '../utils/untilAborted'
 
 const FAST_FIX: PositionOptions = { enableHighAccuracy: false, timeout: 4000, maximumAge: 10 * 60 * 1000 }
 const PRECISE_FIX: PositionOptions = { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -52,13 +52,6 @@ let activeDetection: Detection | null = null
 
 function store() {
   return useWeatherStore.getState()
-}
-
-// AbortSignal.timeout is missing on the older iOS versions this PWA still runs on.
-function timeoutSignal(ms: number) {
-  const controller = new AbortController()
-  setTimeout(() => controller.abort(), ms)
-  return controller.signal
 }
 
 async function queryGeolocationPermission() {

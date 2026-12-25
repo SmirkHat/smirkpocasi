@@ -1,4 +1,5 @@
 import type { RadarFrame } from './radarFrames'
+import { timeoutSignal } from './untilAborted'
 
 const FORECAST_LEADS_MIN = [10, 20, 30, 40, 50, 60]
 const KM_PER_DEGREE = 111.32
@@ -19,7 +20,7 @@ export async function estimateMotion(lat: number, lon: number): Promise<RadarMot
     forecast_hours: '1',
     timezone: 'UTC',
   })
-  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: AbortSignal.timeout(WIND_TIMEOUT_MS) })
+  const response = await fetch(`https://api.open-meteo.com/v1/forecast?${query}`, { signal: timeoutSignal(WIND_TIMEOUT_MS) })
   if (!response.ok) return null
   const { hourly } = await response.json()
   const speedKmH = hourly?.wind_speed_700hPa?.[0]

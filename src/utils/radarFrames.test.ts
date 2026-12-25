@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RADAR_CATALOG_PATHS } from '@/config/radar'
+import { onFakeClock } from '../server/fakeClock.testing'
 import { frameAgeLabel, framesFromCatalog, latestObservationIndex, loadRadar, type RadarFrame } from './radarFrames'
 import { CHMI_RADAR_BOUNDS, CHMI_RADAR_IMAGE, CHMI_RADAR_MAP_BOUNDS, locationInChmiRadarCoverage } from './geo'
 import { piecesOf, tileRequest, tilesInView, worldPixel } from './radarTiles'
@@ -89,6 +91,19 @@ describe('choosing a radar that works', () => {
     expect((await loadRadar(['librewxr', 'chmi']))?.source).toBe('chmi')
     answers = { librewxr: tiles(['21:30']), 'chmi-radar': chmi(['22:15']) }
     expect((await loadRadar(['librewxr', 'chmi']))?.source).toBe('chmi')
+  })
+
+  it.each([
+    ['the list that the HTML asked for never comes', () => new Promise<Response>(() => undefined)],
+    ['the list stops in the middle', async () => ({ ok: true, json: () => new Promise(() => undefined) }) as Response],
+  ])('takes the next radar after eight seconds when %s', async (_name, answer) => {
+    vi.useFakeTimers({ now: NOW })
+    vi.stubGlobal('window', { __prefetch: { radar: { url: RADAR_CATALOG_PATHS.librewxr, response: answer(), at: NOW } } })
+    answers = { 'chmi-radar': chmi(['22:15']) }
+    const { value, tookMs } = await onFakeClock(loadRadar(['librewxr', 'chmi']))
+    vi.useRealTimers()
+    expect(value?.source).toBe('chmi')
+    expect(tookMs).toBeLessThanOrEqual(8050)
   })
 
   it('returns old pictures only when nothing newer exists anywhere', async () => {

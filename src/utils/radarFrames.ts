@@ -1,6 +1,7 @@
 import { RADAR_CATALOG_PATHS, RADAR_SOURCE_NAMES, type RadarSource } from '@/config/radar'
 import { apiUrl } from '@/lib/apiBase'
 import { takePrefetched } from '@/lib/headPrefetch'
+import { timeoutSignal, untilAborted } from './untilAborted'
 
 export type RadarFrame = {
   id: string
@@ -91,12 +92,15 @@ function writeCatalog(source: RadarSource, catalog: unknown) {
   }
 }
 
+/** One limit for all of it, also for the request that the HTML started without one: the next source may still work. */
 async function fetchCatalog(source: RadarSource) {
   const url = apiUrl(RADAR_CATALOG_PATHS[source])
-  const prefetched = await takePrefetched('radar', url)?.catch(() => null)
-  const response = prefetched?.ok ? prefetched : await fetch(url, { signal: AbortSignal.timeout(CATALOG_TIMEOUT_MS) })
+  const signal = timeoutSignal(CATALOG_TIMEOUT_MS)
+  const started = takePrefetched('radar', url)
+  const prefetched = started && (await untilAborted(started.catch(() => null), signal))
+  const response = prefetched?.ok ? prefetched : await fetch(url, { signal })
   if (!response.ok) throw new Error(`${RADAR_SOURCE_NAMES[source]} ${response.status}`)
-  const catalog = await response.json()
+  const catalog = await untilAborted(response.json(), signal)
   writeCatalog(source, catalog)
   return catalog
 }
