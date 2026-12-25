@@ -16,11 +16,13 @@ type ForecastSeriesInput = { id: string; name?: string; weight: number; kind: st
 /**
  * A merged hour starts at its time, while observations and every stored forecast file rain under the end of its hour.
  * A source on its own keeps the hour its provider stamped, as since the first snapshot, so that its scores stay
- * comparable: the merge has moved its rain by `rainLagHours`, and this takes it back.
+ * comparable: the merge has moved its rain by `rainLagHours`, and this takes it back. Two sources are the exception,
+ * because their first snapshots were misread: see `MISREAD_FIELDS`. A consensus always follows the merge, even when
+ * only one source answered, and since December 2026 it is calculated by another method than before.
  */
-function hoursToRainStamp(series: ForecastSeriesInput[], hourly: unknown) {
-  const isSingleSource = series.length === 1 && !hourly
-  return isSingleSource ? ((series[0].data as { rainLagHours?: number })?.rainLagHours ?? 0) : 1
+function hoursToRainStamp(series: ForecastSeriesInput[], isConsensus: boolean) {
+  const [ownSource] = isConsensus ? [] : series
+  return ownSource ? ((ownSource.data as { rainLagHours?: number })?.rainLagHours ?? 0) : 1
 }
 
 /** Runs the series through the page's own merge, so the benchmark scores exactly what a visitor would have seen. */
@@ -28,16 +30,18 @@ export function hourlyValues({
   series,
   hourly,
   utcOffsetSeconds,
+  isConsensus = false,
 }: {
   series: ForecastSeriesInput[]
   hourly?: unknown
   utcOffsetSeconds?: number
+  isConsensus?: boolean
 }) {
   const { days } = buildMergedForecastDays({ hourly, utcOffsetSeconds, forecastSeries: series })
   const hours = days
     .flatMap((day) => day.hours)
     .map((hour) => ({ ...hour, epoch: Math.floor(hour.time.getTime() / 1000 / SECONDS_PER_HOUR) * SECONDS_PER_HOUR }))
-  const stampShift = hoursToRainStamp(series, hourly) * SECONDS_PER_HOUR
+  const stampShift = hoursToRainStamp(series, isConsensus) * SECONDS_PER_HOUR
   const rainAt = new Map(hours.map((hour) => [hour.epoch + stampShift, hour.precipMm]))
 
   const values = new Map<number, HourValues>()

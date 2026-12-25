@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeOpenMeteo } from '../api/normalizers/openmeteo'
-import { extractForecastSeries } from './forecastSeries'
+import { extractForecastSeries, slimOpenMeteoHourly } from './forecastSeries'
 import { buildMergedForecastDays, daysFromToday } from './hourlyForecast'
 
 const HOUR = 60 * 60 * 1000
@@ -40,6 +40,45 @@ describe('first day of the forecast', () => {
     const shown = daysFromToday(days, 'Europe/Prague', halfPastMidnight)
     expect(shown[0].key).toBe('2026-12-25')
     expect(shown[0].hours).toHaveLength(24)
+  })
+})
+
+describe('last day of the forecast', () => {
+  const dayMs = 24 * HOUR
+  const offsetAt = (instant: number, zone: string) => {
+    const name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' }).formatToParts(instant)
+    return Number(name.find((part) => part.type === 'timeZoneName')?.value.slice(3, 6) ?? 0) * HOUR
+  }
+  const midnight = (instant: number, zone: string) => Math.floor((instant + offsetAt(instant, zone)) / dayMs) * dayMs - offsetAt(instant, zone)
+  /** Eight whole days from the zone's midnight, stamped with the offset it has now, as Open-Meteo sends them. */
+  const answerFor = (now: number, zone: string) =>
+    openMeteoAnswer(new Date(midnight(now, zone)).toISOString(), 8 * 24, offsetAt(now, zone) / 1000)
+
+  /** The page asks the models for days in Prague and the baseline for days of the place. */
+  function shownAt(now: number, timeZone: string) {
+    const baseline = slimOpenMeteoHourly(answerFor(now, timeZone))
+    const { days } = buildMergedForecastDays({
+      hourly: baseline,
+      utcOffsetSeconds: baseline?.utc_offset_seconds,
+      timeZone,
+      forecastSeries: [seriesFrom(answerFor(now, 'Europe/Prague'))],
+    })
+    return daysFromToday(days, timeZone, now)
+  }
+
+  it.each([
+    ['Helsinki', 'Europe/Helsinki', '2026-12-25T12:00:00Z', '2026-12-25', '2026-12-31'],
+    ['Tokyo', 'Asia/Tokyo', '2026-12-25T03:00:00Z', '2026-12-25', '2026-12-31'],
+    ['Tokyo, already tomorrow there', 'Asia/Tokyo', '2026-12-25T20:00:00Z', '2026-12-26', '2027-01-01'],
+    ['New York', 'America/New_York', '2026-12-25T12:00:00Z', '2026-12-25', '2026-12-31'],
+    ['Praha', 'Europe/Prague', '2026-12-25T12:00:00Z', '2026-12-25', '2026-12-31'],
+    ['Praha before summer time', 'Europe/Prague', '2027-03-25T12:00:00Z', '2027-03-25', '2027-03-31'],
+    ['Praha, last day before it', 'Europe/Prague', '2027-03-27T12:00:00Z', '2027-03-27', '2027-04-02'],
+  ])('is the seventh from today, with all its hours: %s', (_, zone, now, first, last) => {
+    const shown = shownAt(Date.parse(now), zone)
+    expect(shown.map((day) => day.key)).toHaveLength(7)
+    expect([shown[0].key, shown[6].key]).toEqual([first, last])
+    expect(shown[6].hours).toHaveLength(24)
   })
 })
 

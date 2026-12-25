@@ -108,9 +108,18 @@ describe('rain in the benchmark', () => {
 
   it('is filed under the end of the hour for the consensus, like the gauges', () => {
     const series = ['icon_d2', 'gfs'].map((id) => seriesOf(id, openMeteo(stamped))) as any[]
-    const values = hourlyValues({ series })
+    const values = hourlyValues({ series, isConsensus: true })
     expect(rainFrom(values)).toEqual([0, 1, 2, 0, 3, 0])
     expect(values.get(epoch(9))?.temperature).toBe(9)
+  })
+
+  it('is filed under the end of the hour also when only one source answered', () => {
+    const step = (hour: number) => ({
+      time: new Date(START + hour * HOUR).toISOString(),
+      data: { instant: { details: { air_temperature: 5 } }, next_1_hours: { details: { precipitation_amount: stamped.precipitation[hour + 1] ?? 0 } } },
+    })
+    const yr = seriesOf('yr', { properties: { timeseries: Array.from({ length: 24 }, (_, hour) => step(hour)) } })
+    expect(rainFrom(hourlyValues({ series: [yr as any], isConsensus: true }))).toEqual([0, 1, 2, 0, 3, 0])
   })
 
   it('does not stretch the reach of a source by the closing hour', () => {

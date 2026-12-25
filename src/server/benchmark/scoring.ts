@@ -1,4 +1,4 @@
-import { COLD_GAUGE_CELSIUS, RAIN_EVENT_MM, RAIN_WINDOW_HOURS, TOLERANCE } from './config'
+import { COLD_GAUGE_CELSIUS, MISREAD_DATASET, RAIN_EVENT_MM, RAIN_WINDOW_HOURS, TOLERANCE } from './config'
 import type { BenchmarkDataset, BenchmarkField } from './config'
 import { rainWindowTotal } from './series'
 import type { HourlyObservation } from './truth'
@@ -6,7 +6,7 @@ import type { HourlyObservation } from './truth'
 const SECONDS_PER_HOUR = 3600
 
 export type ScoreKey = {
-  dataset: BenchmarkDataset
+  dataset: BenchmarkDataset | typeof MISREAD_DATASET
   month: string
   station: string
   source: string

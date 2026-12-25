@@ -6,7 +6,7 @@
 import { weatherCodeOfHour } from './robustAggregate';
 import { ALADIN_RAIN_LAG_HOURS, symbolCodeToWeatherCode } from './weatherMath';
 
-const FORECAST_DAYS = 7;
+export const FORECAST_DAYS = 7;
 /** The rain of the last hour before midnight is stamped with the next midnight, so we ask for a day more than we show. */
 export const REQUESTED_FORECAST_DAYS = FORECAST_DAYS + 1;
 
