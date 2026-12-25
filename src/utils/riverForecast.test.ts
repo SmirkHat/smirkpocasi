@@ -92,9 +92,9 @@ describe('riverLine', () => {
   it('quotes ČHMÚ with the time of issue and opens the numbers it stands on', () => {
     const line = riverLine(gauge(), NOW)!
     expect(line.kind).toBe('river')
-    expect(line.text.replaceAll('\u00a0', ' ')).toBe('Ostravice, Ostrava: zítra může být 1. povodňový stupeň (předpověď ČHMÚ z 24. 12. 07:00).')
+    expect(line.text.replaceAll('\u00a0', ' ')).toBe('ČHMÚ (24. 12.): Ostravice zítra možná 1. povodňový stupeň.')
     expect(line.details!.rows).toEqual([
-      { name: 'Naměřeno', note: '25. 12. 03:00', value: '120 cm' },
+      { name: 'Naměřeno', note: 'Ostrava, 25. 12. 03:00', value: '120 cm' },
       { name: 'Nejvýš v předpovědi', note: 'zítra', value: '261 cm' },
       { name: '1. povodňový stupeň', value: 'od 250 cm' },
     ])

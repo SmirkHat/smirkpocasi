@@ -97,14 +97,16 @@ export function riverLine(gauge: FloodForecast | null | undefined, now: number):
   const { issuedAt, peak } = gauge.forecast
   const day = dayWord(peak.t, now)
   const issued = formatDateTime(issuedAt)
+  const issuedOn = issued.replace(/\s\S+$/u, '').replaceAll(' ', '\u00a0')
   const limit = [gauge.spa1, gauge.spa2, gauge.spa3][level - 1]
   const levelName = `${level}.\u00a0povodňový stupeň`
   return {
     kind: 'river',
-    text: `${formatHydroName(gauge.river)}, ${formatHydroName(gauge.name)}: ${day} může být ${levelName} (předpověď ČHMÚ z\u00a0${issued}).`,
+    // Two lines of a phone, with who says it and on which day. The hour and the town of the gauge are in the detail.
+    text: `ČHMÚ (${issuedOn}): ${formatHydroName(gauge.river || gauge.name)} ${day} možná ${levelName}.`,
     details: {
       rows: [
-        { name: 'Naměřeno', note: formatDateTime(gauge.time), value: `${Math.round(gauge.height!)} cm` },
+        { name: 'Naměřeno', note: `${formatHydroName(gauge.name)}, ${formatDateTime(gauge.time)}`, value: `${Math.round(gauge.height!)} cm` },
         { name: 'Nejvýš v předpovědi', note: day, value: `${Math.round(peak.v)} cm` },
         ...(limit == null ? [] : [{ name: `${level}. povodňový stupeň`, value: `od ${Math.round(limit)} cm` }]),
       ],
