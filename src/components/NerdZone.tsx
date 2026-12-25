@@ -361,12 +361,14 @@ function SourceTableRows({ source }) {
   return (
     <>
       <TableRow className={cn(source.status !== 'ok' && source.status !== 'pending' && 'opacity-70')}>
-        <TableCell className="max-w-0 py-1.5">
+        <TableCell className="py-2 whitespace-normal">
           <div className="flex min-w-0 items-center gap-2">
             <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(source))} aria-hidden="true" />
             <SourceFavicon name={source.name} url={source.url} />
-            <span className="min-w-0 truncate font-medium text-foreground" title={source.name}>
-              {source.name}
+            <span className="min-w-0">
+              <span className="font-medium text-foreground">{source.name}</span>
+              {/* On a phone the state goes under the name, a column of its own would cut the name off. */}
+              <span className="block text-xs text-muted-foreground sm:hidden">{statusLabel(source)}</span>
             </span>
             {source.url ? (
               <a
@@ -382,7 +384,7 @@ function SourceTableRows({ source }) {
             ) : null}
           </div>
         </TableCell>
-        <TableCell className="py-1.5">
+        <TableCell className="hidden py-1.5 sm:table-cell">
           <Badge className="max-w-full truncate" variant={statusVariant(source)}>
             {statusLabel(source)}
           </Badge>
@@ -391,13 +393,14 @@ function SourceTableRows({ source }) {
           <Button
             aria-controls={detailId}
             aria-expanded={open}
-            className="h-7 px-2"
+            className="px-2"
             onClick={() => setOpen((value) => !value)}
             size="sm"
             type="button"
             variant="ghost"
           >
-            Detaily
+            <span className="max-sm:sr-only">Detaily</span>
+            <span className="sr-only">{source.name}</span>
             {open ? <HiChevronUp aria-hidden="true" /> : <HiChevronDown aria-hidden="true" />}
           </Button>
         </TableCell>
@@ -418,9 +421,9 @@ function ApiSourcesTable({ rows }) {
     <Table className="table-fixed">
       <TableHeader>
         <TableRow>
-          <TableHead className="w-[46%]">Zdroj</TableHead>
-          <TableHead className="w-[34%]">Stav</TableHead>
-          <TableHead className="w-[20%] text-right">Data</TableHead>
+          <TableHead>Zdroj</TableHead>
+          <TableHead className="hidden w-[30%] sm:table-cell">Stav</TableHead>
+          <TableHead className="w-14 text-right sm:w-28">Data</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
