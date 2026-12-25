@@ -166,11 +166,11 @@ function parseDate(value) {
   return new Date(str);
 }
 
-export function formatDateTime(value) {
+export function formatDateTime(value, timeZone = undefined) {
   if (!value) return '—';
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
-  return dateTimeFormat(date);
+  return dateTimeFormat(date, timeZone);
 }
 
 /** "před 45 minutami"; the clock time next to it is exact, so these may be round. */

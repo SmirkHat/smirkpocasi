@@ -588,6 +588,7 @@ export default function NerdZone({
               <ApiSourcesTable rows={rows} />
               <p className="text-xs text-muted-foreground">
                 Obvyklé teploty v předpovědi na týden jsou normály ČHMÚ za roky 1991 až 2020 ({CC_BY}), přepočtené z okolních stanic na výšku místa.
+                Slova ČHMÚ pod grafem jsou doslovný výňatek z jeho předpovědí pro kraje a pohoří ({CC_BY}), bez větru, tlaku a rozptylových podmínek.
               </p>
             </section>
           </div>

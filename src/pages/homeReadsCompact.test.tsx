@@ -59,6 +59,7 @@ function fullBundle() {
       snow: { measuredAt: '2026-12-25T06:00:00.000Z', isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
     },
     normalMaxima: Array(12).fill(9),
+    writtenForecast: [{ place: 'pro Prahu', from: '2026-12-25T06:00:00Z', to: '2026-12-25T23:00:00Z', issuedAt: '2026-12-24T16:08:29Z', headline: 'Na Boží hod teplo', text: 'Oblačno.' }],
     updatedAt: new Date(NOW).toISOString(),
   }
 }
@@ -102,6 +103,7 @@ function draw(bundle) {
     radarRain: bundle.radarRain,
     fallenRain: bundle.fallenRain,
     normalMaxima: bundle.normalMaxima,
+    writtenForecast: bundle.writtenForecast,
     updatedAt: bundle.updatedAt,
     loading: false,
     error: null,

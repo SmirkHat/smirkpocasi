@@ -4,9 +4,9 @@ const KM_PER_DEGREE = 111.32
 /** The outlines are simplified, so a place near a border can fall just outside every one of them. */
 const BORDER_TOLERANCE_KM = 1
 
-type Point = [number, number]
+export type Point = [number, number]
 
-function isInside(ring: number[][], [x, y]: Point) {
+export function isInside(ring: number[][], [x, y]: Point) {
   let inside = false
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i]
@@ -16,7 +16,7 @@ function isInside(ring: number[][], [x, y]: Point) {
   return inside
 }
 
-function distanceToRingKm(ring: number[][], [lon, lat]: Point) {
+export function distanceToRingKm(ring: number[][], [lon, lat]: Point) {
   const kmPerLon = KM_PER_DEGREE * Math.cos((lat * Math.PI) / 180)
   const local = ring.map(([x, y]) => [(x - lon) * kmPerLon, (y - lat) * KM_PER_DEGREE])
   let nearest = Infinity

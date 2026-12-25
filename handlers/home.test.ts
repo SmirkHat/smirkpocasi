@@ -7,6 +7,7 @@ const weather = vi.hoisted(() => vi.fn())
 const warningsHandler = vi.hoisted(() => vi.fn())
 const radar = vi.hoisted(() => vi.fn())
 const fallen = vi.hoisted(() => vi.fn())
+const written = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -19,6 +20,7 @@ vi.mock('../src/server/runLegacyHandler', () => ({
 vi.mock('../src/server/radarRain', () => ({ radarRainAhead: radar }))
 vi.mock('../src/server/fallenRain', () => ({ fallenRainAt: fallen }))
 vi.mock('../src/server/mountains', () => ({ mountainFiles: async () => null, mountainReport: () => null }))
+vi.mock('../src/server/writtenForecast', () => ({ writtenForecastAt: written }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
 vi.mock('./warnings', () => ({ default: warningsHandler }))
@@ -67,6 +69,7 @@ beforeEach(() => {
   build.mockReset()
   weather.mockReset().mockResolvedValue({})
   radar.mockReset().mockResolvedValue(null)
+  written.mockReset().mockResolvedValue([])
   vi.useFakeTimers({ now: START })
 })
 
@@ -323,6 +326,19 @@ describe('/api/home follow-up requests', () => {
     const { value: followUp } = await onFakeClock(call(handler, 49.2))
     expect(followUp.headers['X-Home-Cache']).toBe('MISS')
     expect(followUp.body).toMatchObject({ partial: false, consensus: { consensus: { temperature: 12 } } })
+  })
+
+  it('has the words of ČHMÚ in the follow-up when the first visitor of a server came too early for them', async () => {
+    slowSource(3 * SECOND)
+    const words = [{ headline: 'Na Boží hod teplo' }]
+    const downloadMs = 2 * SECOND
+    written.mockImplementation((_lat: number, _lon: number, maxWaitMs: number) => (maxWaitMs < downloadMs ? later([], maxWaitMs) : later(words, downloadMs)))
+    const handler = await freshHandler()
+    const { value: first } = await onFakeClock(call(handler, 49.2))
+    expect(first.body).toMatchObject({ partial: true, writtenForecast: [] })
+    await vi.advanceTimersByTimeAsync(2.5 * SECOND)
+    const { value: followUp } = await onFakeClock(call(handler, 49.2))
+    expect(followUp.body).toMatchObject({ partial: false, writtenForecast: words })
   })
 
   it('does not make another visitor wait for the slow source', async () => {

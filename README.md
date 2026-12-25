@@ -132,6 +132,7 @@ Keep private values in `.env`; use `.env.example` as the public template.
 - Maps: OpenStreetMap contributors
 - Radar: LibreWXR (data CC-BY-4.0, see https://librewxr.net/terms), ČHMÚ OpenData (MAX_Z), optional RainViewer tiles
 - Warnings: ČHMÚ CAP bulletins, matched to districts by ČÚZK RÚIAN boundaries (CC BY 4.0, simplified to about 500 m in `data/orp-areas.json`)
+- Words of the meteorologists: ČHMÚ forecasts for regions and mountain ranges (CC BY 4.0, excerpts)
 - Usual temperatures of the season: ČHMÚ climate normals 1991-2020 (CC BY 4.0, `data/climate-normals.json`)
 - Air quality: ČHMÚ IMIS (OpenData), fallback Open-Meteo CAMS
 - Hydrology (rivers): ČHMÚ, In-počasí, SHMÚ, PEGELONLINE, Hub'Eau, EA, USGS, IMGW, OPW, WSC, BAFU

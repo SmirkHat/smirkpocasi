@@ -1,0 +1,102 @@
+{
+    "zaznamID": "523d6a46-ffa9-11f1-aea0-6c92cf008362",
+    "datovyZdrojID": "predpovedi.vseobecne",
+    "datovyTokID": "predpovedi.meteo.kratkodoba.hory.rphk.text.1",
+    "datumVytvoreni": "2026-12-24T14:50:11.608Z",
+    "verzeDat": "1.0",
+    "data": {
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [15.4436,50.8079], [15.4368,50.8057], [15.434,50.8038], [15.432,50.798]
+                    ]
+                ]
+                },
+            "properties": {
+                "sent": "2026-12-24T14:50:11.608Z",
+                "referenceTime": "2026-12-24T15:00:00.000Z",
+                "senderName": "(jméno vynecháno)",
+                "place": {
+                    "name": "pro Krkonoše"
+                },
+                
+                "headline-main": { 
+                    "headline": "Předpověď na pátek 25. 12. 2026",
+                    "startTime": "2026-12-24T23:00:00.000Z",
+                    "endTime": "2026-12-25T23:00:00.000Z"
+                },
+                "data": [
+                    {
+                        "displayOrder": 0,
+                        "name": "textHeadline",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Stručný úvod:",                    
+                        "displayText": "Převážně velká oblačnost"
+                    },
+                    {
+                        "displayOrder": 1,
+                        "name": "textWeather",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Počasí:",                    
+                        "displayText": "Převážně oblačno, četné přeháňky a přibližně nad 800 m smíšené nebo sněhové. Večer se místy vytvoří mlhy."
+                    },    
+                    {
+                        "displayOrder": 2,
+                        "name": "textPrecProbability",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Pravděpodobnost srážek:",
+                        "displayText": "80 %"
+                    },
+                    {
+                        "displayOrder": 3,
+                        "name": "textPrecipitation",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Srážky:",
+                        "displayText": "0 až 5 mm"
+                    },
+                    {
+                        "displayOrder": 4,
+                        "name": "textNewSnow",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Nový sníh:",
+                        "displayText": "0 až 3 cm"
+                    },                    
+                    {
+                        "displayOrder": 5,
+                        "name": "textMinimumTemperature",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Teploty minimální ranní:",
+                        "displayText": "3 až -1 °C, v polohách nad 1000 m n. m. 0 až -4 °C"
+                    },
+                    {    
+                        "displayOrder": 6,
+                        "name": "textMaximumTemperature",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Teploty maximální denní:",
+                        "displayText": "1 až 4 °C, v polohách nad 1000 m n. m. -3 až 1 °C"
+                    },
+                    {
+                        "displayOrder": 7,
+                        "name": "textWind",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Vítr:",
+                        "displayText": "Mírný severozápadní až severní 2 až 6 m/s bude slábnout."
+                    }
+                ]
+                }
+            }
+        ]
+    }
+}

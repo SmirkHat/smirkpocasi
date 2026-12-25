@@ -255,6 +255,7 @@ export default function HomePage() {
                 now={now}
                 timeZone={timeZone}
                 normalMaxima={home.normalMaxima}
+                writtenForecast={home.writtenForecast}
                 seriesNames={forecastSourceNames}
                 sourceMeta={consensus?.sources}
                 showCalculations={showFieldSources && !home.forecast}

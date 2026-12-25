@@ -6,6 +6,7 @@ import { warningsFeed } from '../../handlers/warnings'
 import { lastHoursOfRain } from './fallenRain'
 import { keepMountainsFresh } from './mountains'
 import { radarForecast, radarPicture } from './radarRain'
+import { writtenForecasts } from './writtenForecast'
 
 /**
  * Open data that serves every place and takes up to seconds to download. Refreshing it
@@ -24,6 +25,7 @@ export function keepNationalDataFresh() {
     radarForecast,
     chmiRadarFrames,
     lastHoursOfRain,
+    writtenForecasts,
   ]
   for (const dataset of datasets) dataset.refreshAhead()
   keepMountainsFresh()

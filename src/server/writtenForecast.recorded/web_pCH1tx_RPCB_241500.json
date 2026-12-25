@@ -1,0 +1,116 @@
+{
+    "zaznamID": "cfd101cd-ffa3-11f1-8ec7-6c92cf008362",
+    "datovyZdrojID": "predpovedi.vseobecne",
+    "datovyTokID": "predpovedi.meteo.kratkodoba.hory.rpcb.text.1",
+    "datumVytvoreni": "2026-12-24T14:10:45.492Z",
+    "verzeDat": "1.0",
+    "data": {
+        "type": "FeatureCollection",
+        "features": [{
+            "type": "Feature",
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [
+                    [
+                        [14.543,48.6161], [14.5383,48.6148], [14.5355,48.6156], [14.5281,48.6198]
+                    ]
+                ]
+                },
+            "properties": {
+                "sent": "2026-12-24T14:10:45.492Z",
+                "referenceTime": "2026-12-24T15:00:00.000Z",
+                "senderName": "(jméno vynecháno)",
+                "place": {
+                    "name": "pro Šumavu a Novohradské hory"
+                },
+                
+                "headline-main": { 
+                    "headline": "Předpověď na pátek 25. 12. 2026",
+                    "startTime": "2026-12-24T23:00:00.000Z",
+                    "endTime": "2026-12-25T23:00:00.000Z"
+                },
+                "data": [
+                    {
+                        "displayOrder": 0,
+                        "name": "textHeadline",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Stručný úvod:",                    
+                        "displayText": "Zataženo s deštěm, zpočátku i sníh"
+                    },
+                    {
+                        "displayOrder": 1,
+                        "name": "textWeather",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Počasí:",                    
+                        "displayText": "Očekáváme zataženo s občasným deštěm nebo přeháňkami, v noci a ráno v polohách nad 1000 m i smíšenými nebo sněhovými srážkami. Během dne budou srážky postupně přecházet v déšť ve všech polohách. Večer se ojediněle mohou tvořit mlhy."
+                    },    
+                    {
+                        "displayOrder": 2,
+                        "name": "textPrecProbability",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Pravděpodobnost srážek:",
+                        "displayText": "80 %"
+                    },
+                    {
+                        "displayOrder": 3,
+                        "name": "textPrecipitation",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Srážky:",
+                        "displayText": "5 až 12 mm"
+                    },
+                    {
+                        "displayOrder": 4,
+                        "name": "textNewSnow",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Nový sníh:",
+                        "displayText": "0 až 8 cm"
+                    },                    
+                    {
+                        "displayOrder": 5,
+                        "name": "textMinimumTemperature",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Teploty minimální ranní:",
+                        "displayText": "+2 až -2 °C"
+                    },
+                    {    
+                        "displayOrder": 6,
+                        "name": "textMaximumTemperature",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Teploty maximální denní:",
+                        "displayText": "1 až 5 °C"
+                    },
+                    {
+                        "displayOrder": 7,
+                        "name": "textWind",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Vítr:",
+                        "displayText": "Slabý severozápadní vítr 1 až 4 m/s se večer bude měnit na proměnlivý."
+                    },
+                    {
+                        "displayOrder": 8,
+                        "name": "dangerousPhenomena",
+                        "startTime": "2026-12-24T23:00:00.000Z",
+                        "endTime": "2026-12-25T23:00:00.000Z",
+                        "headline": "Nebezpečné jevy:",                        
+                        "displayText": "Nová sněhová pokrývka: V noci a ráno může místy napadnout až 8 cm nového sněhu.",
+                        "dangerousPhenomenaList": [
+                        {
+                            "name":"Nová sněhová pokrývka",
+                            "textComment":"V noci a ráno může místy napadnout až 8 cm nového sněhu."
+                        }
+                        ]
+                    }
+                ]
+                }
+            }
+        ]
+    }
+}

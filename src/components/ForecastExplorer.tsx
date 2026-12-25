@@ -30,8 +30,10 @@ import {
   formatWindDirection,
 } from '../utils/formatters';
 import { getWeatherInfo } from '../utils/weatherCodes';
+import { wordsForDay, type WrittenForecast } from '../utils/writtenForecast';
 import { ChartTooltip } from './charts/ChartTooltip';
 import { HourlyChart } from './charts/HourlyChart';
+import { WrittenWords } from './WrittenWords';
 
 type TabId = 'temp' | 'precip' | 'wind';
 
@@ -45,6 +47,7 @@ type ForecastSourceMeta = {
 
 const EMPTY_SERIES_NAMES: Record<string, string> = {};
 const EMPTY_SOURCE_META: ForecastSourceMeta[] = [];
+const NO_WORDS: WrittenForecast[] = [];
 const HOUR_MS = 60 * 60 * 1000;
 /** Below this the axis would stretch hundredths of a millimetre over the full height. */
 const MIN_PRECIP_SCALE_MM = 2;
@@ -580,6 +583,7 @@ function DayDetail({
   tab,
   onTabChange,
   normalNote,
+  words,
   showCalculations,
   sourceNames,
   sourceUrls,
@@ -591,6 +595,7 @@ function DayDetail({
   tab: TabId;
   onTabChange: (tab: TabId) => void;
   normalNote: string | null;
+  words: WrittenForecast[];
   showCalculations: boolean;
   sourceNames: Record<string, string>;
   sourceUrls: Record<string, string | null>;
@@ -625,6 +630,8 @@ function DayDetail({
         </TabsPanel>
       </Tabs>
 
+      <WrittenWords words={words} />
+
       {showCalculations ? (
         <ForecastCalculationPanel day={day} sourceNames={sourceNames} sourceUrls={sourceUrls} tab={tab} />
       ) : null}
@@ -638,6 +645,7 @@ export default function ForecastExplorer({
   now,
   timeZone = DEFAULT_TIME_ZONE,
   normalMaxima = null,
+  writtenForecast = NO_WORDS,
   seriesNames = EMPTY_SERIES_NAMES,
   sourceMeta = EMPTY_SOURCE_META,
   showCalculations = false,
@@ -648,6 +656,8 @@ export default function ForecastExplorer({
   timeZone?: string;
   /** Normal daily maximum of the twelve months, where it is known. */
   normalMaxima?: number[] | null;
+  /** What ČHMÚ's meteorologists wrote for the place. */
+  writtenForecast?: WrittenForecast[];
   seriesNames?: Record<string, string>;
   sourceMeta?: ForecastSourceMeta[];
   showCalculations?: boolean;
@@ -709,6 +719,7 @@ export default function ForecastExplorer({
                   tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
                   onTabChange={setChosenTab}
                   normalNote={againstNormal(day, outlook, normalMaxima)}
+                  words={wordsForDay(writtenForecast, day.key, now)}
                   showCalculations={showCalculations}
                   sourceNames={sourceNames}
                   sourceUrls={sourceUrls}

@@ -1,0 +1,96 @@
+{
+	"zaznamID": "835b7315-ffb3-11f1-b6ff-6c92cf008362",
+	"datovyZdrojID": "predpovedi.vseobecne",
+	"datovyTokID": "predpovedi.meteo.kratkodoba.rphk.text.noc",
+	"datumVytvoreni": "2026-12-24T16:03:09.076Z",
+	"verzeDat": "1.0",
+	"data": {
+		"type": "FeatureCollection",
+		"features": [{
+			"type": "Feature",
+			"geometry": {
+				"type": "Polygon",
+				"coordinates": [
+					[
+						[15.5615,50.7765], [15.5641,50.7762], [15.5726,50.7775], [15.5789,50.779]
+					]
+				]
+				},
+			"properties": {
+				"sent": "2026-12-24T16:03:09.076Z",
+				"referenceTime": "2026-12-24T17:00:00.000Z",
+				"senderName": "(jméno vynecháno)",
+				"place": {
+						"name": "pro Královéhradecký kraj",
+						"NUTS": "CZ052",
+						"RÚIAN": 86
+				},
+
+				"headline-main": {
+					"headline": "Předpověď na noc",
+					"startTime": "2026-12-24T17:00:00.000Z",
+					"endTime": "2026-12-25T06:00:00.000Z"
+				},
+				"data": [
+                    {
+						"displayOrder": 0,
+						"name": "textIntro",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": null,
+						"displayText": "Poměrně teplá noc"
+					},
+					{
+						"displayOrder": 1,
+						"name": "textWeather",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": "Počasí (18-07):",
+						"displayText": "Bude většinou oblačno a ojediněle přeháňky, na horách četnější a přibližně nad 800 m sněhové. Ojediněle mlhy."
+					},
+					{
+						"displayOrder": 3,
+						"name": "textMinimumTemperature",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": null,
+						"displayText": "Nejnižší teploty 4 až 1 °C, na horách 1 až -2 °C."
+					}, 
+                    {
+						"displayOrder": 4,
+						"name": "textWind",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": null,
+						"displayText": "Vítr mírný západní až severozápadní 2 až 6 m/s."
+					},
+                    {
+						"displayOrder": 6,
+						"name": "textPrecipitation",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": "Předpokládané množství srážek:",
+						"displayText": "0 až 5 mm"
+                    },   
+					{
+						"displayOrder": 7,
+						"name": "textSnow",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": "Nový sníh:",
+						"displayText": "nad 800 m 0 až 5 cm"
+					},
+					{
+						"displayOrder": 9,
+						"name": "textDispersionConditions",
+						"startTime": "2026-12-24T17:00:00.000Z",
+						"endTime": "2026-12-25T06:00:00.000Z",
+						"headline": "Rozptylové podmínky:",
+						"displayText": "dobré až velmi dobré"  
+					}  
+				]
+				}
+			}
+		]
+	}
+}
