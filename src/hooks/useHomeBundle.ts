@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { earlyHomeAnswer, homeUrl, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
+import { saveOrForget } from '@/lib/saveOrForget'
 import {
   HOME_CACHE_KEY,
   INSTANT_MAX_AGE_MS,
@@ -52,19 +53,11 @@ export function knownTimeZone(location): string | undefined {
   return readKnownBundle(location, Infinity)?.weather?.timezone
 }
 
-function persistBundle(bundle) {
-  try {
-    localStorage.setItem(HOME_CACHE_KEY, JSON.stringify(bundle))
-  } catch {
-    localStorage.removeItem(HOME_CACHE_KEY)
-  }
-}
-
 function rememberBundle(key, bundle) {
   recentBundles.delete(key)
   recentBundles.set(key, bundle)
   if (recentBundles.size > MAX_RECENT_BUNDLES) recentBundles.delete(recentBundles.keys().next().value as string)
-  whenIdle(() => persistBundle(bundle))
+  whenIdle(() => saveOrForget(HOME_CACHE_KEY, bundle))
 }
 
 function needsRevalidation(bundle, location, withSources) {

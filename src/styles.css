@@ -425,6 +425,14 @@ input {
   }
 }
 
+/* Without support the list would stand open and empty under every value. */
+@supports not selector(:popover-open) {
+  .source-popover,
+  button[popovertarget] {
+    display: none;
+  }
+}
+
 /* In the middle of the screen where the browser cannot place it by its button. */
 .source-popover {
   flex-direction: column;

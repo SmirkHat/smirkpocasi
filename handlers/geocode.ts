@@ -27,14 +27,29 @@ const AIRFIELD_KM = 15;
 /** What the very name is worth against a longer one, in tenfolds of people. */
 const EXACT_NAME = 1.25;
 const OTHER_ACCENTS = 0.5;
+const OTHER_LANGUAGE = 0.5;
+/** Shorter than this it is a beginning, and half the world has some name that begins like that. */
+const MIN_FOREIGN_NAME_LENGTH = 4;
+/** Our own list of spellings says which place is meant. */
+const LISTED_SPELLING = 2.5;
 
-/** Transliteration variants Open-Meteo / Photon miss under one spelling. */
+/** Spellings under which Open-Meteo does not know the place that is meant, or puts it behind its namesakes. */
 const QUERY_ALIASES = {
   chernobyl: ['Chornobyl', 'Černobyl'],
   chornobyl: ['Chernobyl', 'Černobyl'],
   cernobyl: ['Chernobyl', 'Chornobyl'],
   pripyat: ['Prypiat', 'Pripyat'],
   prypiat: ['Pripyat', 'Prypiat'],
+  wien: ['Vídeň'],
+  roma: ['Řím'],
+  milano: ['Milán'],
+  venezia: ['Benátky'],
+  venice: ['Benátky'],
+  firenze: ['Florencie'],
+  napoli: ['Neapol'],
+  torino: ['Turín'],
+  warszawa: ['Varšava'],
+  linz: ['Linec'],
 };
 function cleanText(value) {
   return String(value || '')
@@ -298,11 +313,18 @@ function prominence(item) {
 function nameFit(item, query, queryNorms) {
   const name = cleanText(item.baseName || item.name);
   const nameNorm = normalizeText(name);
-  if (!queryNorms.has(nameNorm)) return [...queryNorms].some((norm) => nameNorm.startsWith(norm)) ? 0 : -3;
+  const typedNorm = normalizeText(query);
+  if (nameNorm !== typedNorm && queryNorms.has(nameNorm)) return LISTED_SPELLING;
+  if (nameNorm !== typedNorm) {
+    const words = ` ${nameNorm.replace(/-/gu, ' ')}`;
+    if ([...queryNorms].some((norm) => words.includes(` ${norm}`))) return 0;
+    // Open-Meteo answers in Czech: "London" comes back as Londýn and "Dresden" as Drážďany.
+    return item.source === 'Open-Meteo' && typedNorm.length >= MIN_FOREIGN_NAME_LENGTH ? OTHER_LANGUAGE : -3;
+  }
 
   const typed = cleanText(query).toLocaleLowerCase('cs-CZ');
   // Czech names are often typed without accents. A name that has others than the typed ones is another place.
-  const leftOutAccents = normalizeText(typed) === typed && item.countryCode === 'CZ';
+  const leftOutAccents = typedNorm === typed && item.countryCode === 'CZ';
   return name.toLocaleLowerCase('cs-CZ') === typed || leftOutAccents ? EXACT_NAME : EXACT_NAME - OTHER_ACCENTS;
 }
 
@@ -599,8 +621,7 @@ export default async function handler(req, res) {
     let openMeteo = [czechResult, openMeteoResult].flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
     let photon = photonResult.status === 'fulfilled' ? photonResult.value : [];
 
-    // Known transliterations (Chernobyl ↔ Chornobyl) when the typed spelling is weak.
-    if (!hasStrongSettlementMatch([...openMeteo, ...photon], queryNorms)) {
+    if (aliasQueriesFor(query).length) {
       [openMeteo, photon] = await Promise.all([
         expandWithAliases(fetchOpenMeteoSuggestions, query, openMeteo),
         expandWithAliases(fetchPhotonSuggestions, query, photon),

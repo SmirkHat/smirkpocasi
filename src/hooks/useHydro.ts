@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
+import { saveOrForget } from '@/lib/saveOrForget'
 
 /** One slot for the card on the home page and the page itself: both ask the same question. */
 const CACHE_KEY = 'smirkpocasi:last-hydro:all'
@@ -30,11 +31,7 @@ function readCache(key, maxAgeMs) {
 }
 
 function writeCache(key, payload) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ key, payload }))
-  } catch {
-    localStorage.removeItem(CACHE_KEY)
-  }
+  saveOrForget(CACHE_KEY, { key, payload })
 }
 
 /** The home page and the water page share the answer, so the second one opens with that of the first. */

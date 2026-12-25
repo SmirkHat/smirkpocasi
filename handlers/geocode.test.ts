@@ -155,6 +155,29 @@ describe('/api/geocode search', () => {
     expect((await found('Chernobyl'))[0]).toBe('Chornobyl 51.27')
   })
 
+  it.each([
+    ['London', ['Londýn', 'GB', 'PPLC', 8961989, 51.51, -0.13], ['London', 'CA', 'PPL', 422324, 42.98, -81.23]],
+    ['Paris', ['Paříž', 'FR', 'PPLC', 2138551, 48.85, 2.35], ['Paris', 'US', 'PPLA2', 24782, 33.66, -95.56]],
+    ['Dresden', ['Drážďany', 'DE', 'PPLA', 556227, 51.05, 13.74], ['Dresden', 'US', 'PPL', 3005, 36.29, -88.71]],
+    ['Florence', ['Florencie', 'IT', 'PPLA', 349296, 43.78, 11.25], ['Florence', 'US', 'PPLA2', 40059, 34.8, -87.68]],
+  ] satisfies [string, Entry, Entry][])('knows that "%s" is a name of a city that Open-Meteo calls in Czech', async (typed, city, namesake) => {
+    mockPlaces([namesake, city], [])
+    expect((await found(typed))[0]).toBe(`${city[0]} ${city[4]}`)
+  })
+
+  it.each([
+    ['Wien', 'Vídeň', ['Vídeň', 'AT', 'PPLC', 1691468, 48.21, 16.37]],
+    ['Venice', 'Benátky', ['Benátky', 'IT', 'PPLA', 51298, 45.44, 12.33]],
+  ] satisfies [string, string, Entry][])('asks for %s under its Czech name too, also when a namesake is found', async (typed, czechName, city) => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.includes('open-meteo')) return Response.json(url.includes('photon') ? { features: [] } : [])
+      const asked = new URL(url).searchParams.get('name')
+      const namesake: Entry = [typed, 'US', 'PPL', 20748, 27.1, -82.45]
+      return Response.json({ results: [toOpenMeteo(asked === czechName ? city : namesake)] })
+    })
+    expect((await found(typed))[0]).toBe(`${czechName} ${city[4]}`)
+  })
+
   it('does not let caches keep an answer without the Czech places', async () => {
     mockPlaces([['Most', 'SI', 'PPL', 0, 45.9, 15.3]], null)
     expect((await call({ q: 'Most' })).cacheControl).toBe('no-store')
