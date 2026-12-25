@@ -180,8 +180,11 @@ describe('radarRainAhead', () => {
     expect((await radarRainNow(PRAHA.lat, PRAHA.lon))?.raining).toBe(false)
   })
 
-  it('says nothing outside the picture', async () => {
-    publishForecast(movingEast(35))
-    expect(await (await radar()).radarRainAhead(40.7, -74)).toBeNull()
+  it('says nothing outside the picture, and does not wait for it there', async () => {
+    published.set('20261224.2210', () => new Promise<Response>(() => undefined))
+    const { radarRainAhead, radarRainNow } = await radar()
+    expect(await Promise.all([radarRainAhead(51.5, -0.12), radarRainNow(51.5, -0.12)])).toEqual([null, null])
+    expect(Date.now()).toBe(NOW)
+    expect(requests).not.toHaveBeenCalled()
   })
 })

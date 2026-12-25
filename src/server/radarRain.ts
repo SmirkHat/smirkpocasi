@@ -1,7 +1,7 @@
 import { ECHO_FEATURES, STEP_MINUTES, echoLogOdds, type RadarRain } from '../utils/rainNowcast'
 import { createDataset } from './dataset'
 import { FORECAST_LEADS_MIN, PICTURE_INTERVAL_MS, forecastFile, nextPictureAt, observationFile, radarImageFile } from './radarFiles'
-import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
+import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, isOnMap, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
 import { echoMotion } from './radarMotion'
 
 const MINUTE_MS = 60_000
@@ -82,9 +82,10 @@ function isYoung(picture: RadarPicture) {
  * there is no usable one, which is not the same as dry.
  */
 export async function radarRainNow(lat: number, lon: number): Promise<{ observedAt: string; raining: boolean } | null> {
+  const point = mapPoint(lat, lon)
+  if (!isOnMap(point)) return null
   const picture = await withoutLongWait(radarPicture.current())
   if (!picture || !isYoung(picture)) return null
-  const point = mapPoint(lat, lon)
   if (!isMeasured(picture.map, point)) return null
   const reachesGround = (level: number) => (level >= RAIN_LEVEL && level < ALOFT ? 1 : 0)
   return {
@@ -143,8 +144,9 @@ function echoAhead({ picture, maps }: RadarForecast, point: Point): RadarRain {
 
 /** Radar's half of the rain nowcast for a place; `rainNowcast` adds the hourly forecast. Null as in `radarRainNow`. */
 export async function radarRainAhead(lat: number, lon: number): Promise<RadarRain | null> {
+  const point = mapPoint(lat, lon)
+  if (!isOnMap(point)) return null
   const forecast = await withoutLongWait(radarForecast.current())
   if (!forecast || !isYoung(forecast.picture)) return null
-  const point = mapPoint(lat, lon)
   return isMeasured(forecast.picture.map, point) ? echoAhead(forecast, point) : null
 }

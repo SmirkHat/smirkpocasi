@@ -66,9 +66,12 @@ export function mapPoint(lat: number, lon: number): Point {
   return { col: Math.floor(x * IMAGE.width) - MAP.left, row: Math.floor(y * IMAGE.height) - MAP.top }
 }
 
-export function isMeasured(map: Uint8Array, { col, row }: Point) {
-  const inside = col >= 0 && col < MAP.width && row >= 0 && row < MAP.height
-  return inside && map[row * MAP.width + col] !== UNKNOWN
+export function isOnMap({ col, row }: Point) {
+  return col >= 0 && col < MAP.width && row >= 0 && row < MAP.height
+}
+
+export function isMeasured(map: Uint8Array, point: Point) {
+  return isOnMap(point) && map[point.row * MAP.width + point.col] !== UNKNOWN
 }
 
 /** Mean of `value` over the measured pixels within `radiusKm` (a square). */
