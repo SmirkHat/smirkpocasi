@@ -101,6 +101,33 @@ describe('ČHMÚ point service', () => {
     expect(hours).toHaveLength(54)
   })
 
+  it.each([
+    ['cloudsTot', ['cloudCover', 'weatherCode'], ['weatherCode']],
+    ['prec', ['precipitation'], ['precipMm']],
+    ['windSpeed', ['windSpeed'], ['windSpeed']],
+    ['windDirection', ['windDirection'], ['windDirection']],
+    ['windGustSpeed', ['windGust'], []],
+    ['rh2m', ['humidity'], []],
+    ['mslp', ['pressure'], []],
+  ])('knows nothing about %s once ČHMÚ renames it', async (name, currentValues, hourlyValues) => {
+    const withRain = (hour: Record<string, unknown>) => ({ ...hour, prec: 0, snow: 0 })
+    const { value, hours } = await forecast(() => pointService((hour) => ({ ...(name === 'cloudsTot' ? withRain(hour) : hour), [name]: undefined, renamed: hour[name] })))
+    for (const field of currentValues) expect(value[field as keyof typeof value], field).toBeNull()
+    for (const field of hourlyValues) expect([...new Set(hours.map((hour) => hour[field as keyof typeof hour]))], field).toEqual([null])
+    expect(value.temperature).not.toBeNull()
+  })
+
+  it('does not call it rain when it no longer knows about snow', async () => {
+    const { hours } = await forecast(() => pointService((hour) => ({ ...hour, prec: 1, snow: undefined })))
+    expect([...new Set(hours.map((hour) => hour.weatherCode))]).toEqual([null])
+  })
+
+  it('knows nothing about hours in which a value is no number', async () => {
+    const { value, hours } = await forecast(() => pointService((hour) => ({ ...hour, cloudsTot: 'zataženo', windSpeed: '', rh2m: NaN })))
+    expect([value.cloudCover, value.windSpeed, value.humidity]).toEqual([null, null, null])
+    expect([...new Set(hours.map((hour) => hour.windSpeed))]).toEqual([null])
+  })
+
   it('leaves the forecast to the mirror when it is stuck on an old run', async () => {
     vi.setSystemTime(START + 19 * HOUR_MS)
     expect((await forecast(pointService)).usedMirror).toBe(true)

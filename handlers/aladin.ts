@@ -14,14 +14,24 @@ function perHundred(value) {
   return value === null ? null : value / 100;
 }
 
-/** The limits behind the mirror's icons, read off 243 of them at nine places. */
+function known(values) {
+  return values.filter((value) => value !== null);
+}
+
+function sumOf(values) {
+  return values.reduce((sum, value) => sum + value, 0);
+}
+
+/** The limits behind the mirror's icons, read off 243 of them at nine places. Null when the hours do not tell. */
 function iconName(clouds, rain, snow) {
-  const sum = rain[0] + rain[1];
+  const sum = sumOf(known(rain));
   if (sum >= 0.2) {
+    if (!known(snow).length) return null;
     const strength = sum >= 4 ? 'heavy' : sum >= 2 ? 'medium' : 'light';
-    return `wi_cloud_${(snow[0] + snow[1]) / sum >= 0.8 ? 'snow' : 'rain'}_${strength}`;
+    return `wi_cloud_${sumOf(known(snow)) / sum >= 0.8 ? 'snow' : 'rain'}_${strength}`;
   }
-  const cover = Math.max(...clouds);
+  if (!known(clouds).length) return null;
+  const cover = Math.max(...known(clouds));
   if (cover > 0.9) return 'wi_cloud';
   return cover >= 0.3 ? 'wi_day_cloud' : 'wi_day';
 }
@@ -38,7 +48,8 @@ function inShapeOfMirror(answer, now) {
   if (!isHourly || !hours.every((hour) => Number.isFinite(hour.t2m))) throw new Error('Unexpected answer of the ČHMÚ point service.');
   if (now - start > MAX_RUN_AGE_MS) throw new Error('The ČHMÚ point service holds an old run.');
 
-  const column = (name) => hours.map((hour) => hour[name] ?? null);
+  // The service may rename a column without a word. Then its values are unknown, not zero.
+  const column = (name) => hours.map((hour) => (Number.isFinite(hour[name]) ? hour[name] : null));
   const rain = [null, ...column('prec')];
   const snow = [null, ...column('snow')];
   const clouds = column('cloudsTot').map(perHundred);
