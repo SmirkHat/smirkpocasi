@@ -58,4 +58,4 @@ it('asks for every scheduled file once, whenever the health check comes', async 
   expect(asked.filter(({ status }) => status === 404)).toEqual([])
   // A free instance run by volunteers. Its catalogue is loaded when somebody opens the map.
   expect(count('librewxr')).toBe(0)
-}, 30_000)
+})
