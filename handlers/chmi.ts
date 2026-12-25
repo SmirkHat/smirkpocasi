@@ -2,6 +2,11 @@ import { createDataset } from '../src/server/dataset';
 
 const METADATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/metadata/';
 const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
+/**
+ * The feed behind ČHMÚ's own station map: one file per element for the whole country, readings 10 to 30 minutes old.
+ * The open data hold the same readings, but come out once an hour, so theirs are 12 to 72 minutes old.
+ */
+const MAP_BASE = 'https://data-provider.chmi.cz/api/data/map/klima/10m/';
 
 const META_CACHE_TTL = 24 * 60 * 60 * 1000;
 const META_RETRY_TTL = 10 * 60 * 1000;
@@ -12,6 +17,15 @@ const MAX_STATION_ATTEMPTS = 20;
 const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
 const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
+const MAP_STEP_MS = 10 * 60 * 1000;
+const MAP_TTL_MS = 4 * 60 * 1000;
+const MAP_KEEP_MS = 60 * 60 * 1000;
+// About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
+const MIN_MAP_STATIONS = 100;
+const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
+// Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
+const NEARBY_THERMOMETERS = 5;
+const NEARBY_DISTANCE_KM = 50;
 
 function timestampMs(value) {
   const ms = Date.parse(value);
@@ -94,6 +108,70 @@ export const chmiStations = createDataset<{ knowsSensors: boolean; stations: any
     loadStationList(dayStamp(), signal).catch(() => loadStationList(dayStamp(1), signal)),
 });
 
+/** Station id -> its latest value of the element and the time it was measured. */
+type MapElement = Map<string, { value: number; time: string }>;
+
+async function loadMapElement(element, signal) {
+  // The file of the running ten minutes can still be missing.
+  for (const stepsBack of [0, 1, 2]) {
+    const slot = new Date(Math.floor(Date.now() / MAP_STEP_MS - stepsBack) * MAP_STEP_MS);
+    const response = await fetch(`${MAP_BASE}${element}/${slot.toISOString().slice(0, 16).replace(/\D/g, '')}`, { signal });
+    if (response.status !== 200) continue;
+    const readings: MapElement = new Map();
+    for (const { properties } of (await response.json()).features || []) {
+      const value = Number(String(properties.value ?? '').replace(',', '.') || NaN);
+      if (Number.isFinite(value) && timestampMs(properties.lastMeasurement) !== null) {
+        readings.set(properties.id, { value, time: properties.lastMeasurement });
+      }
+    }
+    if (readings.size >= MIN_MAP_STATIONS) return readings;
+  }
+  throw new Error(`ČHMÚ map has no ${element}`);
+}
+
+function newestAgeMs(readings) {
+  return Date.now() - Math.max(...[...readings.values()].map(({ time }) => timestampMs(time)));
+}
+
+/**
+ * The two files renew up to a few minutes apart. A dew point from readings ten minutes apart is off by 0.2 °C
+ * on average and by 0.9 °C once in twenty, so the last matching pair serves until both files have moved on.
+ */
+function measuredTogether({ temperature, humidity }) {
+  const shared = [...humidity.keys()].filter((id) => temperature.has(id));
+  return shared.filter((id) => temperature.get(id).time === humidity.get(id).time).length > shared.length / 2;
+}
+
+export const chmiReadings = createDataset<{ temperature: MapElement; humidity: MapElement }>({
+  ttlMs: MAP_TTL_MS,
+  keepOnErrorMs: MAP_KEEP_MS,
+  load: async (previous, signal) => {
+    const [temperature, humidity] = await Promise.all([loadMapElement('T', signal), loadMapElement('H', signal)]);
+    const readings = { temperature, humidity };
+    return previous && !measuredTogether(readings) && newestAgeMs(previous.temperature) < MAX_PAIR_WAIT_MS ? previous : readings;
+  },
+});
+
+/** The closest thermometers. Humidity comes along only when it was measured at the same time. */
+function thermometersNear(stations, { temperature, humidity }) {
+  return stations
+    .filter((station) => station.dist <= NEARBY_DISTANCE_KM && temperature.has(station.id))
+    .slice(0, NEARBY_THERMOMETERS)
+    .map((station) => {
+      const { value, time } = temperature.get(station.id);
+      const moisture = humidity.get(station.id);
+      return {
+        id: station.id,
+        name: station.name,
+        distance: station.dist,
+        elevation: station.elevation,
+        time,
+        temperature: value,
+        humidity: moisture?.time === time ? moisture.value : null,
+      };
+    });
+}
+
 function dayStamp(offsetDays = 0) {
   return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
 }
@@ -147,6 +225,41 @@ async function rainNear(gauges, thermometer, readStation) {
   return thermometer;
 }
 
+/** Everything the closest station measured at its latest reading in the open data. */
+async function stationReport(thermometer, gauges, readStation) {
+  const { station, values, latest } = thermometer;
+  const rain = await rainNear(gauges, thermometer, readStation);
+  const measurements = measurementsFromValues(values);
+  const sortedTimes = Object.keys(measurements).sort().reverse();
+
+  return {
+    station: {
+      id: station.id,
+      wsi: station.wsi,
+      name: station.name,
+      distance: station.dist,
+      elevation: station.elevation
+    },
+    current: {
+      time: latest.dt,
+      temperature: latest.T,
+      humidity: latest.H,
+      pressure: latest.P,
+      windSpeed: latest.F,
+      windDirection: latest.D,
+      precipitation: rain.latest.SRA10M,
+      precipitationTime: rain.latest.dt,
+      precipitationDistance: rain.station.dist,
+      windGust: latest.Fmax
+    },
+    history: sortedTimes.slice(0, 12).map(t => ({
+      time: t,
+      temperature: measurements[t].T,
+      precipitation: measurements[t].SRA10M
+    })),
+  };
+}
+
 export default async function handler(req, res) {
   const { lat, lon } = req.query;
 
@@ -179,40 +292,19 @@ export default async function handler(req, res) {
     if (gauges.length) readStation(gauges[0], dayStamp()).catch(() => undefined);
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
-    const thermometer = await firstMeasuring(nearestStations.filter((station) => station.hasThermometer), 'T', readStation);
-    if (!thermometer) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
-    const { station: nearest, values, latest } = thermometer;
-    const rain = await rainNear(gauges, thermometer, readStation);
-
-    const measurements = measurementsFromValues(values);
-    const sortedTimes = Object.keys(measurements).sort().reverse();
+    const thermometers = nearestStations.filter((station) => station.hasThermometer);
+    const [report, nearby] = await Promise.all([
+      firstMeasuring(thermometers, 'T', readStation)
+        .then((closest) => closest && stationReport(closest, gauges, readStation))
+        .catch(() => null),
+      chmiReadings.current().then((readings) => thermometersNear(nearestStations, readings), () => []),
+    ]);
+    if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 
     const result = {
-      station: {
-        id: nearest.id,
-        wsi: nearest.wsi,
-        name: nearest.name,
-        distance: nearest.dist,
-        elevation: nearest.elevation
-      },
-      current: {
-        time: latest.dt,
-        temperature: latest.T,
-        humidity: latest.H,
-        pressure: latest.P,
-        windSpeed: latest.F,
-        windDirection: latest.D,
-        precipitation: rain.latest.SRA10M,
-        precipitationTime: rain.latest.dt,
-        precipitationDistance: rain.station.dist,
-        windGust: latest.Fmax
-      },
-      history: sortedTimes.slice(0, 12).map(t => ({
-        time: t,
-        temperature: measurements[t].T,
-        precipitation: measurements[t].SRA10M
-      })),
-      attribution: 'Data: ČHMÚ (OpenData)'
+      ...(report ?? { station: nearby[0], current: nearby[0], history: [] }),
+      nearby,
+      attribution: 'Data: ČHMÚ (CC BY 4.0)'
     };
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');

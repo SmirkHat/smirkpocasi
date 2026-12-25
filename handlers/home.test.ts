@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
 const warningsHandler = vi.hoisted(() => vi.fn())
+const radar = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -12,6 +13,7 @@ vi.mock('../src/server/runLegacyHandler', () => ({
   runLegacyHandler: async () => ({ ok: true, status: 200, body: {} }),
   runLegacyJson: weather,
 }))
+vi.mock('../src/server/radarRain', () => ({ radarRainAhead: radar }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
 vi.mock('./warnings', () => ({ default: warningsHandler }))
@@ -64,6 +66,7 @@ beforeAll(async () => {
 beforeEach(() => {
   build.mockReset()
   weather.mockReset().mockResolvedValue({})
+  radar.mockReset().mockResolvedValue(null)
   vi.spyOn(Date, 'now').mockReturnValue(START)
 })
 
@@ -123,6 +126,19 @@ describe('/api/home memory cache', () => {
     expect(whole.body.consensus.forecastSeries).toEqual([])
     vi.mocked(Date.now).mockReturnValue(START + 120 * SECOND)
     expect((await call(handler, 49.75, 'compact')).body).toMatchObject({ stale: true, forecast: { days: [] } })
+  })
+
+  it('carries the radar half of the rain nowcast, and stays complete without it', async () => {
+    const rain = { observedAt: '2027-01-15T08:00:00.000Z', steps: [{ logOdds: -7.12, mmPerHour: 0 }] }
+    build.mockResolvedValue(consensus(10))
+    radar.mockResolvedValueOnce(rain)
+    const handler = await freshHandler()
+    expect((await call(handler, 49.76, 'compact')).body.radarRain).toEqual(rain)
+    expect((await call(handler, 49.76)).body.radarRain).toEqual(rain)
+    const without = await call(handler, 49.77)
+    expect(without.body.radarRain).toBeNull()
+    expect(without.headers['X-Home-Cache']).toBe('MISS')
+    expect((await call(handler, 49.77)).headers['X-Home-Cache']).toBe('HIT')
   })
 
   it('starts one refresh however many clients ask for the older bundle', async () => {

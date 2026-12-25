@@ -28,6 +28,13 @@ function interpolatedAt(values, position) {
   return low + (high - low) * ((position - before) / (after - before));
 }
 
+/** What the model says for any moment within its hours. */
+export function openMeteoTemperatureAt(data, time) {
+  const position = hourlyPosition(data, time);
+  const values = data?.hourly?.temperature_2m;
+  return position === null || !Array.isArray(values) ? null : interpolatedAt(values, position);
+}
+
 function nearestAt(values, position) {
   return values[Math.round(position)] ?? null;
 }

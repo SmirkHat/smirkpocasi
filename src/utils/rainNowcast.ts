@@ -1,0 +1,99 @@
+import type { HourlyPoint } from './hourlyForecast'
+
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+export const STEP_MINUTES = 10
+const STEP_MS = STEP_MINUTES * MINUTE_MS
+/** With an older radar picture the hourly forecast alone is the better answer. */
+const MAX_RADAR_AGE_MS = 25 * MINUTE_MS
+
+/** What the radar forecast says about ten minutes at one place. */
+export type EchoStep = {
+  /** Radar's share of the log-odds of rain. */
+  logOdds: number
+  mmPerHour: number
+}
+
+/** `steps` start at `observedAt` and follow each other by ten minutes. */
+export type RadarRain = { observedAt: string; steps: EchoStep[] }
+
+/** Fits `RainStep` of rainOutlook.ts. */
+export type RainNowcastStep = { time: Date; minutes: number; mm: number; probability: number }
+
+/** Parts of the surroundings covered by echo of at least `dbz`; the weights in BLEND follow this order. */
+export const ECHO_FEATURES = [
+  { dbz: 8, radiusKm: 3 },
+  { dbz: 16, radiusKm: 3 },
+  { dbz: 28, radiusKm: 3 },
+  { dbz: 16, radiusKm: 15 },
+]
+
+/**
+ * How radar and the hourly forecast share the odds of rain, and its amount, by minutes ahead. Logistic regression on
+ * 84 days between December 2025 and November 2026 at 15 ČHMÚ gauges, above 2 °C, with OPERA radar moved along its own
+ * motion. On days left out of the fit it rained in 24 % of the steps given 15-30 %, in 36 % of those given 30-45 % and
+ * in 65 % of those given 60-80 %. Radar rates are about three times what gauges collect, so amounts lean on the models.
+ */
+const BLEND = [
+  { until: 10, bias: -7.123, echo: [3.356, 1.348, 2.231, -0.387], amount: 0.009, chance: 3.909, radarMm: 0.32, modelMm: 0.3 },
+  { until: 20, bias: -6.967, echo: [3.136, 1.056, 2.143, -0.018], amount: 0.086, chance: 3.651, radarMm: 0.32, modelMm: 0.3 },
+  { until: 30, bias: -6.853, echo: [2.894, 0.766, 1.747, 0.558], amount: 0.181, chance: 3.224, radarMm: 0.32, modelMm: 0.3 },
+  { until: 40, bias: -6.567, echo: [2.483, 0.175, 1.279, 1.428], amount: 0.188, chance: 3.326, radarMm: 0.12, modelMm: 0.71 },
+  { until: 60, bias: -6.259, echo: [1.977, -0.352, 0.985, 1.934], amount: 0.304, chance: 3.178, radarMm: 0.12, modelMm: 0.71 },
+  { until: 90, bias: -5.947, echo: [1.354, -0.744, 0.585, 2.262], amount: 0.397, chance: 3.393, radarMm: 0.05, modelMm: 0.85 },
+  { until: 120, bias: -5.776, echo: [1.209, -0.985, 0.335, 1.988], amount: 0.479, chance: 3.658, radarMm: 0.02, modelMm: 0.9 },
+]
+
+function blendFor(step: number) {
+  return BLEND.find(({ until }) => (step + 1) * STEP_MINUTES <= until)
+}
+
+/** `shares` in the order of ECHO_FEATURES. */
+export function echoLogOdds(step: number, shares: number[]) {
+  const blend = blendFor(step)
+  if (!blend) throw new Error('The rain nowcast ends after two hours.')
+  return blend.echo.reduce((sum, weight, index) => sum + weight * Math.sqrt(shares[index]), blend.bias)
+}
+
+const SMALLEST_AMOUNT_MM = 0.02
+
+function modelLogOdds(blend: (typeof BLEND)[number], mm: number, chance: number) {
+  return blend.amount * Math.log(Math.max(mm, SMALLEST_AMOUNT_MM) / SMALLEST_AMOUNT_MM) + (blend.chance * chance) / 100
+}
+
+type RainHour = Pick<HourlyPoint, 'time' | 'precipMm' | 'precipProb'>
+
+function hourWithRainAt(hours: RainHour[], time: number) {
+  return hours.find((hour) => hour.time.getTime() <= time && time < hour.time.getTime() + HOUR_MS)
+}
+
+/**
+ * Rain in ten-minute steps for up to two hours, from radar and the hourly forecast together, which was better than
+ * either alone at every distance ahead. Empty without a fresh picture; it ends where one of the two sources does.
+ */
+export function rainNowcast(radar: RadarRain | null | undefined, hours: RainHour[], now: number): RainNowcastStep[] {
+  const observedAt = Date.parse(radar?.observedAt ?? '')
+  if (!radar || !(now - observedAt <= MAX_RADAR_AGE_MS)) return []
+
+  const steps: RainNowcastStep[] = []
+  for (const [index, echo] of radar.steps.entries()) {
+    const start = observedAt + index * STEP_MS
+    const hour = hourWithRainAt(hours, start + STEP_MS / 2)
+    const blend = blendFor(index)
+    if (!blend || hour?.precipMm == null || hour.precipProb == null) {
+      // Right after midnight the picture still belongs to an hour of yesterday, which the page no longer has.
+      if (steps.length) break
+      continue
+    }
+
+    const logOdds = echo.logOdds + modelLogOdds(blend, hour.precipMm, hour.precipProb)
+    const mmPerHour = blend.radarMm * echo.mmPerHour + blend.modelMm * hour.precipMm
+    steps.push({
+      time: new Date(start),
+      minutes: STEP_MINUTES,
+      mm: (mmPerHour * STEP_MINUTES) / 60,
+      probability: 100 / (1 + Math.exp(-logOdds)),
+    })
+  }
+  return steps
+}

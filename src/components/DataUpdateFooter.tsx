@@ -12,16 +12,18 @@ function agoText(ageMs: number) {
   return hours === 1 ? 'před hodinou' : `před ${hours} hodinami`
 }
 
-/** How current the page is, in one plain sentence; the exact stamps are in the nerd zone. */
+/** How current the page and the measurement behind its temperature are; the exact stamps are in the nerd zone. */
 export function DataUpdateFooter({
   updatedAt,
   offline = false,
   now,
+  measured = null,
   className,
 }: {
   updatedAt?: string | null
   offline?: boolean
   now: number
+  measured?: string | null
   className?: string
 }) {
   const age = updatedAt ? now - Date.parse(updatedAt) : null
@@ -37,6 +39,7 @@ export function DataUpdateFooter({
       ) : (
         <p>Aktualizováno v {at}</p>
       )}
+      {measured ? <p>{measured}</p> : null}
       <Link to="/benchmark" className="inline-flex min-h-11 items-center px-3 text-foreground underline underline-offset-4">
         Jak přesné jsou předpovědi
       </Link>

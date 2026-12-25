@@ -1,6 +1,8 @@
 /** Pure consensus math + result builder (client + server). */
+import { openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
+import { WET_HOUR_MM, weatherCodeFor } from './hourlyForecast';
 import {
   ROBUST_FIELD,
   partitionOutliers,
@@ -57,8 +59,20 @@ const PERSONAL_STATION_IDS = new Set(['opensensemap', 'inpocasi', 'netatmo', 'wu
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
 const OBSERVATION_MAX_DISTANCE_KM = 50;
-const OBSERVATION_MAX_BLEND = 0.8;
+/**
+ * How far a reading reaches, and how much the models count next to it. Fitted on 98 hidden ČHMÚ stations in four
+ * fortnights, then checked on 123 others in five other fortnights.
+ */
+const STATION_REACH_KM = 15;
+const STATION_REACH_METERS = 125;
+const MODEL_WEIGHT = 0.3;
+/** Departures from the models. Real inversions reach 4 °C, a sensor in the sun or a bad feed goes well past 6 °C. */
+const MAX_DEPARTURE = 6;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
+const RADAR_MAX_AGE_MINUTES = 20;
+/** °C. Up to here snow stays unmeasured in unheated gauges, and light snowfall is faint on the radar. */
+const SNOW_POSSIBLE_UP_TO = 2;
+const THUNDERSTORM_FROM_CODE = 95;
 /** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
 const LAPSE_RATE = 0.0065;
 const PRECIPITATION_WEATHER_CODES = new Set([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]);
@@ -223,6 +237,7 @@ export function publicSource(provider, value, status) {
     stationId: enriched.stationId ?? null,
     distanceKm: enriched.distanceKm ?? null,
     elevation: enriched.elevation ?? null,
+    stations: enriched.stations ?? [],
     windSpeed: enriched.windSpeed,
     windDirection: enriched.windDirection,
     windGust: enriched.windGust,
@@ -329,16 +344,18 @@ function fieldValue(field, entries) {
   return robustMean(entries);
 }
 
-function stationEvidence(sources, now) {
+/** Fresh readings around the place. ČHMÚ sends several stations at once, every other source one. */
+function stationReadings(sources, now) {
   return sources.flatMap((source) => {
     if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
-    const distanceKm = numberOrNull(source.distanceKm);
-    const observedAt = source.observedAt ? Date.parse(source.observedAt) : NaN;
-    if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
-    const ageMinutes = Math.max(0, (now - observedAt) / 60000);
-    if (ageMinutes > OBSERVATION_MAX_AGE_MINUTES) return [];
-    const trust = PERSONAL_STATION_IDS.has(source.id) ? 0.4 : 1;
-    return [{ source, weight: trust * Math.exp(-distanceKm / 25) * Math.exp(-ageMinutes / 60) }];
+    const stations = source.stations?.length ? source.stations.map((station) => ({ ...source, ...station })) : [source];
+    return stations.flatMap((station) => {
+      const distanceKm = numberOrNull(station.distanceKm);
+      const observedAt = station.observedAt ? Date.parse(station.observedAt) : NaN;
+      if (distanceKm === null || distanceKm > OBSERVATION_MAX_DISTANCE_KM || !Number.isFinite(observedAt)) return [];
+      if ((now - observedAt) / 60000 > OBSERVATION_MAX_AGE_MINUTES) return [];
+      return [{ station, observedAt: Math.min(observedAt, now) }];
+    });
   });
 }
 
@@ -351,45 +368,53 @@ function placeElevation(settled) {
   return null;
 }
 
-/** What the station would read at the place's altitude. Without it, blending made "now" worse than the models alone. */
-function readingAtPlace(source, field, elevation) {
-  const value = numberOrNull(source[field]);
-  const stationElevation = numberOrNull(source.elevation);
-  if (field !== 'temperature' || value === null || stationElevation === null || elevation === null) return value;
-  return value + (stationElevation - elevation) * LAPSE_RATE;
+/** How much warmer the models are now than they were at `time`. */
+function modelWarmingSince(settled, sources, time, now) {
+  const changes = settled.flatMap((result, index) => {
+    const data = result?.value?.raw;
+    const before = openMeteoTemperatureAt(data, time);
+    const after = openMeteoTemperatureAt(data, now);
+    return before === null || after === null ? [] : [{ value: after - before, weight: sourceWeight(sources[index]) }];
+  });
+  return weightedMean(changes) ?? 0;
 }
 
 /**
- * Models say what the air should be doing, stations measure what it is doing. Nudge the "now" values
- * towards fresh nearby measurements: a close station can carry most of the value, a far one barely moves it.
+ * Models say what the air should be doing, stations measure what it is doing. The stations around the place show how
+ * far off the models are, and that departure moves the value. A reading is compared with the models at its own time
+ * and at the altitude of the place: an hour old reading on a sunny morning is 2 °C behind for no fault of the models.
  * Forecast series stay model-only; the merged forecast lets `shift` fade out over its first hours.
  */
-function blendObservations(consensus, sources, now, elevation) {
-  const evidence = stationEvidence(sources, now);
+function blendObservations(consensus, sources, settled, now) {
+  const readings = stationReadings(sources, now);
+  const elevation = placeElevation(settled);
   const modelTemperature = numberOrNull(consensus.temperature);
   const blended: Record<string, { value: number; weight: number; shift: number; entries: any[] }> = {};
 
   for (const field of OBSERVATION_BLEND_FIELDS) {
     const modelValue = numberOrNull(consensus[field]);
     if (modelValue === null) continue;
-    const entries = evidence.flatMap(({ source, weight }) => {
-      const value = readingAtPlace(source, field, elevation);
-      // Too far from every model to be the same air: a mountain-top station, a sensor in the sun, a bad feed.
-      if (value === null || !fieldWithinLimits(field, value) || Math.abs(value - modelValue) > OUTLIER_TOLERANCE[field]) {
-        return [];
-      }
-      return [{ source, value, weight }];
+    const entries = readings.flatMap(({ station, observedAt }) => {
+      const value = numberOrNull(station[field]);
+      if (value === null || !fieldWithinLimits(field, value)) return [];
+      const height = numberOrNull(station.elevation);
+      const climb = height === null || elevation === null ? 0 : height - elevation;
+      // Dew point changes too little with altitude and within an hour for either correction to help.
+      const correction = field === 'temperature' ? climb * LAPSE_RATE + modelWarmingSince(settled, sources, observedAt, now) : 0;
+      const departure = value + correction - modelValue;
+      if (Math.abs(departure) > MAX_DEPARTURE) return [];
+      const trust = PERSONAL_STATION_IDS.has(station.id) ? 0.4 : 1;
+      const weight = trust * Math.exp(-station.distanceKm / STATION_REACH_KM - Math.abs(climb) / STATION_REACH_METERS);
+      return [{ source: station, value, departure, weight }];
     });
     if (!entries.length) continue;
 
-    const observed = robustMean(entries);
-    const blendWeight = Math.min(
-      OBSERVATION_MAX_BLEND,
-      1 - entries.reduce((remaining, entry) => remaining * (1 - 0.8 * entry.weight), 1),
-    );
-    const shift = (observed - modelValue) * blendWeight;
+    const stationWeight = entries.reduce((sum, entry) => sum + entry.weight, 0);
+    const weight = stationWeight / (stationWeight + MODEL_WEIGHT);
+    const departure = weightedMean(entries.map((entry) => ({ value: entry.departure, weight: entry.weight })));
+    const shift = departure * weight;
     consensus[field] = modelValue + shift;
-    blended[field] = { value: observed, weight: blendWeight, shift, entries };
+    blended[field] = { value: modelValue + departure, weight, shift, entries };
   }
 
   if (blended.temperature && hasNumber(consensus.apparentTemperature)) {
@@ -421,7 +446,17 @@ function sunTimesSource(sources) {
   return complete.find((source) => OPEN_METEO_SOURCE_IDS.has(source.id)) ?? complete[0] ?? null;
 }
 
-/** Fresh rain gauges outrank what the models expected to be happening right now. */
+/** What the page may say about the measurements behind the temperature; null when it comes from models alone. */
+function measurementSummary(entries) {
+  if (!entries?.length) return null;
+  return {
+    stations: entries.length,
+    nearestKm: Math.min(...entries.map((entry) => entry.source.distanceKm)),
+    newestAt: new Date(Math.max(...entries.map((entry) => Date.parse(entry.source.observedAt)))).toISOString(),
+  };
+}
+
+/** What is measured outranks what the models expected. `buildCurrentRain` only claims what the icon can follow. */
 function reconcileWeatherCode(code, currentRain, temperature) {
   if (code === null) return code;
   const expectsPrecipitation = PRECIPITATION_WEATHER_CODES.has(code);
@@ -432,14 +467,11 @@ function reconcileWeatherCode(code, currentRain, temperature) {
     if (freezing) return heavy ? 73 : 71;
     return heavy ? 63 : 61;
   }
-  // Unheated gauges stay at zero through snowfall, so only trust the "dry" reading above freezing.
-  if (currentRain.state === 'not-raining' && expectsPrecipitation && code < 95 && numberOrNull(temperature) > 2) {
-    return 3;
-  }
+  if (currentRain.state === 'not-raining' && expectsPrecipitation) return 3;
   return code;
 }
 
-export function buildResult(settled, now = Date.now()) {
+export function buildResult(settled, now = Date.now(), radar: RadarRain | null = null) {
   const enabledProviders = PROVIDERS.filter((provider) => provider.enabled);
   let aladin = null;
   const forecastSeries = [];
@@ -505,19 +537,27 @@ export function buildResult(settled, now = Date.now()) {
     .map((source) => ({ source, value: numberOrNull(source.weatherCode), weight: sourceWeight(source) }))
     .filter((entry) => entry.value !== null);
   weatherCodeEntries.forEach((entry) => includedSourceIds.add(entry.source.id));
-  consensus.weatherCode = weatherCodeConsensus(weatherCodeEntries);
   const precipitationGroups = buildPrecipitationGroups(sources);
   const precipitationGroupEntries = Object.values(precipitationGroups as Record<string, { value: number | null }>)
     .filter((group) => group.value !== null)
     .map((group) => ({ value: group.value as number, weight: 1 }));
   consensus.precipitation = weightedMean(precipitationGroupEntries);
-  const currentRain = buildCurrentRain(sources, now);
+  // The rule of the hourly forecast. A plain vote showed drizzle next to a sentence that promised a dry night,
+  // because ensembles send a drizzle code for 0.03 mm.
+  consensus.weatherCode = consensus.precipitation === null
+    ? weatherCodeConsensus(weatherCodeEntries)
+    : weatherCodeFor(weatherCodeEntries, consensus.precipitation >= WET_HOUR_MM);
   const divergence = weightedStandardDeviation(entriesByField.get('temperature') || []);
-  const blended = forecastSources.length ? blendObservations(consensus, sources, now, placeElevation(settled)) : {};
+  const blended = forecastSources.length ? blendObservations(consensus, sources, settled, now) : {};
   deriveHumidityValues(consensus);
   const sunSource = sunTimesSource(consensusSources);
   consensus.sunrise = sunSource?.sunrise ?? null;
   consensus.sunset = sunSource?.sunset ?? null;
+  const currentRain = buildCurrentRain(sources, now, {
+    radar,
+    temperature: consensus.temperature,
+    expectedCode: consensus.weatherCode,
+  });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {
     entries.forEach((entry) => includedSourceIds.add(entry.source.id));
@@ -548,6 +588,8 @@ export function buildResult(settled, now = Date.now()) {
 
   return {
     consensus,
+    // Undefined when only stations answered: the value is measured, but not refined by a measurement.
+    temperatureMeasurement: forecastSources.length ? measurementSummary(blended.temperature?.entries) : undefined,
     currentRain,
     precipitationGroups,
     sources: includedSources,
@@ -597,14 +639,18 @@ export function buildPrecipitationGroups(sources) {
   }));
 }
 
-export function buildCurrentRain(sources, now = Date.now()) {
-  const observations = sources.filter((source) => OBSERVATION_SOURCE_IDS.has(source.id) && source.status === 'ok');
-  const evidence = observations.flatMap((source) => {
+/** The radar picture over the place. `raining: false` only means that most of the 3 km around has no rain echo. */
+export type RadarRain = { observedAt: string; raining: boolean };
+
+function rainGaugeReadings(sources, now) {
+  return sources.flatMap((source) => {
+    if (source.status !== 'ok' || !OBSERVATION_SOURCE_IDS.has(source.id)) return [];
     const value = numberOrNull(source.precipitation);
     const measuredAt = source.precipitationObservedAt ?? source.observedAt;
     const observedAt = measuredAt ? Date.parse(measuredAt) : NaN;
     const ageMinutes = Number.isFinite(observedAt) ? Math.max(0, (now - observedAt) / 60000) : null;
-    // The ČHMÚ 10-minute feed itself lags by about half an hour.
+    // ČHMÚ publishes its gauges once an hour, 11 to 71 minutes old. A wet one within 5 km is right in 60 % of
+    // cases after 40 minutes and in 54 % after 70.
     const maxAge = source.id === 'chmi' ? 45 : 90;
     const distanceKm = numberOrNull(source.precipitationDistanceKm ?? source.distanceKm);
     if (value === null || ageMinutes === null || ageMinutes > maxAge) return [];
@@ -621,31 +667,59 @@ export function buildCurrentRain(sources, now = Date.now()) {
       weight: (source.id === 'chmi' ? 1 : 0.6) * Math.exp(-(distanceKm ?? 0) / RAIN_GAUGE_MAX_DISTANCE_KM),
     }];
   });
-  const positive = evidence.filter((entry) => entry.value > 0);
-  const observedMm60 = positive.length
-    ? weightedMean(positive.map((entry) => ({
-        value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
-        weight: entry.weight,
-      })))
-    : null;
+}
+
+function isFreshRadar(radar, now) {
+  const ageMinutes = (now - Date.parse(radar?.observedAt)) / 60000;
+  return ageMinutes <= RADAR_MAX_AGE_MINUTES;
+}
+
+/**
+ * Whether it rains right now. A radar picture beats the gauges in both directions: against hidden gauges it rained
+ * in 60 % of cases where two gauges were dry and the radar wet, and in 30 % where the gauge was wet and the radar dry.
+ * Gauges decide only without a picture.
+ */
+export function buildCurrentRain(
+  sources,
+  now = Date.now(),
+  { radar = null, temperature = null, expectedCode = null }: {
+    radar?: RadarRain | null;
+    temperature?: number | null;
+    expectedCode?: number | null;
+  } = {},
+) {
+  const evidence = rainGaugeReadings(sources, now);
+  const wet = evidence.filter((entry) => entry.value > 0);
+  const dry = evidence.length - wet.length;
+  const picture = isFreshRadar(radar, now) ? radar : null;
+  const snowPossible = temperature !== null && temperature <= SNOW_POSSIBLE_UP_TO;
+  // A single gauge of a personal or foreign network is not enough to contradict dry models.
+  const modelsDry = expectedCode !== null && !PRECIPITATION_WEATHER_CODES.has(expectedCode);
+
   let state = 'unknown';
-  if (positive.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
-  else if (positive.length >= 2) state = 'raining';
-  else if (positive.length === 1) state = 'probably-raining';
-  else if (evidence.length >= 2) state = 'not-raining';
+  if (picture?.raining) state = 'raining';
+  else if (picture && !snowPossible) state = 'not-raining';
+  else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
+  else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';
+  // Readings from before the storm say nothing about it.
+  else if (dry >= 2 && !snowPossible && !(expectedCode >= THUNDERSTORM_FROM_CODE)) state = 'not-raining';
+
+  const amounts = wet.map((entry) => ({
+    value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
+    weight: entry.weight,
+  }));
   return {
     state,
-    confidence: positive.length >= 2 ? 0.9 : positive.length === 1 ? 0.65 : evidence.length >= 2 ? 0.7 : 0.25,
-    observedMm60,
+    observedMm60: state === 'raining' || state === 'probably-raining' ? weightedMean(amounts) : null,
     evidence,
-    updatedAt: evidence.length ? evidence.map((entry) => entry.observedAt).sort().at(-1) : null,
+    updatedAt: picture?.observedAt ?? evidence.map((entry) => entry.observedAt).sort().at(-1) ?? null,
   };
 }
 
 function serializeFieldEntries(entries) {
   return entries.map(({ source, value, weight }) => ({
-    id: source.id,
-    name: source.name,
+    id: source.stations?.length ? `${source.id}-${source.stationId}` : source.id,
+    name: source.stations?.length ? `ČHMÚ ${source.stationName}` : source.name,
     url: source.url || undefined,
     value,
     weight,

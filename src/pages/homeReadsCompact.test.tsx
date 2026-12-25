@@ -45,6 +45,7 @@ function fullBundle() {
       currentRain: { state: 'raining', observedMm60: 1 },
       forecastSeries: [{ id: 'arome', name: 'AROME', weight: 6, kind: 'openmeteo', data: hourly }],
       fieldSources: { temperature: [{ id: 'arome', name: 'AROME', value: 3 }] },
+      temperatureMeasurement: { stations: 6, nearestKm: 1.2, newestAt: '2026-12-25T09:50:00Z' },
       precipitationGroups: { models: 1 },
       observationBlend: { temperature: { value: 9, weight: 1, shift: 6, stations: 1 } },
       updatedAt: new Date(NOW).toISOString(),
@@ -109,7 +110,7 @@ it('draws the home page from the compact answer alone', () => {
   const missed = readOnlyInFull((bundle) => {
     html = draw(bundle)
   })
-  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME']) expect(html).toContain(part)
+  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50']) expect(html).toContain(part)
   expect(missed).toEqual([])
 })
 

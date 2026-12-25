@@ -101,6 +101,7 @@ function parseStation(station, lat, lon) {
     name: station.place?.city || station._id,
     lat: latVal,
     lon: lonVal,
+    altitude: num(station.place?.altitude),
     distance:
       Number.isFinite(latVal) && Number.isFinite(lonVal) ? distanceKm(lat, lon, latVal, lonVal) : null,
     current: {
@@ -169,6 +170,7 @@ export default async function handler(req, res) {
         distance: nearest.distance,
         lat: nearest.lat,
         lon: nearest.lon,
+        altitude: nearest.altitude,
       },
       current: nearest.current,
       attribution: 'Netatmo Weathermap (public PWS)',

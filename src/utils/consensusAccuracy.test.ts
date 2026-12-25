@@ -189,8 +189,54 @@ describe('consensus with stations', () => {
       { temperature: 10, humidity: 70, observedAt, distanceKm: 120 },
     ]) {
       const result = buildResult(settledFor({ ...models, chmi: station }), NOW)
+      expect(result.temperatureMeasurement).toBeNull()
       expect(result.consensus.temperature).toBeCloseTo(8)
     }
+  })
+
+  it('compares an older reading with what the models said at its time', () => {
+    // A sunny morning: the models climb from 4 °C at nine to 8 °C at eleven, and the station agrees with them.
+    const hourly = { time: ['2026-01-15T07:00', '2026-01-15T08:00', '2026-01-15T09:00', '2026-01-15T10:00', '2026-01-15T11:00', '2026-01-15T12:00', '2026-01-15T13:00'], temperature_2m: [0, 2, 4, 6, 8, 10, 12] }
+    const now = Date.parse('2026-01-15T11:00:00Z')
+    const model = { temperature: 8, humidity: 70, weatherCode: 3, raw: { hourly, utc_offset_seconds: 0, elevation: 200 } }
+    const reading = (temperature: number) => ({ temperature, observedAt: '2026-01-15T10:00:00Z', distanceKm: 3, elevation: 200 })
+    const shown = (temperature: number) =>
+      buildResult(settledFor({ icon_d2: model, ecmwf_ifs: model, gfs: model, chmi: reading(temperature) }), now).consensus.temperature
+    expect(shown(6)).toBeCloseTo(8)
+    expect(shown(7)).toBeGreaterThan(8.6)
+  })
+
+  it('lets the stations around decide together, closer and similarly high ones more', () => {
+    const station = (stationId: string, temperature: number, distanceKm: number, elevation: number) => ({
+      stationId, stationName: stationId, temperature, dewPoint: null, observedAt, distanceKm, elevation,
+    })
+    const place = { ...models, icon_d2: { ...models.icon_d2, raw: { elevation: 200 } } }
+    const stations = [station('A', 10, 4, 200), station('B', 6, 12, 200), station('C', 3.4, 4, 600)]
+    const result = buildResult(settledFor({ ...place, chmi: { temperature: 10, observedAt, distanceKm: 4, stations } }), NOW)
+    expect(result.observationBlend.temperature.stations).toBe(3)
+    expect(result.temperatureMeasurement).toEqual({ stations: 3, nearestKm: 4, newestAt: observedAt })
+    expect(result.consensus.temperature).toBeGreaterThan(8)
+    expect(result.consensus.temperature).toBeLessThan(9)
+    const chips = result.fieldSources.temperature.filter(({ id }: { id: string }) => id.startsWith('chmi'))
+    expect(chips.map(({ id, name, value }: any) => [id, name, value])).toEqual([
+      ['chmi-A', 'ČHMÚ A', 10],
+      ['chmi-B', 'ČHMÚ B', 6],
+      ['chmi-C', 'ČHMÚ C', 3.4],
+    ])
+  })
+
+  it('weighs two stations that disagree instead of picking the heavier one', () => {
+    const shown = (airport: number) =>
+      buildResult(
+        settledFor({
+          ...models,
+          chmi: { temperature: 9, observedAt, distanceKm: 5 },
+          aviation: { temperature: airport, observedAt, distanceKm: 6 },
+        }),
+        NOW,
+      ).consensus.temperature
+    expect(shown(7)).toBeLessThan(shown(9))
+    expect(Math.abs(shown(7) - 8)).toBeLessThan(0.2)
   })
 
   it('still produces values when only stations answered', () => {

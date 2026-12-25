@@ -199,7 +199,7 @@ These providers need no user API key and are included in the consensus or source
 | Provider | Type | Implementation | Notes |
 | --- | --- | --- | --- |
 | Aladin / ČHMÚ | Model + nowcasting | `handlers/aladin.ts` | Proxied because browser CORS was unreliable. |
-| ČHMÚ stations | Observation | `handlers/chmi.ts` | OpenData 10-minute station feed; weight 0. |
+| ČHMÚ stations | Observation | `handlers/chmi.ts` | Weight 0. Temperature and humidity "now" come from the feed behind ČHMÚ's own station map (`data-provider.chmi.cz/api/data/map/klima/10m/T/<YYYYMMDDHHmm>`, one file per element for the whole country, median age 26 minutes when seen). It is not documented, so the per-station open data stay as the fallback and as the source of rain and wind; they are published once an hour. chmi.cz states CC BY 4.0. |
 | Aviation METAR/TAF | Observation | `handlers/aviation.ts` | METAR in consensus; TAF surfaced in attribution. |
 | Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |
 | SHMÚ | Observation | `handlers/shmu.ts` | Slovak AWS near CZ–SK border; weight 0. |
@@ -212,6 +212,8 @@ These providers need no user API key and are included in the consensus or source
 | openSenseMap | Nearby station observations | `src/api/opensensemap.ts` | Observation source only; excluded from the forecast aggregate, but fresh nearby readings are blended into the current temperature, humidity and dew point (trust 0.4, as a citizen-science station). |
 | LibreWXR radar | Map layer | `/api/librewxr` | Default radar, tiles from the public instance `api.librewxr.net`. Data under CC-BY-4.0 (tiles with Italian DPC radar CC-BY-SA-4.0); the UI credits LibreWXR and links its source list. Best effort without uptime guarantee, so an outage falls back to ČHMÚ or RainViewer. |
 | ČHMÚ radar | Map layer | `/api/chmi-radar` | Czech radar toggle. RainViewer remains a toggle too. |
+| ČHMÚ radar forecast | Rain in the next two hours | `/api/home` (`radarRain`) | MAX_Z picture and its 60-minute extrapolation (COTREC, positions only) from opendata.chmi.cz, new every 5 minutes, about 220 kB, CC BY 4.0. `src/utils/rainNowcast.ts` blends it with the hourly forecast. Credit ČHMÚ next to the values. |
+| Aladin nowcast strip | Not used for rain times | `nowCasting` in `handlers/aladin.ts` | Not the model: every wet value is one of ČHMÚ's radar classes turned into mm/h, moved ahead by 60 minutes. |
 | ČHMÚ warnings | CAP alerts | `handlers/warnings.ts` | Home banner. |
 | ČHMÚ AQI | Air quality | `handlers/chmi-aqi.ts` | Primary; Open-Meteo CAMS fallback. |
 | Hydro HPPS | Hydrology | `/api/hydro` | ČHMÚ OpenData for the nearest stations, In-počasí for the rest; flood levels always from the limits ČHMÚ publishes. |

@@ -1,0 +1,63 @@
+import { deflateSync } from 'node:zlib'
+import { CHMI_RADAR_SOURCE_COLORS } from '../config/rainviewer'
+
+const FADED = [139, 110, 168]
+const GREY = [196, 196, 196]
+export const FADED_INDEX = CHMI_RADAR_SOURCE_COLORS.length + 1
+export const GREY_INDEX = CHMI_RADAR_SOURCE_COLORS.length + 2
+/** Index 0 is background, 1 to 15 are the echo levels. */
+const PALETTE = [[0, 0, 0], ...CHMI_RADAR_SOURCE_COLORS.map(([, ...rgb]) => rgb), FADED, GREY]
+
+function chunk(type: string, body: Buffer) {
+  const head = Buffer.alloc(8)
+  head.writeUInt32BE(body.length, 0)
+  head.write(type, 4, 'latin1')
+  return Buffer.concat([head, body, Buffer.alloc(4)])
+}
+
+function predict(filter: number, left: number, up: number, upLeft: number) {
+  if (filter === 1) return left
+  if (filter === 2) return up
+  if (filter === 3) return (left + up) >> 1
+  if (filter !== 4) return 0
+  const guess = left + up - upLeft
+  const [a, b, c] = [left, up, upLeft].map((value) => Math.abs(guess - value))
+  if (a <= b && a <= c) return left
+  return b <= c ? up : upLeft
+}
+
+/** A PNG like ČHMÚ's. `at` gives the palette index of a pixel; rows take turns in using the five PNG filters. */
+export function palettePng(at: (col: number, row: number) => number, { width = 680, height = 460, palette = PALETTE } = {}) {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 3, 0, 0, 0], 8)
+  const pixel = (col: number, row: number) => (col < 0 || row < 0 ? 0 : at(col, row))
+  const raw = Buffer.alloc((width + 1) * height)
+  for (let row = 0; row < height; row += 1) {
+    const filter = row % 5
+    raw[row * (width + 1)] = filter
+    for (let col = 0; col < width; col += 1) {
+      const predicted = predict(filter, pixel(col - 1, row), pixel(col, row - 1), pixel(col - 1, row - 1))
+      raw[row * (width + 1) + 1 + col] = (at(col, row) - predicted) & 255
+    }
+  }
+  return Buffer.concat([
+    Buffer.alloc(8),
+    chunk('IHDR', header),
+    chunk('PLTE', Buffer.from(palette.flat())),
+    chunk('IDAT', deflateSync(raw)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+
+/** A plain tar like the one ČHMÚ packs a forecast into. */
+export function tar(files: Record<string, Buffer>) {
+  const blocks = Object.entries(files).flatMap(([name, body]) => {
+    const header = Buffer.alloc(512)
+    header.write(name, 0, 'latin1')
+    header.write(body.length.toString(8).padStart(11, '0'), 124, 'latin1')
+    return [header, body, Buffer.alloc((512 - (body.length % 512)) % 512)]
+  })
+  return Buffer.concat([...blocks, Buffer.alloc(1024)])
+}

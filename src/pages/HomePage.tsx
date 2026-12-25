@@ -25,6 +25,7 @@ import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
+import { measuredNote } from '../utils/measuredNote'
 import { aladinNowcastSteps } from '../utils/nowcastSteps'
 import { hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
@@ -117,6 +118,7 @@ export default function HomePage() {
   const daily = weatherData?.daily
   const consensus = home.consensus
   const consensusValues = consensus?.consensus
+  const measured = consensusValues ? measuredNote(consensus.temperatureMeasurement) : null
   const fieldSources = showFieldSources ? consensus?.fieldSources : null
   const showPageSkeleton = home.loading && !home.weather
   const nothingLoaded = Boolean(home.error && !home.weather)
@@ -255,7 +257,7 @@ export default function HomePage() {
         </div>
       )}
 
-      <DataUpdateFooter updatedAt={home.updatedAt} offline={home.offline} now={now} className="mb-2" />
+      <DataUpdateFooter updatedAt={home.updatedAt} offline={home.offline} now={now} measured={measured} className="mb-2" />
     </AppPage>
   )
 }
