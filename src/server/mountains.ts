@@ -2,12 +2,14 @@ import { chmiReadings, chmiStations } from '../../handlers/chmi'
 import type { AvalancheReport } from '../utils/avalancheLine'
 import type { SunReport } from '../utils/inversionLine'
 import type { SnowReport } from '../utils/snowLine'
-import { avalancheBulletins, avalancheNear, hasAvalancheDanger } from './avalanches'
+import { avalancheBulletins, avalancheNear, safeToOfferUntil } from './avalanches'
 import { snowDepths, snowNear } from './snowDepth'
 import { sunAbove, sunshine, type Sky } from './sunAbove'
 
 export type Station = { id: string; lat: number; lon: number; elevation: number }
 export type Place = { lat: number; lon: number; elevation: number }
+/** Until when a hint about a station is known to be safe, in epoch ms, or null when it must not be given at all. */
+export type SafeUntil = (station: Station) => number | null
 export type MountainReport = { avalanche: AvalancheReport | null; sun: SunReport | null; snow: SnowReport | null }
 
 function monthOf(now: number) {
@@ -65,10 +67,11 @@ export function mountainReport(
   if (!files || !Number.isFinite(place.elevation)) return null
   const { now, stations, snow, bulletins, sun, temperatures } = files
   const at = place as Place
+  const safeUntil: SafeUntil = (station) => safeToOfferUntil(station, bulletins, now)
   const report = {
     avalanche: avalancheNear(at, bulletins, now),
-    sun: sun && temperatures && sunAbove(at, sky, stations, sun, temperatures, now, (station) => hasAvalancheDanger(station, bulletins, now)),
-    snow: snow && snowNear(at, stations, snow),
+    sun: sun && temperatures && sunAbove(at, sky, stations, sun, temperatures, now, safeUntil),
+    snow: snow && snowNear(at, stations, snow, safeUntil),
   }
   return report.avalanche || report.sun || report.snow ? report : null
 }

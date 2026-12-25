@@ -5,7 +5,7 @@ const THURSDAY = Date.parse('2026-12-24T09:00:00Z')
 
 const churanov = { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30 }
 describe('sun above the clouds', () => {
-  const sun: SunReport = { ...churanov, temperature: -2.4, measuredAt: '2026-12-24T08:40:00.000Z' }
+  const sun: SunReport = { ...churanov, temperature: -2.4, measuredAt: '2026-12-24T08:40:00.000Z', safeUntil: null }
 
   it('says what is measured now and promises nothing', () => {
     const line = inversionLine(sun, THURSDAY)

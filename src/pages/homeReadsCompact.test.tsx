@@ -55,8 +55,8 @@ function fullBundle() {
     fallenRain: { until: '2026-12-25T09:00:00.000Z', hourlyMm: Array(24).fill(0.39) },
     mountains: {
       avalanche: { region: 'Krkonoše', url: 'https://www.horskasluzba.cz/', level: 2, publishedAt: '2026-12-25T07:30:00+01:00', validUntil: '2026-12-26T07:30:00+01:00', text: 'Text' },
-      sun: { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30, temperature: 3, measuredAt: new Date(NOW).toISOString() },
-      snow: { measuredAt: '2026-12-25T06:00:00.000Z', isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
+      sun: { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30, temperature: 3, measuredAt: new Date(NOW).toISOString(), safeUntil: null },
+      snow: { measuredAt: '2026-12-25T06:00:00.000Z', safeUntil: null, isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
     },
     normalMaxima: Array(12).fill(9),
     writtenForecast: [{ place: 'pro Prahu', from: '2026-12-25T06:00:00Z', to: '2026-12-25T23:00:00Z', issuedAt: '2026-12-24T16:08:29Z', headline: 'Na Boží hod teplo', text: 'Oblačno.' }],

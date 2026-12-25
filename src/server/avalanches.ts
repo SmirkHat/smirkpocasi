@@ -92,8 +92,15 @@ export function avalancheNear(place: Place, bulletins: Bulletins, now: number): 
   return null
 }
 
-/** Nobody is sent up for the sun into mountains with an avalanche danger that asks for experience. */
-export function hasAvalancheDanger(station: Station, bulletins: Bulletins, now: number) {
-  return (Object.keys(AVALANCHE_REGIONS) as RegionId[]).some((id) =>
-    (currentBulletin(bulletins, id, now)?.level ?? 0) >= AVALANCHE_NEARBY.fromLevel && kmOutside(station, AVALANCHE_BORDERS[id]) <= BORDER_TOLERANCE_KM)
+/**
+ * Until when it is known that nobody is sent into avalanche danger by a hint about this station, in epoch ms. Null means
+ * danger or no knowledge. A bulletin without a level is no all-clear: in November 2026 one came with 40 cm of new snow
+ * carried by the wind. There is no exception for October either, when nobody publishes bulletins: silence costs 5 of 23
+ * hints then.
+ */
+export function safeToOfferUntil(station: Station, bulletins: Bulletins, now: number): number | null {
+  const range = (Object.keys(AVALANCHE_REGIONS) as RegionId[]).find((id) => kmOutside(station, AVALANCHE_BORDERS[id]) <= BORDER_TOLERANCE_KM)
+  if (!range) return Infinity
+  const bulletin = currentBulletin(bulletins, range, now)
+  return bulletin && bulletin.level < AVALANCHE_NEARBY.fromLevel ? Date.parse(bulletin.validUntil) : null
 }

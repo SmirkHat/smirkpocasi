@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SafeUntil } from './mountains'
 import { sunAbove, type Sunshine } from './sunAbove'
 
 const at = (time: string) => Date.parse(`2026-12-24T${time}:00Z`)
@@ -20,12 +21,12 @@ describe('sun above the clouds', () => {
   const hour = (seconds: number, until = newest) => new Map(Array.from({ length: 6 }, (_, step) => [until - step * 10 * MINUTE, seconds]))
   const measured = (valley: Map<number, number>, mountain: Map<number, number>): Sunshine => ({ newest, stations: new Map([['C1STRK01', valley], ['C1CHUR01', mountain]]) })
   const sky = { temperature: 1, weatherCode: 3, sunrise: 8 * 60, sunset: 16 * 60 + 5 }
-  const ask = (sun: Sunshine, { mountain = 3, ...changes }: Partial<typeof sky> & { mountain?: number } = {}, time = now, isDangerous = () => false) =>
-    sunAbove(STRAKONICE, { ...sky, ...changes }, STATIONS, sun, file({ C1CHUR01: mountain }), time, isDangerous)
+  const ask = (sun: Sunshine, { mountain = 3, ...changes }: Partial<typeof sky> & { mountain?: number } = {}, time = now, safeUntil: SafeUntil = () => Infinity) =>
+    sunAbove(STRAKONICE, { ...sky, ...changes }, STATIONS, sun, file({ C1CHUR01: mountain }), time, safeUntil)
 
   it('names the mountain with an hour of sun while the lowland had none', () => {
     expect(ask(measured(hour(0), hour(600)))).toEqual({
-      name: 'Churáňov', where: 'na Churáňově', temperature: 3, elevation: 1118, distanceKm: 30, measuredAt: '2026-12-24T10:40:00.000Z',
+      name: 'Churáňov', where: 'na Churáňově', temperature: 3, elevation: 1118, distanceKm: 30, measuredAt: '2026-12-24T10:40:00.000Z', safeUntil: null,
     })
   })
 
@@ -60,8 +61,9 @@ describe('sun above the clouds', () => {
     expect(ask(sun, {}, at('13:10'))).toBeNull()
   })
 
-  it('does not advertise mountains with an avalanche danger', () => {
-    expect(ask(measured(hour(0), hour(600)), {}, now, () => true)).toBeNull()
+  it('only advertises mountains that are known to be safe, and as long as they are', () => {
+    expect(ask(measured(hour(0), hour(600)), {}, now, () => null)).toBeNull()
+    expect(ask(measured(hour(0), hour(600)), {}, now, () => at('11:30'))?.safeUntil).toBe('2026-12-24T11:30:00.000Z')
   })
 })
 

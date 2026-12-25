@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SafeUntil } from './mountains'
 import { snowNear } from './snowDepth'
 
 const at = (time: string) => Date.parse(`2026-12-24T${time}:00Z`)
@@ -17,8 +18,10 @@ const file = (values: Record<string, number>, time = '2026-12-24T06:00:00Z') => 
 describe('snow around a place', () => {
   const depths = (today: Record<string, number>, before: Record<string, number> | null = null) => ({ measuredAt: at('06:00'), today: file(today), before: before && file(before) })
 
+  const near = (place: typeof PEC, stations: typeof STATIONS, snow: ReturnType<typeof depths>, safeUntil: SafeUntil = () => Infinity) => snowNear(place, stations, snow, safeUntil)
+
   it('offers the closest places with enough snow, and what changed since yesterday', () => {
-    const report = snowNear(STRAKONICE, STATIONS, depths({ C1CHUR01: 30, C1KHUT01: 15, H1LUCB01: 65 }, { C1CHUR01: 22, C1KHUT01: 15 }))
+    const report = near(STRAKONICE, STATIONS, depths({ C1CHUR01: 30, C1KHUT01: 15, H1LUCB01: 65 }, { C1CHUR01: 22, C1KHUT01: 15 }))
     expect(report).toMatchObject({ isHere: false, measuredAt: '2026-12-24T06:00:00.000Z' })
     expect(report?.stations.map(({ where, cm, change, distanceKm }) => [where, cm, change, distanceKm])).toEqual([
       ['na Churáňově', 30, 8, 30],
@@ -28,17 +31,25 @@ describe('snow around a place', () => {
 
   it('lets a station speak for a place only when it is close and about as high', () => {
     const today = depths({ H1PECS01: 28, H1LUCB01: 65 })
-    expect(snowNear(PEC, STATIONS, today)).toMatchObject({ isHere: true, stations: [{ name: 'Pec pod Sněžkou' }, { name: 'Luční bouda' }] })
-    expect(snowNear({ ...PEC, elevation: 1200 }, STATIONS, today)?.isHere).toBe(false)
+    expect(near(PEC, STATIONS, today)).toMatchObject({ isHere: true, stations: [{ name: 'Pec pod Sněžkou' }, { name: 'Luční bouda' }] })
+    expect(near({ ...PEC, elevation: 1200 }, STATIONS, today)?.isHere).toBe(false)
+  })
+
+  it('leaves out places that are not known to be safe, and lasts as long as the shortest knowledge', () => {
+    const today = depths({ H1PECS01: 28, H1LUCB01: 65 })
+    const until = (pec: number | null, lucni: number | null) => near(PEC, STATIONS, today, ({ id }) => (id === 'H1PECS01' ? pec : lucni))
+    expect(until(Infinity, null)).toMatchObject({ safeUntil: null, stations: [{ name: 'Pec pod Sněžkou' }] })
+    expect(until(at('20:00'), at('18:00'))?.safeUntil).toBe('2026-12-24T18:00:00.000Z')
+    expect(until(null, null)).toBeNull()
   })
 
   it('never sends anybody into a closed part of the national park', () => {
-    expect(snowNear(STRAKONICE, STATIONS, depths({ C4ROKY01: 76 }))).toBeNull()
+    expect(near(STRAKONICE, STATIONS, depths({ C4ROKY01: 76 }))).toBeNull()
   })
 
   it('says nothing without snow or when the mountains are far', () => {
-    expect(snowNear(STRAKONICE, STATIONS, depths({ C1CHUR01: 6 }))).toBeNull()
-    expect(snowNear({ lat: 49.195, lon: 16.607, elevation: 227 }, STATIONS, depths({ C1CHUR01: 80 }))).toBeNull()
+    expect(near(STRAKONICE, STATIONS, depths({ C1CHUR01: 6 }))).toBeNull()
+    expect(near({ lat: 49.195, lon: 16.607, elevation: 227 }, STATIONS, depths({ C1CHUR01: 80 }))).toBeNull()
   })
 })
 

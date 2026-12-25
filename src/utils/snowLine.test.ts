@@ -7,6 +7,7 @@ const FRIDAY = THURSDAY + 24 * 3_600_000
 const churanov = { name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 30 }
 const snow = (changes: Partial<SnowReport> = {}, change: number | null = 0): SnowReport => ({
   measuredAt: '2026-12-24T06:00:00.000Z',
+  safeUntil: null,
   isHere: false,
   stations: [{ ...churanov, cm: 30, change }, { name: 'Kubova Huť', where: 'v Kubově Huti', elevation: 997, distanceKm: 32, cm: 15, change: -2 }],
   ...changes,
