@@ -17,6 +17,7 @@ import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
   formatDay,
   formatDecimal,
+  formatRainAmount,
   formatDegrees,
   formatHour,
   formatPercent,
@@ -97,7 +98,7 @@ function RainCell({ probability, amount }: { probability: number | null; amount:
       )}
       {amount == null ? null : (
         <span className="block text-xs whitespace-nowrap text-info-foreground">
-          {formatDecimal(amount, amount < 1 ? 1 : 0)} mm
+          {formatRainAmount(amount)}
         </span>
       )}
     </span>
@@ -463,8 +464,10 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
     return `Denní ${formatTemperature(day.tempMin)} / ${formatTemperature(day.tempMax)} = minimum / maximum z ${count} hodinových výsledků, rozšířené na obou koncích o ${formatPercent(DAILY_EXTREME_MARGIN * 100)} denního rozpětí. Skutečné extrémy totiž přijdou mezi celými hodinami a každý model je čeká jindy.`;
   }
   if (tab === 'precip') {
-    const count = day.hours.filter((hour) => hour.precipMm != null).length;
-    return `Denní úhrn ${formatPrecipitation(day.precipSum)} = součet ${count} hodinových výsledků.`;
+    const amounts = day.hours.flatMap((hour) => hour.precipMm ?? []);
+    // With the radar, the hour in progress holds only the rain that is still to come.
+    const past = (day.precipSum ?? 0) - amounts.reduce((sum, mm) => sum + mm, 0);
+    return `Denní úhrn ${formatPrecipitation(day.precipSum)} = součet ${amounts.length} hodinových výsledků${past >= 0.05 ? ` a ${formatPrecipitation(past)} za uplynulou část této hodiny` : ''}.`;
   }
   return null;
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { dayOutlook, dayRainTotal } from './dayOutlook'
+import { formatRainAmount } from './formatters'
 import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 import { applyNowcast } from './nowcastDays'
 import type { RainStep } from './rainOutlook'
@@ -122,10 +123,11 @@ describe('applyNowcast', () => {
         }
   })
 
-  it('keeps the parts of an hour that no step covers', () => {
-    const { hour } = page(day(50, 3), nowcast(DRY, 0))
+  it('keeps the parts of an hour that no step covers, but calls none of them rain to come that is over', () => {
+    const { hour, shown } = page(day(50, 3), nowcast(DRY, 0))
     // 8:00-8:20 is over and 10:20-11:00 is past the end of the nowcast.
-    expect(hour(0).precipMm).toBeCloseTo(1)
+    expect(hour(0).precipMm).toBe(0)
+    expect(dayRainTotal(shown, NOW)!.past).toBeCloseTo(1)
     expect(hour(2).precipMm).toBeCloseTo(2)
     expect(hour(2).precipProb).toBe(50)
   })
@@ -134,6 +136,54 @@ describe('applyNowcast', () => {
     const { shown } = page(day(9, 0), nowcast(RAIN_FROM_NINE))
     expect(shown.precipSum).toBeCloseTo(shown.hours.reduce((sum, hour) => sum + hour.precipMm!, 0))
     expect(dayRainTotal(shown, NOW)!.past).toBeCloseTo(0)
+  })
+
+  describe('gives one amount for the same rain', () => {
+    /** Rain from `from` on for `mm.length` hours, 90 % likely, with traces around it. */
+    function rainDay(from: number, mm: number[], trace = 0) {
+      const models = day(5, 0)
+      mm.forEach((amount, index) => Object.assign(models.hours[from + index], { precipMm: amount, precipProb: 90 }))
+      if (trace) for (const index of [from - 1, from + mm.length]) Object.assign(models.hours[index], { precipMm: trace, precipProb: 12 })
+      models.precipSum = models.hours.reduce((sum, hour) => sum + hour.precipMm!, 0)
+      return models
+    }
+
+    function amounts(models: ForecastDay, steps: RainStep[]) {
+      const { shown, outlook } = page(models, steps)
+      return { sentence: outlook.text.match(/asi ([\d,]+ mm)/)?.[1], row: formatRainAmount(dayOutlook(shown, NOW, ZONE).amount!), shown }
+    }
+
+    it('when the models spread it over ten minutes the radar calls dry', () => {
+      // A storm due at 9:00: the steps before it had 2 to 6 % and still 0.4 to 0.95 mm each.
+      const steps = nowcast(RAIN_FROM_NINE).map((step, index) => ({ ...step, mm: index < 4 ? 0.7 : 1.5 }))
+      const { sentence, row, shown } = amounts(rainDay(0, [4, 9, 9, 3]), steps)
+      expect(sentence).toBe(row)
+      expect(shown.hours[0]).toMatchObject({ precipMm: 0, rain: 'dry' })
+    })
+
+    it('whatever the chances are and wherever the rain begins', () => {
+      let compared = 0
+      for (const chance of [35, 45, 60, 75, 95])
+        for (const from of [1, 2, 4, 6, 9])
+          for (const mm of [0.13, 0.7, 2.3])
+            for (const trace of [0, 0.15]) {
+              const models = rainDay(1, [2, 2, 2, 2, 2].map((amount) => amount * mm), trace)
+              const steps = nowcast(Array.from({ length: 12 }, (_, index) => (index >= from ? chance : 4)), mm * 2)
+              const { sentence, row } = amounts(models, steps)
+              // Little or doubtful rain gets no amount in the sentence.
+              if (!sentence) continue
+              expect(sentence, JSON.stringify({ chance, from, mm, trace })).toBe(row)
+              compared += 1
+            }
+      expect(compared).toBeGreaterThan(60)
+    })
+
+    it('in the opened day too, with the part that is over set apart', () => {
+      const { sentence, row, shown } = amounts(rainDay(0, [3, 3, 3]), nowcast(Array(12).fill(90), 3))
+      const { total, past } = dayRainTotal(shown, NOW)!
+      expect([sentence, formatRainAmount(total - past)]).toEqual([row, row])
+      expect(past).toBeCloseTo(1)
+    })
   })
 
   it('leaves an hour alone that the nowcast took from the hourly forecast', () => {

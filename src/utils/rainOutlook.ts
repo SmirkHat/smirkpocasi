@@ -1,6 +1,6 @@
 import type { HourlyPoint } from './hourlyForecast';
 import { DEFAULT_TIME_ZONE, WET_HOUR_MM, dayKey } from './hourlyForecast';
-import { formatClock, formatDecimal, hourOfDay } from './formatters';
+import { formatClock, formatRainAmount, hourOfDay } from './formatters';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -75,6 +75,8 @@ type Spell = {
   start: Date;
   end: Date;
   steps: RainStep[];
+  /** The steps of the spell and the traces next to it. */
+  counted: RainStep[];
   totalMm: number;
   peakMmPerHour: number;
   probability: number | null;
@@ -236,6 +238,23 @@ function maxProbability(steps: RainStep[]) {
   return known.length ? Math.max(...known) : null;
 }
 
+function sumMm(steps: RainStep[]) {
+  return steps.reduce((sum, step) => sum + (step.mm ?? 0), 0);
+}
+
+/**
+ * A spell with the traces right before and after it. They are too little to name, but the strip and the row of the day
+ * count them, and the same rain must not have two amounts on one page.
+ */
+function withTraces(steps: RainStep[], [first, last]: [number, number], next = steps.length) {
+  const isTrace = (index: number) => (steps[index].mm ?? 0) > 0 && !isWet(steps[index]);
+  let from = first;
+  let to = last;
+  while (from > 0 && isTrace(from - 1)) from -= 1;
+  while (to + 1 < next && isTrace(to + 1)) to += 1;
+  return steps.slice(from, to + 1);
+}
+
 function findSpells(steps: RainStep[]): Spell[] {
   const ranges: Array<[first: number, last: number]> = [];
   steps.forEach((step, index) => {
@@ -245,13 +264,15 @@ function findSpells(steps: RainStep[]): Spell[] {
     else ranges.push([index, index]);
   });
 
-  return ranges.map(([first, last]) => {
+  return ranges.map(([first, last], index) => {
     const spellSteps = steps.slice(first, last + 1);
+    const counted = withTraces(steps, [first, last], ranges[index + 1]?.[0]);
     return {
       start: steps[first].time,
       end: new Date(stepEnd(steps[last])),
       steps: spellSteps,
-      totalMm: spellSteps.reduce((sum, step) => sum + (step.mm ?? 0), 0),
+      counted,
+      totalMm: sumMm(counted),
       peakMmPerHour: Math.max(...spellSteps.map(mmPerHour)),
       probability: maxProbability(spellSteps),
       openEnded: last === steps.length - 1,
@@ -347,7 +368,7 @@ function clockWords(now: number, timeZone: string) {
 /** Snowfall is reported as melted water, which nobody expects when reading about snow. */
 function amountText(spell: Spell, minMm = 1) {
   if (spell.totalMm < minMm || spellKind(spell.steps) === 'snow') return null;
-  return `asi ${formatDecimal(spell.totalMm, 0)} mm`;
+  return `asi ${formatRainAmount(spell.totalMm)}`;
 }
 
 function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
@@ -428,7 +449,7 @@ function describeDoubt(covered: RainStep[], next: Spell | undefined, words: Retu
   if (!next) return { text: `${soon}.`, unsure: true };
   if (next.start.getTime() <= stepEnd(covered.at(-1)!) + MAX_PAUSE_MS) {
     const known = isConfirmed(next);
-    const totalMm = covered.reduce((sum, step) => sum + (step.mm ?? 0), next.totalMm);
+    const totalMm = sumMm([...new Set([...covered, ...next.counted])]);
     return { text: `${soon}${known ? endAndAmount({ ...next, totalMm }, words, kind) : '.'}`, unsure: !known };
   }
   const then = describeSpell(next, words);

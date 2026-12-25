@@ -35,6 +35,11 @@ export function formatPressure(value) {
   return value === null || value === undefined ? '—' : `${Math.round(value)} hPa`;
 }
 
+/** Rain of a spell or a day. Whole millimetres would make 2 mm of the 1,5 mm that the opened day shows. */
+export function formatRainAmount(mm: number) {
+  return `${formatDecimal(mm, mm < 9.95 ? 1 : 0, { trim: true })} mm`;
+}
+
 export function formatPrecipitation(value) {
   return value === null || value === undefined ? '—' : `${formatDecimal(value)} mm`;
 }

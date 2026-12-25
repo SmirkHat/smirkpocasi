@@ -129,7 +129,7 @@ describe('rainOutlook without rain', () => {
 
 describe('rainOutlook with rain ahead', () => {
   it('gives the start, the end and the amount', () => {
-    expect(text(hours(spell(6, [1.2, 3, 0.4])))).toBe('Déšť zhruba od 14:00 do 17:00, asi 5 mm.')
+    expect(text(hours(spell(6, [1.2, 3, 0.4])))).toBe('Déšť zhruba od 14:00 do 17:00, asi 4,6 mm.')
   })
 
   it('names one hour as a point in time and leaves tiny amounts out', () => {
@@ -204,7 +204,7 @@ describe('rainOutlook with a short-range source in front', () => {
     const start = (probability: number) => text(joinRainSteps(nowcast([0, 0, ...Array(10).fill(1)], probability), later))
     expect(start(29)).not.toContain('8:40')
     // An unsure start of rain that the hourly forecast is sure about still has an end and an amount.
-    const rest = 'pršet, přestat by mělo kolem 12:00. Spadne asi 7 mm.'
+    const rest = 'pršet, přestat by mělo kolem 12:00. Spadne asi 6,7 mm.'
     expect(start(45)).toBe(`V příštích dvou hodinách může začít ${rest}`)
     expect(start(59)).toBe(`V příštích dvou hodinách může začít ${rest}`)
     expect(start(60)).toBe(`Kolem 8:40 začne nejspíš ${rest}`)
@@ -277,7 +277,7 @@ describe('rainOutlook with a short-range source in front', () => {
     // 25 % for a whole hour is worth a mention, 25 % for ten minutes is not.
     const steps = joinRainSteps(nowcast([0, 0, 0, 0, 0], 2), hours(spell(1, [1, 1], { probability: 25 })))
     expect(steps[5]).toMatchObject({ minutes: 50, restOfHour: true })
-    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:00 do 11:00, asi 2 mm.')
+    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:00 do 11:00, asi 1,8 mm.')
   })
 
   it('does not warn about a step that has already passed', () => {
@@ -337,7 +337,7 @@ describe('rainOutlook while it rains', () => {
 
   it('takes the end from the hourly forecast otherwise', () => {
     const steps = joinRainSteps(nowcast([2, 2, 2, 2]), hours(spell(0, [1, 2, 1])))
-    expect(text(steps, 'raining')).toBe('Prší, přestat by mělo kolem 11:00. Ještě spadne asi 4 mm.')
+    expect(text(steps, 'raining')).toBe('Prší, přestat by mělo kolem 11:00. Ještě spadne asi 4,3 mm.')
   })
 
   it('believes the gauge when the forecast knows nothing about the rain', () => {

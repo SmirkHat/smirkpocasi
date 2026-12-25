@@ -38,8 +38,8 @@ function words(models: ForecastDay, nowcast: RainStep[] = [], wetHour = 4) {
 describe('the word for rain', () => {
   // 1.8 mm an hour for four hours, 7 mm together, was called "Mrholení".
   it.each([
-    { mm: 0.3, hour: 'Mrholení', row: 'Mrholení odpoledne', sentence: 'Mrholení zhruba od 12:00 do 16:00, asi 1 mm.' },
-    { mm: 1.8, hour: 'Slabý déšť', row: 'Déšť odpoledne', sentence: 'Slabý déšť zhruba od 12:00 do 16:00, asi 7 mm.' },
+    { mm: 0.3, hour: 'Mrholení', row: 'Mrholení odpoledne', sentence: 'Mrholení zhruba od 12:00 do 16:00, asi 1,2 mm.' },
+    { mm: 1.8, hour: 'Slabý déšť', row: 'Déšť odpoledne', sentence: 'Slabý déšť zhruba od 12:00 do 16:00, asi 7,2 mm.' },
     { mm: 3, hour: 'Déšť', row: 'Déšť odpoledne', sentence: 'Déšť zhruba od 12:00 do 16:00, asi 12 mm.' },
     { mm: 9, hour: 'Silný déšť', row: 'Silný déšť odpoledne', sentence: 'Silný déšť zhruba od 12:00 do 16:00, asi 36 mm.' },
   ])('follows the amount and not the code of the models at $mm mm/h', ({ mm, hour, row, sentence }) => {
