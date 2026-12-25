@@ -28,7 +28,7 @@ The "nowcast" in Aladin's own answer is the same radar extrapolation, not the mo
 
 ## Limits
 
-- On ČHMÚ's own pictures the weights were checked in one winter week only. There they still beat the forecast, but gave too low chances of light rain: steps given 22 % were wet in 37 %.
+- On ČHMÚ's own pictures the weights were checked in one winter week only, and gave too low chances: steps given 22 % were wet in 42 %. On the same cases OPERA's 22 % meant 21 %, so part of it is the picture and not the week. `CHMI_PICTURE_LOG_ODDS` in `rainNowcast.ts` takes half of the gap back. With it 22 % meant 33 %, 53 % meant 58 % and 75 % meant 76 %. **Fit the weights on ČHMÚ's pictures after the summer of 2027 and remove the constant.**
 - Thunderstorms on ČHMÚ's pictures, snow, and places outside Czechia are not verified.
 - The archived hourly forecast is fresher than what a visitor gets. With the ICON-D2 run really available, the scores on 14 rainy days did not change.
 - After a change of the hourly rain consensus, or of `ECHO_FEATURES`, the weights have to be fitted again.

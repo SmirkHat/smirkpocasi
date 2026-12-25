@@ -58,6 +58,14 @@ const BLEND = [
   { until: 120, bias: -5.776, echo: [1.209, -0.985, 0.335, 1.988], amount: 0.479, chance: 3.658, radarMm: 0.02, modelMm: 0.9 },
 ]
 
+/**
+ * Added to the log-odds of every step, because BLEND was fitted on OPERA radar and ČHMÚ's pictures show less echo for
+ * the same rain: on the same cases a chance of 22 % meant 21 % with OPERA and 33 % with ČHMÚ. An independent check on
+ * 18-24 December 2026 (99 gauges, about three episodes, all winter) asked for 1.0 in total and 0.6 to 1.9 on single
+ * days; half of it is taken. **Fit BLEND on ČHMÚ's own pictures after the summer of 2027 and remove this.**
+ */
+const CHMI_PICTURE_LOG_ODDS = 0.5
+
 function blendFor(step: number) {
   return BLEND.find(({ until }) => (step + 1) * STEP_MINUTES <= until)
 }
@@ -141,7 +149,7 @@ export function rainNowcast(radar: RadarRain | null | undefined, hours: RainHour
       continue
     }
 
-    const logOdds = echo.logOdds + modelLogOdds(blend, hour.precipMm, hour.precipProb)
+    const logOdds = echo.logOdds + modelLogOdds(blend, hour.precipMm, hour.precipProb) + CHMI_PICTURE_LOG_ODDS
     const mmPerHour = blend.radarMm * echo.mmPerHour + blend.modelMm * hour.precipMm
     steps.push({
       time: new Date(start),
