@@ -120,6 +120,17 @@ describe('foreign gauges', () => {
     expect(payload.profiles[0]).toMatchObject({ floodLevel: null, spaPct: 105, fillReference: 'MHW', spa1: null })
   })
 
+  it('credits IMGW word for word as its terms demand, and only where a Polish gauge is shown', async () => {
+    const gauge = { id_stacji: '150180060', stacja: 'Chałupki', rzeka: 'Odra', lat: '49.9213', lon: '18.3275', stan_wody: '148', stan_wody_data_pomiaru: '2026-12-24 22:00:00' }
+    const withPoland = await hydroAt(49.92, 18.33, (url) => (url.includes('imgw.pl') ? [gauge] : czechFeeds(POINTS)(url)))
+    expect(withPoland.profiles.map((station: { name: string }) => station.name)).toContain('Chałupki')
+    expect(withPoland.attribution).toContain('IMGW-PIB. Źródłem pochodzenia danych jest Instytut Meteorologii i Gospodarki Wodnej – Państwowy Instytut Badawczy.')
+    expect(withPoland.attribution).toContain('Dane Instytutu Meteorologii i Gospodarki Wodnej – Państwowego Instytutu Badawczego zostały przetworzone.')
+
+    const czechOnly = await hydroAt(50.48, 14.93, czechFeeds(POINTS))
+    expect(czechOnly.attribution).not.toMatch(/IMGW|Instytut/)
+  })
+
   it('reads the water level sensor of Irish stations, not their battery voltage', async () => {
     const feature = (sensor_ref: string, value: string) => ({
       geometry: { coordinates: [-7.57, 54.84] },

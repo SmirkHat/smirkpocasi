@@ -1,4 +1,5 @@
 import STATIONS from '../data/imgw-stations.json';
+import { IMGW_CREDIT } from '../src/config/imgwCredit';
 const SYNOP_URL = 'https://danepubliczne.imgw.pl/api/data/synop';
 
 let synopCache = null;
@@ -80,7 +81,7 @@ export default async function handler(req, res) {
         // `suma_opadu` is a total over many hours: all 62 stations reported the same amount an hour later.
         precipitation: null,
       },
-      attribution: 'IMGW-PIB dane publiczne',
+      attribution: IMGW_CREDIT,
     });
   } catch (error) {
     return res.status(502).json({ error: 'IMGW data jsou nedostupná.', detail: error.message });

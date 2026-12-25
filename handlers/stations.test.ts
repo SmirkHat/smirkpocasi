@@ -51,6 +51,7 @@ describe('station rain', () => {
     const body = await answer(imgw, 50.434, 16.617, () => POLISH_STATIONS)
     const source = publicSource({ id: 'imgw' }, normalizeNeighborStation(body), 'ok')
     expect(source.temperature).toBe(5.3)
+    expect(source.attribution).toMatch(/^Źródłem pochodzenia danych jest Instytut .* zostały przetworzone\.$/)
     expect(buildCurrentRain([source], NOW).state).toBe('unknown')
   })
 
