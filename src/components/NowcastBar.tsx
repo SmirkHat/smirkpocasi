@@ -11,11 +11,12 @@ export default function NowcastBar({ steps, source, now, isRaining, timeZone }: 
   timeZone?: string;
 }) {
   const ahead = steps
-    .filter((step) => step.time.getTime() + step.minutes * 60_000 > now)
+    // Hours too cold for the radar come from the hourly forecast, which the strip shows already.
+    .filter((step) => !step.restOfHour && step.time.getTime() + step.minutes * 60_000 > now)
     // The bars follow the sentence, which calls an unlikely step dry, and the one in progress when it is not raining.
-    .map((step, index) => (isWet(step) && (index > 0 || isRaining) ? step : { ...step, mm: 0 }));
-  // The first step is in progress and may be all but over.
-  if (!ahead.slice(1).some(isWet)) return null;
+    .map((step) => (isWet(step) && (isRaining || step.time.getTime() > now) ? step : { ...step, mm: 0 }));
+  // The step in progress may be all but over.
+  if (!ahead.some((step) => step.time.getTime() > now && isWet(step))) return null;
 
   return (
     <div className="mt-4">

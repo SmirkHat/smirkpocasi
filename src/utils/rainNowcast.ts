@@ -28,6 +28,8 @@ export type RainNowcastStep = {
    * Smaller than the chance for a whole hour around it, so the two need different limits.
    */
   probability: number
+  /** Taken over from the hourly forecast: amount and chance belong to its hour, not to a radar step. */
+  restOfHour?: boolean
 }
 
 /** Parts of the surroundings covered by echo of at least `dbz`; the weights in BLEND follow this order. */
@@ -71,15 +73,50 @@ function modelLogOdds(blend: (typeof BLEND)[number], mm: number, chance: number)
   return blend.amount * Math.log(Math.max(mm, SMALLEST_AMOUNT_MM) / SMALLEST_AMOUNT_MM) + (blend.chance * chance) / 100
 }
 
-type RainHour = Pick<HourlyPoint, 'time' | 'precipMm' | 'precipProb'>
+type RainHour = Pick<HourlyPoint, 'time' | 'precipMm' | 'precipProb'> & Partial<Pick<HourlyPoint, 'temperature'>>
+
+/**
+ * °C. All evaluated cases were warmer. Up to here light snow is so faint on the radar that a dry picture proves
+ * nothing, and the blend announced heavy snowfall an hour and a half late.
+ */
+const RADAR_SEES_ABOVE = 2
+
+function isTooCold(hour: RainHour) {
+  return hour.temperature != null && hour.temperature <= RADAR_SEES_ABOVE
+}
 
 function hourWithRainAt(hours: RainHour[], time: number) {
   return hours.find((hour) => hour.time.getTime() <= time && time < hour.time.getTime() + HOUR_MS)
 }
 
+/** The hourly forecast from `from` to `to`, cut at full hours. */
+function hourlySteps(hours: RainHour[], from: number, to: number): RainNowcastStep[] {
+  return hours.flatMap((hour) => {
+    const start = Math.max(from, hour.time.getTime())
+    const minutes = (Math.min(to, hour.time.getTime() + HOUR_MS) - start) / MINUTE_MS
+    if (minutes <= 0) return []
+    return [{ time: new Date(start), minutes, mm: (hour.precipMm! * minutes) / 60, probability: hour.precipProb!, restOfHour: true }]
+  })
+}
+
+/**
+ * Keeps the radar out of the cold hours. The source changes once at most, even when the temperature crosses the limit
+ * back and forth, because rain would stop and start again in the sentence with every change.
+ */
+function onlyWhereRadarSees(steps: RainNowcastStep[], hours: RainHour[]) {
+  const isCold = steps.map((step) => isTooCold(hourWithRainAt(hours, step.time.getTime() + STEP_MS / 2)!))
+  const firstCold = isCold.indexOf(true)
+  if (firstCold < 0) return steps
+  if (firstCold > 0) return steps.slice(0, firstCold)
+
+  const warm = steps.slice(isCold.lastIndexOf(true) + 1)
+  return warm.length ? [...hourlySteps(hours, steps[0].time.getTime(), warm[0].time.getTime()), ...warm] : []
+}
+
 /**
  * Rain in ten-minute steps for up to two hours, from radar and the hourly forecast together, which was better than
- * either alone at every distance ahead. Empty without a fresh picture; it ends where one of the two sources does.
+ * either alone at every distance ahead. Empty without a fresh picture; it ends where one of the two sources does, and
+ * hours too cold for the radar are left to the forecast.
  */
 export function rainNowcast(radar: RadarRain | null | undefined, hours: RainHour[], now: number): RainNowcastStep[] {
   const observedAt = Date.parse(radar?.observedAt ?? '')
@@ -105,5 +142,5 @@ export function rainNowcast(radar: RadarRain | null | undefined, hours: RainHour
       probability: 100 / (1 + Math.exp(-logOdds)),
     })
   }
-  return steps
+  return onlyWhereRadarSees(steps, hours)
 }
