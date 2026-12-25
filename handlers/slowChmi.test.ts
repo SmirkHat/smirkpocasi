@@ -78,6 +78,16 @@ describe('/api/home while ČHMÚ is slow', () => {
     expect(rest).toEqual([])
   })
 
+  it('is still incomplete while ČHMÚ is on its way when the warnings are down, and complete after the follow-up', async () => {
+    const ask = await startServer(() => 4 * SECOND)
+    const sources = fetch
+    vi.stubGlobal('fetch', async (url: string) => (url.includes('vystrahy-cr.chmi.cz') ? new Response('', { status: 503 }) : sources(url)))
+    const [first, second] = await visit(ask, 10)
+    expect(first).toEqual({ at: 3, stations: null, partial: true, missing: true, cacheControl: 'no-store' })
+    // Kept as long as the failed warnings are remembered, not for the usual 90 s.
+    expect(second).toMatchObject({ stations: 5, partial: false, missing: false, cacheControl: expect.stringMatching(/^public, s-maxage=4\d$/) })
+  })
+
   it('takes the service that answers first when the other one hangs', async () => {
     const [mapOnly] = await visit(await startServer(() => 0, () => 'never'), 10)
     expect(mapOnly).toMatchObject({ stations: 5, partial: false })

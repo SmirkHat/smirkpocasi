@@ -46,7 +46,7 @@ async function image(file: string) {
 beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers({ now: at('10:18:00') })
-  png ??= palettePng(() => 0)
+  png = palettePng(() => 0)
   downloads = []
   publishedAfter = 5
   vi.stubGlobal('fetch', async (url: string) => serve(url))
@@ -62,6 +62,23 @@ describe('ČHMÚ radar files', () => {
     const { chmiRadarFrames } = await import('../../handlers/chmi-radar')
     const { radarRainAhead, radarRainNow } = await import('./radarRain')
     await Promise.all([chmiRadarFrames.current(), radarRainNow(50, 14), radarRainAhead(50, 14)])
+    expect(downloads.sort()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
+  })
+
+  it.each(['the radar page', 'the rain at a place'])('serve the other one as well when %s asks first', async (first) => {
+    png = palettePng(() => 5)
+    const { chmiRadarFrames } = await import('../../handlers/chmi-radar')
+    const { radarRainAhead, radarRainNow } = await import('./radarRain')
+    const askForMap = async () => {
+      const frames = await chmiRadarFrames.current()
+      expect(frames.filter(({ type }) => type === 'nowcast')).toHaveLength(6)
+      for (const { file } of frames.slice(-7)) expect(await image(file)).toBe(200)
+    }
+    const askForRain = async () => {
+      expect(await radarRainNow(50, 14)).toEqual({ observedAt: '2026-12-25T10:15:00.000Z', raining: true })
+      expect((await radarRainAhead(50, 14))!.steps.slice(0, 6).every(({ mmPerHour }) => mmPerHour > 0)).toBe(true)
+    }
+    for (const ask of first === 'the radar page' ? [askForMap, askForRain] : [askForRain, askForMap]) await ask()
     expect(downloads.sort()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
   })
 
