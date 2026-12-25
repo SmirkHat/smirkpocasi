@@ -58,7 +58,7 @@ function NoticeBanner({ variant, children }: { variant: 'error' | 'warning'; chi
     <div
       role="alert"
       className={cn(
-        'mx-2 mb-1.5 rounded-lg border px-3 py-2 text-xs leading-snug',
+        'motion-panel mx-2 mb-1.5 rounded-lg border px-3 py-2 text-xs leading-snug',
         variant === 'error'
           ? 'border-destructive/40 bg-destructive/10 text-destructive-foreground'
           : 'border-warning/40 bg-warning/10 text-warning-foreground',
@@ -313,7 +313,7 @@ export default function LocationPickerDialog({
       return (
         <div
           key={rowKey}
-          className="flex min-h-11 items-center justify-between gap-3 rounded-lg bg-background px-3 py-1.5"
+          className="motion-fade flex min-h-11 items-center justify-between gap-3 rounded-lg bg-background px-3 py-1.5"
           role="status"
         >
           <span className="min-w-0 truncate text-sm text-muted-foreground">{placeName} odebráno</span>
@@ -348,7 +348,7 @@ export default function LocationPickerDialog({
         key={rowKey}
         ref={registerOptionRef(itemKey)}
         className={cn(
-          'flex min-h-11 items-center gap-1 rounded-lg pr-1',
+          'flex min-h-11 items-center gap-1 rounded-lg pr-1 transition-colors duration-(--t-fast) ease-(--ease-out)',
           highlighted && 'bg-accent text-accent-foreground',
           !highlighted && 'hover:bg-foreground/7',
         )}
@@ -425,7 +425,7 @@ export default function LocationPickerDialog({
         role="option"
         aria-selected={highlighted}
         className={cn(
-          'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          'flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           highlighted ? 'bg-accent text-accent-foreground' : 'hover:bg-foreground/7',
         )}
         onMouseEnter={() => setActiveIndex(optionIndex)}
@@ -470,7 +470,7 @@ export default function LocationPickerDialog({
       >
         <DialogTitle className="sr-only">Výběr místa</DialogTitle>
 
-        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 focus-within:border-primary">
+        <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 transition-[border-color] duration-(--t-fast) ease-(--ease-out) focus-within:border-primary">
           <HiMagnifyingGlass className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             ref={searchRef}
@@ -562,7 +562,7 @@ export default function LocationPickerDialog({
             {hasSavedSection && hasRemoteSection ? <div className="my-2 h-px bg-border" role="separator" /> : null}
 
             {hasRemoteSection ? (
-              <div role="group" aria-label="Návrhy">
+              <div role="group" aria-label="Návrhy" className="motion-fade">
                 <div className="flex items-center justify-between px-2.5 pb-1">
                   <p className="text-xs font-medium text-muted-foreground">Návrhy</p>
                   {loading ? <span className="text-xs text-muted-foreground">Hledám…</span> : null}
@@ -580,7 +580,7 @@ export default function LocationPickerDialog({
             ) : null}
 
             {showEmptySearch ? (
-              <div className="px-3 py-8 text-center">
+              <div className="motion-fade px-3 py-8 text-center">
                 <p className="text-sm font-medium text-foreground">Nic nenalezeno</p>
                 <p className="mt-1 text-xs text-muted-foreground">Zkus kratší název nebo bez přívlastků.</p>
               </div>

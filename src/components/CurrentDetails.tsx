@@ -187,7 +187,7 @@ export default function CurrentDetails({
               <>
                 {formatWind(windSpeed)}
                 {wind ? (
-                  <ArrowUp className="mb-0.5 ml-1.5 inline size-4.5 text-primary" strokeWidth={2.5} style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
+                  <ArrowUp className="mb-0.5 ml-1.5 inline size-4.5 text-primary transition-transform duration-(--t-slow) ease-(--ease-out)" strokeWidth={2.5} style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
                 ) : null}
               </>
             }

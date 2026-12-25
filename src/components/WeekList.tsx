@@ -59,7 +59,7 @@ function DegreeBar({ day, scale }: { day: DayOutlook; scale: Scale }) {
   const cells = Array.from({ length: Math.round(day.tempMax) - min + 1 }, (_, index) => min + index);
   const share = (degrees: number) => `${((degrees / scale.degrees) * 100).toFixed(2)}%`;
   return (
-    <span className="flex h-full" style={{ marginLeft: share(min - scale.from), width: share(cells.length) }}>
+    <span className="flex h-full transition-[margin-left,width] duration-(--t-base) ease-(--ease-out)" style={{ marginLeft: share(min - scale.from), width: share(cells.length) }}>
       {cells.map((degrees) => <span key={degrees} className="flex-1" style={{ backgroundColor: temperatureColor(degrees) }} />)}
     </span>
   );
@@ -125,10 +125,10 @@ function DayRow({ id, outlook, label, night, scale, open, onToggle, children }: 
           {isKnown ? <info.Icon className="size-8" aria-hidden="true" /> : <span />}
           <RainCell probability={outlook.probability} amount={outlook.amount} />
           <TemperatureRange day={outlook} scale={scale} />
-          <ChevronDown className={cn('size-4 text-muted-foreground sm:size-5', open && 'rotate-180')} aria-hidden="true" />
+          <ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) sm:size-5', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </h3>
-      {open ? <div id={panelId} className="pt-1 pb-4">{children}</div> : null}
+      {open ? <div id={panelId} className="motion-panel pt-1 pb-4">{children}</div> : null}
     </li>
   );
 }

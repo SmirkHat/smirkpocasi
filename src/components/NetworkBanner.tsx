@@ -25,7 +25,7 @@ export function NetworkBanner() {
 
   if (!online) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
+      <div className="motion-panel mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="warning">
           <WifiOff aria-hidden="true" />
           <AlertTitle>Bez připojení k internetu</AlertTitle>
@@ -37,7 +37,7 @@ export function NetworkBanner() {
 
   if (showBack) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
+      <div className="motion-panel mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="success">
           <Wifi aria-hidden="true" />
           <AlertTitle>Připojení je zpět</AlertTitle>

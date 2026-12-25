@@ -18,7 +18,12 @@ export function DialogPopup({
   const isTop = placement === 'top'
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Backdrop className={cn('fixed inset-0 z-50', isTop ? 'bg-black/50' : 'bg-black/70')} />
+      <DialogPrimitive.Backdrop
+        className={cn(
+          'fixed inset-0 z-50 transition-opacity duration-(--t-base) ease-(--ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0',
+          isTop ? 'bg-black/50' : 'bg-black/70',
+        )}
+      />
       <DialogPrimitive.Viewport
         className={cn(
           'fixed inset-0 z-50',
@@ -30,10 +35,10 @@ export function DialogPopup({
         <DialogPrimitive.Popup
           data-slot="dialog-popup"
           className={cn(
-            'relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none',
+            'relative flex max-h-full min-h-0 w-full min-w-0 flex-col bg-popover text-popover-foreground outline-none transition-[opacity,transform] duration-(--t-base) ease-(--ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0',
             isTop
-              ? 'max-h-[min(32rem,calc(100dvh-1.5rem))] max-w-md overflow-hidden rounded-xl border border-border sm:max-h-[min(34rem,calc(100dvh-5rem))]'
-              : 'row-start-2 max-w-lg max-sm:max-w-none sm:rounded-2xl',
+              ? 'max-h-[min(32rem,calc(100dvh-1.5rem))] max-w-md origin-top overflow-hidden rounded-xl border border-border data-ending-style:-translate-y-1.5 data-ending-style:scale-[0.98] data-starting-style:-translate-y-2 data-starting-style:scale-[0.98] sm:max-h-[min(34rem,calc(100dvh-5rem))]'
+              : 'row-start-2 max-w-lg origin-bottom data-ending-style:translate-y-2 data-ending-style:scale-[0.98] data-starting-style:translate-y-3 data-starting-style:scale-[0.98] max-sm:max-w-none sm:rounded-2xl',
             className,
           )}
           {...props}

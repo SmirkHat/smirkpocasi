@@ -19,7 +19,7 @@ export default function NowcastBar({ steps, source, now, isRaining, timeZone }: 
   if (!ahead.some((step) => step.time.getTime() > now && isWet(step))) return null;
 
   return (
-    <div className="mt-4">
+    <div className="motion-panel mt-4">
       <h3 className="mb-1 text-sm font-semibold">
         Srážky v nejbližší době <span className="font-normal text-muted-foreground">(mm/h, {source})</span>
       </h3>

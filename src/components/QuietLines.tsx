@@ -15,7 +15,7 @@ const LINE_CLASS = 'flex items-center gap-2.5 leading-snug text-pretty'
 
 function Details({ rows = [], text, quote, credit }: QuietDetails) {
   return (
-    <div className="mt-2 mb-1 ml-7.5 flex flex-col gap-2 border-l border-border pl-3 text-sm text-pretty">
+    <div className="mt-2 mb-1 ml-7.5 flex flex-col gap-2 border-l border-border pl-3 text-sm text-pretty group-open:motion-panel">
       {rows.length ? (
         <ul className="flex flex-col gap-1.5">
           {rows.map(({ name, note, value }) => (
@@ -48,7 +48,7 @@ function Line({ kind, text, details }: QuietLine) {
         <summary className={cn(LINE_CLASS, 'press-row min-h-11 list-none hover:no-underline [&::-webkit-details-marker]:hidden')}>
           {icon}
           <span className="min-w-0">{text}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) group-open:rotate-180" aria-hidden="true" />
         </summary>
         <Details {...details} />
       </details>

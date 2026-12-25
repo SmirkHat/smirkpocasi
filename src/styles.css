@@ -145,6 +145,12 @@
   --code-foreground: var(--foreground);
   --code-highlight: #2a2a2a;
   --radius: 0.75rem;
+  /* Compositor-only motion: snappy deceleration, zero mushy bounce, zero flashing. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  --t-fast: 130ms;
+  --t-base: 210ms;
+  --t-slow: 340ms;
 }
 
 * {
@@ -266,6 +272,7 @@ input {
   border-bottom-color: var(--border);
   background: transparent;
   color: var(--foreground);
+  transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
 }
 
 @media (pointer: coarse) {
@@ -322,16 +329,53 @@ input {
   padding-inline: --spacing(2);
   width: calc(100% + --spacing(4));
   border-radius: var(--radius-lg);
+  transition:
+    background-color var(--t-fast) var(--ease-out),
+    color var(--t-fast) var(--ease-out),
+    transform var(--t-fast) var(--ease-out);
   @variant hover {
     background-color: --alpha(var(--foreground) / 7%);
   }
   &:active {
     background-color: --alpha(var(--foreground) / 14%);
+    transform: scale(0.99);
   }
   &:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
+}
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes motion-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@utility motion-fade {
+  animation: motion-fade-in var(--t-base) var(--ease-out) both;
+}
+
+@utility motion-panel {
+  animation: motion-panel-in var(--t-base) var(--ease-out) both;
+}
+
+@utility motion-rise {
+  animation: motion-rise-in var(--t-base) var(--ease-out) both;
 }
 
 /* Without support the list would stand open and empty under every value. */
@@ -353,9 +397,23 @@ input {
   border-radius: var(--radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.97);
+  transition:
+    opacity var(--t-base) var(--ease-out),
+    transform var(--t-base) var(--ease-out),
+    display var(--t-base) allow-discrete,
+    overlay var(--t-base) allow-discrete;
 
   &:popover-open {
     display: flex;
+    opacity: 1;
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
   }
 
   /* Under the button or above it, wherever there is more room, and never past the edge of the screen. */
@@ -411,6 +469,20 @@ input {
   }
   a.underline {
     text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+    transition:
+      color var(--t-fast) var(--ease-out),
+      text-decoration-color var(--t-fast) var(--ease-out),
+      opacity var(--t-fast) var(--ease-out);
+  }
+  button:not(:disabled),
+  [role="tab"]:not([data-disabled]),
+  [role="switch"]:not([data-disabled]) {
+    transition:
+      background-color var(--t-fast) var(--ease-out),
+      border-color var(--t-fast) var(--ease-out),
+      color var(--t-fast) var(--ease-out),
+      opacity var(--t-fast) var(--ease-out),
+      transform var(--t-fast) var(--ease-out);
   }
   @media (hover: hover) {
     a.underline:hover {
@@ -425,6 +497,17 @@ input {
   button:active:not(:disabled),
   a[href]:active,
   [role="tab"]:active {
-    opacity: 0.65;
+    opacity: 0.72;
+  }
+  /* Smooth colour/size changes inside the SVG weather icons without stalling first paint. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

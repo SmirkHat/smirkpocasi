@@ -106,7 +106,7 @@ export function FieldSources({
         popoverTarget={id}
         aria-haspopup="dialog"
         className={cn(
-          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none hover:bg-foreground/7 hover:text-foreground active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
+          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 hover:text-foreground active:scale-[0.97] active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
           className,
         )}
         style={{ anchorName: anchor } as CSSProperties}

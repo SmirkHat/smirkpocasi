@@ -382,7 +382,7 @@ export default function RadarMap({ location, fullscreen = false }) {
   );
 
   const map = (
-    <div className={cn('relative h-full w-full bg-[#0b0f14]', fullscreen && 'radar-fullscreen min-h-0 flex-1')}>
+    <div className={cn('motion-fade relative h-full w-full bg-[#0b0f14]', fullscreen && 'radar-fullscreen min-h-0 flex-1')}>
       <MapContainer
         center={center}
         zoom={initialZoom}
@@ -394,7 +394,7 @@ export default function RadarMap({ location, fullscreen = false }) {
         doubleClickZoom={fullscreen}
         boxZoom={fullscreen}
         keyboard={fullscreen}
-        fadeAnimation={false}
+        fadeAnimation={mapMotion}
         zoomAnimation={mapMotion}
         inertia={mapMotion}
         zoomControl={false}

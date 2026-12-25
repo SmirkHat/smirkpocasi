@@ -151,7 +151,7 @@ export default function NextHours({
           {/* The reading of the touched hour takes over the day names, so nothing below it moves. */}
           <div className="relative h-7 text-sm leading-7">
             {activeHour ? (
-              <p className="truncate tabular-nums">
+              <p key={activeHour.key} className="motion-fade truncate tabular-nums">
                 <span className="font-semibold">{formatHour(activeHour.time, timeZone)}</span> {hourText(activeHour)}
               </p>
             ) : (
@@ -177,7 +177,10 @@ export default function NextHours({
               {hours.map((hour, index) => (
                 <span
                   key={hour.key}
-                  className={cn('min-w-0 flex-1', hour.temperature == null && 'bg-foreground/15')}
+                  className={cn(
+                    'min-w-0 flex-1 transition-[height,background-color] duration-(--t-base) ease-(--ease-out)',
+                    hour.temperature == null && 'bg-foreground/15',
+                  )}
                   style={
                     hour.temperature == null
                       ? { height: '2px' }
@@ -190,7 +193,7 @@ export default function NextHours({
               ))}
             </div>
             {crossesZero ? (
-              <span className="absolute inset-x-0 border-t border-foreground/70" style={{ bottom: percent(height(0)) }}>
+              <span className="absolute inset-x-0 border-t border-foreground/70 transition-[bottom,opacity] duration-(--t-base) ease-(--ease-out)" style={{ bottom: percent(height(0)) }}>
                 <span className="absolute right-1 -translate-y-full bg-background px-1 pb-0.5 text-xs leading-tight">0°</span>
               </span>
             ) : null}
@@ -198,7 +201,7 @@ export default function NextHours({
               hour.temperature == null ? null : (
                 <span
                   key={hour.key}
-                  className={cn('absolute -translate-x-1/2 text-base leading-none font-semibold tabular-nums', labelVisibility(index, count, peak))}
+                  className={cn('absolute -translate-x-1/2 text-base leading-none font-semibold tabular-nums transition-[bottom,opacity] duration-(--t-base) ease-(--ease-out)', labelVisibility(index, count, peak))}
                   style={{ left: labelPosition(index, count), bottom: percent(labelHeight(index)) }}
                 >
                   {/* On its own ground, because the line of zero runs behind it. */}
@@ -214,13 +217,13 @@ export default function NextHours({
                 {hours.map((hour) => (
                   <span key={hour.key} className="flex h-full min-w-0 flex-1">
                     {isWetHour(hour) ? (
-                      <span className={hour.rain === 'unsure' ? 'w-full bg-info/45' : 'w-full bg-info'} style={{ height: percent(rainHeight(hour)) }} />
+                      <span className={cn('w-full transition-[height,background-color] duration-(--t-base) ease-(--ease-out)', hour.rain === 'unsure' ? 'bg-info/45' : 'bg-info')} style={{ height: percent(rainHeight(hour)) }} />
                     ) : null}
                   </span>
                 ))}
               </div>
               <span
-                className="absolute -translate-x-1/2 pt-0.5 text-xs leading-none font-semibold whitespace-nowrap text-info-foreground tabular-nums"
+                className="absolute -translate-x-1/2 pt-0.5 text-xs leading-none font-semibold whitespace-nowrap text-info-foreground tabular-nums transition-[top,left,opacity] duration-(--t-base) ease-(--ease-out)"
                 style={{ left: percent(Math.min(92, Math.max(8, ((peak + 0.5) / count) * 100))), top: percent(rainHeight(hours[peak])) }}
               >
                 {formatDecimal(hours[peak].precipMm)} mm

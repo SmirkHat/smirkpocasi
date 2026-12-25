@@ -178,7 +178,7 @@ function Weather({ location }: { location: any }) {
 
       <div className={cn(PAGE_CLASS, 'max-sm:px-0')}>
         {hasAnswer ? (
-          <div className="mt-2 sm:mt-4">
+          <div className="motion-rise mt-2 sm:mt-4">
             <NerdZone
               consensus={consensus}
               updatedAt={home.weather ? home.updatedAt : null}

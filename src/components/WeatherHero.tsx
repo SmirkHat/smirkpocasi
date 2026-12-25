@@ -43,14 +43,18 @@ function HeroBackdrop({ photo }: { photo?: HeroPhoto }) {
         onError={() => {
           if (thumbnailFailedUrl !== src) setThumbnailFailedUrl(src);
         }}
-        className={loaded ? 'pointer-events-none absolute inset-0 z-0 size-full object-cover object-center opacity-35 mix-blend-luminosity' : 'pointer-events-none absolute inset-0 z-0 size-full opacity-0'}
+        className={
+          loaded
+            ? 'pointer-events-none absolute inset-0 z-0 size-full scale-100 object-cover object-center opacity-35 mix-blend-luminosity transition-[opacity,transform] duration-[420ms] ease-(--ease-out)'
+            : 'pointer-events-none absolute inset-0 z-0 size-full scale-[1.02] object-cover object-center opacity-0 mix-blend-luminosity transition-[opacity,transform] duration-[420ms] ease-(--ease-out)'
+        }
       />
       {loaded && credit ? (
         <a
           href={photo.pageUrl || photo.fileUrl || undefined}
           rel="noreferrer"
           target="_blank"
-          className="absolute top-2.5 right-3 z-2 max-w-[55%] truncate text-[0.6875rem] leading-tight text-(--sky-ink)/75 underline underline-offset-2 hover:text-(--sky-ink) lg:top-auto lg:right-4 lg:bottom-2 lg:max-w-[40%] lg:text-xs"
+          className="motion-fade absolute top-2.5 right-3 z-2 max-w-[55%] truncate text-[0.6875rem] leading-tight text-(--sky-ink)/75 underline underline-offset-2 hover:text-(--sky-ink) lg:top-auto lg:right-4 lg:bottom-2 lg:max-w-[40%] lg:text-xs"
         >
           Foto: {credit}
         </a>
@@ -175,7 +179,7 @@ export default function WeatherHero({
     <section
       aria-label={placeName ? `Počasí pro ${placeName}` : 'Počasí'}
       aria-busy={isWaiting || undefined}
-      className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink)"
+      className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
     >
       <HeroBackdrop photo={photo} />
       <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-5 sm:px-6 lg:px-8 lg:pt-4 lg:pb-8">
@@ -185,7 +189,7 @@ export default function WeatherHero({
             type="button"
             onClick={onPickPlace}
             aria-haspopup="dialog"
-            className="-mx-2 min-h-11 max-w-[calc(100%+--spacing(4))] rounded-lg px-2 text-left text-balance break-words hover:bg-(--sky-ink)/12 active:bg-(--sky-ink)/20 focus-visible:outline-2 focus-visible:outline-(--sky-ink)"
+            className="-mx-2 min-h-11 max-w-[calc(100%+--spacing(4))] rounded-lg px-2 text-left text-balance break-words transition-[background-color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-(--sky-ink)/12 active:scale-[0.985] active:bg-(--sky-ink)/20 focus-visible:outline-2 focus-visible:outline-(--sky-ink)"
           >
             {placeName ?? 'Tvoje poloha'}
             {'\u00a0'}

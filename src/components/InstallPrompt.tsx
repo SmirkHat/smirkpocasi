@@ -83,7 +83,7 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
+    <div className="motion-rise flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
         <p className="mt-0.5 text-xs text-muted-foreground">

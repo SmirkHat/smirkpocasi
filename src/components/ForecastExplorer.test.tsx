@@ -59,7 +59,7 @@ function week(extremes: Array<[number, number]>) {
 }
 
 /** The colours of each day's cells, one for every degree. */
-const bars = (markup: string) => [...markup.matchAll(/<span class="flex h-full"[^>]*>(.*?)<\/span><\/span>/g)].map(([, cells]) => [...cells.matchAll(/background-color:([^"]+)"/g)].map(([, color]) => color))
+const bars = (markup: string) => [...markup.matchAll(/<span class="flex h-full\b[^"]*"[^>]*>(.*?)<\/span><\/span>/g)].map(([, cells]) => [...cells.matchAll(/background-color:([^"]+)"/g)].map(([, color]) => color))
 
 describe('the temperature bars of the week', () => {
   it('give a degree the same colour whatever the rest of the week is like', () => {

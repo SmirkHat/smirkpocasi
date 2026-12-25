@@ -414,7 +414,7 @@ function SourceTableRows({ source }) {
       </TableRow>
       {open ? (
         <TableRow>
-          <TableCell className="whitespace-normal border-t border-border py-3" colSpan={3} id={detailId}>
+          <TableCell className="motion-panel whitespace-normal border-t border-border py-3" colSpan={3} id={detailId}>
             <SourceValuesPanel source={source} />
           </TableCell>
         </TableRow>
@@ -539,7 +539,7 @@ export default function NerdZone({
       </Button>
 
       {open ? (
-        <div id={panelId} className="border-t border-border px-4 py-5">
+        <div id={panelId} className="motion-panel border-t border-border px-4 py-5">
           <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <p className="text-sm text-muted-foreground">
               Předpovědi ze všech zdrojů se skládají do jedné. Aktuální teplotu, vlhkost a rosný bod pak upřesní čerstvá měření z blízkých stanic.

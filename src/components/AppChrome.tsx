@@ -46,7 +46,7 @@ function TopNav({ onSky }: { onSky: boolean }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   return (
-    <header className={cn('sticky top-0 z-40 hidden shrink-0 sm:block', onSky ? 'on-sky bg-(--sky) text-(--sky-ink)' : 'bg-background')}>
+    <header className={cn('sticky top-0 z-40 hidden shrink-0 transition-[background-color,color] duration-(--t-slow) ease-(--ease-out) sm:block', onSky ? 'on-sky bg-(--sky) text-(--sky-ink)' : 'bg-background')}>
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLink />
         <nav aria-label="Hlavní navigace" className="flex items-center gap-1">
@@ -59,7 +59,7 @@ function TopNav({ onSky }: { onSky: boolean }) {
                 aria-current={active ? 'page' : undefined}
                 onClick={(event) => scrollToTopWhenActive(event, active)}
                 className={cn(
-                  'flex h-10 items-center gap-2 rounded-lg px-3 text-sm no-underline hover:bg-foreground/12',
+                  'flex h-10 items-center gap-2 rounded-lg px-3 text-sm no-underline transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/12 active:scale-[0.97]',
                   active ? 'bg-foreground/12 font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -95,7 +95,7 @@ function BottomNav() {
                 scrollToTopWhenActive(event, active)
               }}
               className={cn(
-                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs no-underline hover:bg-foreground/7',
+                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs no-underline transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 active:scale-[0.96]',
                 active ? 'font-semibold text-foreground [&_svg]:text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
               )}
             >
@@ -177,7 +177,7 @@ export function AppPage({
             locationPickerOpen ? (
               <div
                 role="alert"
-                className="fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-popover p-4 text-sm"
+                className="motion-rise fixed inset-x-4 bottom-24 z-50 mx-auto flex max-w-md flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-popover p-4 text-sm"
               >
                 <span>Výběr místa se nepodařilo načíst.</span>
                 <span className="flex gap-2">
