@@ -20,6 +20,12 @@ Czech weights below come from a backtest against 12 ČHMÚ stations over January
 
 ICON-D2 has a second weight, 15, for temperature and rain. It was measured in December 2026 in the mix the home page really has: at weight 5, sixteen open sources dilute ICON to a fifth of the vote, and the consensus trailed ICON alone for the first twelve hours. Wind keeps weight 5, because every increase made it worse on the second day.
 
+### Quota
+
+A request costs `variables / 10` of the 10,000 free calls a day, at least 1, and `daily` counts too ([Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/api-rate-limiting.md)). Every answer carries `X-RateLimit-Cost` and `X-RateLimit-Remaining`. A first visit to Praha costs 25.1 of them in all, measured from that header; it was 31.3 before `NEVER_SENT` in `fetchProvidersServer.ts` listed the fields a model leaves empty.
+
+### Endpoints
+
 Endpoints without `models` are seamless blends, not one model. `/v1/dwd-icon` is ICON-D2 for about 48 h, then ICON-EU, then global. `/v1/meteofrance` is AROME where it exists (west of about 14.7°E, up to about 48 h) and ARPEGE everywhere else. `knmi_seamless`, `dmi_seamless` and `metno_seamless` fall back to ECMWF IFS, and MET Norway has no data over Czechia at all, so it is a pure IFS copy here. A point outside a regional grid gets HTTP 400 `No data is available for this location`, which we report as "out of coverage".
 
 Each row can be treated as a separate model source in the consensus engine, if the endpoint is available for the selected location and returns the required variables.

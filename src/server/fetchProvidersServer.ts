@@ -130,6 +130,27 @@ const ENSEMBLE_MEAN_FIELDS = [
   'uv_index',
 ].join(',')
 
+/** Fields that were empty for the whole range in an answer of each model on 25 December 2026. Asking for them costs the same. */
+const NEVER_SENT: Record<string, string[]> = {
+  ecmwf_ifs: ['visibility', 'uv_index'],
+  ecmwf_aifs: ['wind_gusts_10m', 'visibility', 'uv_index'],
+  // DWD stopped sending visibility on 30 November 2026.
+  icon_seamless: ['visibility', 'uv_index'],
+  icon_d2: ['visibility', 'uv_index'],
+  icon_eu_eps_mean: ['apparent_temperature', 'dew_point_2m', 'relative_humidity_2m', 'precipitation_probability', 'visibility', 'uv_index'],
+  arome: ['precipitation_probability', 'visibility', 'uv_index'],
+  arpege: ['precipitation_probability', 'visibility', 'uv_index'],
+  ecmwf_ifs_eps_mean: ['precipitation_probability', 'visibility', 'uv_index'],
+  gem: ['visibility', 'uv_index'],
+  gem_geps_mean: ['precipitation_probability', 'wind_gusts_10m', 'visibility', 'uv_index'],
+  gefs025_mean: ['precipitation_probability', 'uv_index'],
+  knmi_harmonie: ['precipitation_probability', 'pressure_msl', 'uv_index'],
+  dmi_harmonie: ['precipitation_probability', 'uv_index'],
+}
+
+/** Every model computes the same sunrise. Three are enough for an answer when two of them fail. */
+const SUN_TIMES_FROM = new Set(['ecmwf_ifs', 'icon_seamless', 'gfs'])
+
 type Normalizer = (data: unknown) => unknown
 
 const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer; query?: Record<string, string> }> = {
@@ -196,17 +217,22 @@ function fetchOpenMeteoJson(url: string) {
 }
 
 /** Open-Meteo counts every variable against the daily quota, so nothing is asked for that nobody reads. */
-export function openMeteoFields(endpoint: string) {
+export function openMeteoFields(provider: { id: string; endpoint?: string }): { current?: string; hourly: string; daily?: string } {
+  const sent = (fields: string) => fields.split(',').filter((field) => !NEVER_SENT[provider.id]?.includes(field)).join(',')
+  const daily = SUN_TIMES_FROM.has(provider.id) ? { daily: 'sunrise,sunset' } : {}
+  if (!provider.endpoint) return { hourly: sent(ENSEMBLE_MEAN_FIELDS), ...daily }
   // The ECMWF endpoint never sends `current`; its "now" is interpolated from the hours, which need every field.
-  return endpoint === '/v1/ecmwf' ? { hourly: CURRENT_FIELDS } : { current: CURRENT_FIELDS, hourly: FORECAST_FIELDS }
+  if (provider.endpoint === '/v1/ecmwf') return { hourly: sent(CURRENT_FIELDS), ...daily }
+  return { current: sent(CURRENT_FIELDS), hourly: sent(FORECAST_FIELDS), ...daily }
 }
 
-async function fetchOpenMeteoModelServer(location: { lat: number; lon: number }, provider: { endpoint?: string; model?: string }) {
+type OpenMeteoProvider = { id: string; endpoint?: string; model?: string }
+
+async function fetchOpenMeteoModelServer(location: { lat: number; lon: number }, provider: OpenMeteoProvider) {
   const params = new URLSearchParams({
     latitude: String(location.lat),
     longitude: String(location.lon),
-    ...openMeteoFields(provider.endpoint),
-    daily: 'sunrise,sunset',
+    ...openMeteoFields(provider),
     timezone: 'Europe/Prague',
     forecast_days: String(REQUESTED_FORECAST_DAYS),
   })
@@ -214,13 +240,12 @@ async function fetchOpenMeteoModelServer(location: { lat: number; lon: number },
   return fetchOpenMeteoJson(`${OPEN_METEO_HOST}${provider.endpoint}?${params}`)
 }
 
-async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number }, provider: { model?: string }) {
+async function fetchOpenMeteoEnsembleServer(location: { lat: number; lon: number }, provider: OpenMeteoProvider) {
   const params = new URLSearchParams({
     latitude: String(location.lat),
     longitude: String(location.lon),
     models: String(provider.model),
-    hourly: ENSEMBLE_MEAN_FIELDS,
-    daily: 'sunrise,sunset',
+    ...openMeteoFields(provider),
     timezone: 'Europe/Prague',
     forecast_days: String(REQUESTED_FORECAST_DAYS),
   })

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeOpenMeteo } from '../api/normalizers/openmeteo'
+import { PROVIDERS } from '../config/providers'
 import { slimOpenMeteoHourly } from '../utils/forecastSeries'
+import { buildMergedForecastDays } from '../utils/hourlyForecast'
 import { openMeteoFields } from './fetchProvidersServer'
 
 const NOW = Date.parse('2026-12-24T21:37:00Z')
 const HOURS = Array.from({ length: 24 }, (_, hour) => `2026-12-24T${String(hour).padStart(2, '0')}:00`)
+const EVERYTHING = openMeteoFields({ id: 'gfs', endpoint: '/v1/ecmwf' }).hourly
+const MODELS = PROVIDERS.filter(({ enabled, endpoint, model }) => enabled && (endpoint || model))
 
 /** An answer with a different number in every field and hour, so a missing field cannot go unnoticed. */
-function answer({ current, hourly }: { current?: string; hourly: string }) {
-  const value = (field: string, hour: number) => 900 + field.length + hour / 10
+function answer({ current, hourly }: { current?: string; hourly: string }, neverSent: string[] = []) {
+  const value = (field: string, hour: number) => (neverSent.includes(field) ? null : 900 + field.length + hour / 10)
   return {
     utc_offset_seconds: 3600,
     ...(current && {
@@ -18,17 +22,33 @@ function answer({ current, hourly }: { current?: string; hourly: string }) {
   }
 }
 
-describe('openMeteoFields', () => {
-  const everything = openMeteoFields('/v1/ecmwf').hourly
+function mergedHours(raw: unknown) {
+  const { days } = buildMergedForecastDays({ forecastSeries: [{ id: 'model', weight: 3, kind: 'openmeteo', data: slimOpenMeteoHourly(raw) }] })
+  return days.flatMap((day) => day.hours)
+}
 
-  it.each([
-    ['/v1/dwd-icon', { current: everything, hourly: everything }],
-    ['/v1/ecmwf', { hourly: everything }],
-  ])('asks %s for everything the page reads', (endpoint, complete) => {
-    const { raw, ...values } = normalizeOpenMeteo(answer(openMeteoFields(endpoint)), NOW)
-    const { raw: completeRaw, ...completeValues } = normalizeOpenMeteo(answer(complete), NOW)
+describe('openMeteoFields', () => {
+  it.each(MODELS.map((provider) => [provider.id, provider] as const))('asks %s for everything the page reads and it sends', (_id, provider) => {
+    const asked = openMeteoFields(provider)
+    const neverSent = EVERYTHING.split(',').filter((field) => !(asked.current ?? asked.hourly).split(',').includes(field))
+    const complete = asked.current ? { current: EVERYTHING, hourly: EVERYTHING } : { hourly: `${EVERYTHING},temperature_2m_spread` }
+
+    const { raw, ...values } = normalizeOpenMeteo(answer(asked), NOW)
+    const { raw: completeRaw, ...completeValues } = normalizeOpenMeteo(answer(complete, neverSent), NOW)
+    if (provider.endpoint) Object.assign(completeValues, { temperatureSpread: values.temperatureSpread })
     expect(values).toEqual(completeValues)
-    expect(slimOpenMeteoHourly(raw)?.time).toHaveLength(HOURS.length)
-    expect(slimOpenMeteoHourly(raw)).toEqual(slimOpenMeteoHourly(completeRaw))
+    expect(JSON.stringify(mergedHours(raw))).toBe(JSON.stringify(mergedHours(completeRaw)))
+    expect(mergedHours(raw)).toHaveLength(HOURS.length)
+  })
+
+  it('leaves out only what a model never sends', () => {
+    expect(openMeteoFields({ id: 'gfs', endpoint: '/v1/gfs' }).current).toBe(EVERYTHING)
+    expect(openMeteoFields({ id: 'arpege', endpoint: '/v1/meteofrance' }).hourly).toBe('temperature_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m')
+    expect(openMeteoFields({ id: 'icon_eu_eps_mean' }).hourly).not.toContain('relative_humidity_2m')
+  })
+
+  it('gets sunrise from more than one model, but not from all', () => {
+    const withSun = MODELS.filter((provider) => openMeteoFields(provider).daily)
+    expect(withSun.map(({ id }) => id)).toEqual(['ecmwf_ifs', 'icon_seamless', 'gfs'])
   })
 })
