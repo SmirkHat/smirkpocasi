@@ -45,8 +45,8 @@ export function useHydro(limit = 20, location: any = null, query = '') {
   useEffect(() => {
     if (!key) return undefined
 
-    const cached = !query ? readCache(key, FRESH_MS) : null
-    setState({ key, data: cached, loading: true, error: null })
+    const showSavedWhileLoading = () => setState({ key, data: !query ? readCache(key, FRESH_MS) : null, loading: true, error: null })
+    showSavedWhileLoading()
 
     const controller = new AbortController()
 
@@ -83,8 +83,24 @@ export function useHydro(limit = 20, location: any = null, query = '') {
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = setTimeout(fetchData, query ? 300 : 0)
 
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchData()
+    }
+    // A phone waking the page up hours later must not present the rivers of the morning.
+    const onResume = () => {
+      if (document.visibilityState !== 'visible' || (!query && readCache(key, FRESH_MS))) return
+      showSavedWhileLoading()
+      fetchData()
+    }
+    const interval = setInterval(refresh, FRESH_MS)
+    document.addEventListener('visibilitychange', onResume)
+    window.addEventListener('online', onResume)
+
     return () => {
       controller.abort()
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onResume)
+      window.removeEventListener('online', onResume)
       if (timerRef.current) clearTimeout(timerRef.current)
     }
   }, [key, limit, query, lat, lon])
