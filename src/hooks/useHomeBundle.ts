@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
-import { nextRequest } from '../utils/nextRequest'
+import { nextRequest, retryAfterFailure } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -107,7 +107,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const visibleRef = useRef(visible)
   visibleRef.current = visible
 
-  const load = useCallback((target, { isFollowUp = false } = {}) => {
+  const load = useCallback((target, { isFollowUp = false, earlierFailures = 0 } = {}) => {
     const targetKey = locationKey(target)
     if (!targetKey) return Promise.resolve()
 
@@ -142,6 +142,11 @@ export function useHomeBundle(location, { withSources = false } = {}) {
           loading: false,
           error: timedOut ? 'Server neodpověděl včas.' : failureMessage(fetchError),
         })
+        const afterMs = retryAfterFailure(earlierFailures)
+        if (afterMs === null) return
+        retryRef.current = setTimeout(() => {
+          if (document.visibilityState === 'visible') void load(locationRef.current, { earlierFailures: earlierFailures + 1 })
+        }, afterMs)
       })
       .finally(() => clearTimeout(timeout))
   }, [withSources])
