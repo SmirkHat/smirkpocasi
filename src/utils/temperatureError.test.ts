@@ -30,20 +30,27 @@ const errors = (full: ReturnType<typeof bundle>) => mergeBundleForecast(full).da
 describe('how far off the maximum may be', () => {
   it('grows with the distance even when all models agree', () => {
     const [today, tomorrow, , , , , last] = errors(bundle(() => 20))
-    expect(today).toBeCloseTo(0.4)
-    expect(tomorrow).toBeCloseTo(0.65)
-    expect(last).toBeCloseTo(1.9)
+    expect(today).toBeCloseTo(0.5)
+    expect(tomorrow).toBeCloseTo(0.75)
+    expect(last).toBeCloseTo(2)
   })
 
   it('grows with the disagreement of that day', () => {
     const [, tomorrow, nextDay] = errors(bundle((model, day) => (day === 2 ? 14 + model * 3 : 20)))
-    expect(tomorrow).toBeCloseTo(0.65)
+    expect(tomorrow).toBeCloseTo(0.75)
     expect(nextDay).toBeGreaterThan(3.5)
   })
 
   it('ignores sources that only repeat others', () => {
     const quarrel = bundle((model) => (model < 5 ? 20 : 35), [...IDS, 'gefs025_mean', 'icon_d2'])
-    expect(errors(quarrel)[3]).toBeCloseTo(1.15)
+    expect(errors(quarrel)[3]).toBeCloseTo(1.25)
+  })
+
+  it('lets AICON speak in the mix that has it in place of GEM', () => {
+    const ids = [...IDS.filter((id) => id !== 'gem'), 'aicon']
+    expect(errors(bundle((model) => 20 + (model === 4 ? 5 : 0), ids))[3]).toBeGreaterThan(2)
+    // On the last days ARPEGE is over, and one more model may fail before the range disappears.
+    expect(errors(bundle((model, day) => (day === 6 && model === 0 ? null : 20), ids))[6]).toBeCloseTo(2)
   })
 
   it('is unknown where fewer than four models reach', () => {
@@ -55,7 +62,7 @@ describe('how far off the maximum may be', () => {
     const full = bundle((model, day) => (day === 4 ? 14 + model * 3 : 20))
     const now = Date.parse('2026-05-11T06:00:00Z')
     for (const days of [mergeBundleForecast(full).days, decodeForecast(compactHomeBundle(full).forecast)]) {
-      expect(days.map((day) => dayOutlook(day, now, TIME_ZONE).tempMaxError)).toEqual([null, null, null, null, 4, null, null])
+      expect(days.map((day) => dayOutlook(day, now, TIME_ZONE).tempMaxError)).toEqual([null, null, null, null, 5, null, null])
     }
   })
 })

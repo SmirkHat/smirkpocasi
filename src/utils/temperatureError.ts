@@ -6,18 +6,21 @@ const MS_PER_DAY = 24 * MS_PER_HOUR
 
 /**
  * Models that reach past the second day, with their weights in the consensus. Ensemble means are left out: they are
- * other runs of the same models, so they agree without knowing more.
+ * other runs of the same models, so they agree without knowing more. A model the consensus does not use has no series
+ * and no voice: the mix with GEM and the one with AICON in its place both hold with the numbers below.
  */
-const INDEPENDENT_MODELS = { icon_seamless: 3, ecmwf_ifs: 3, ecmwf_aifs: 3, arpege: 2, gfs: 2, gem: 1 }
+const INDEPENDENT_MODELS = { icon_seamless: 3, ecmwf_ifs: 3, ecmwf_aifs: 3, aicon: 3, arpege: 2, gfs: 2, gem: 1 }
 const MIN_MODELS = 4
 
 /**
- * How far off the maximum is in four cases out of five. Fitted on archived runs from December to May at eight stations
- * and checked from June to November at seven others: it held in 81, 81, 89 and 84 % of cases today, tomorrow, in three
- * and in five days, and in 80, 84 and 84 % for the days in between, which had no part in the fit. The minimum has no
- * such number, because there the models disagree about as much when they are right.
+ * How far off the maximum on the page is in four cases out of five. Checked at 14 stations over a year, with each
+ * mix of models, against runs as fresh as an evening visitor sees them: it held in 80 to 86 % of cases on each of the
+ * seven days and in 82 to 86 % in each season. A visitor in the morning sees older runs, and in November and December
+ * it held in 78 % there. It is too narrow in Plzeň (72 %) and on Lysá hora (67 to 70 %).
+ * The spread of the ensembles would make it only 3 % better. The minimum has no such number: neither disagreement nor
+ * spread says on which day it will be wrong.
  */
-const ERROR = { base: 0.4, perDay: 0.25, perSpread: 0.8 }
+const ERROR = { base: 0.5, perDay: 0.25, perSpread: 0.8 }
 
 /** Weighted standard deviation of what the models say. */
 function spread(values: Array<{ value: number; weight: number }>) {
