@@ -42,6 +42,20 @@ async function readyOrNothing<T>(pending: Promise<T>): Promise<T | null> {
   return result
 }
 
+type Loaded<Source extends { atHand: () => unknown }> = ReturnType<Source['atHand']>
+
+function mountainData(
+  now: number,
+  list: Loaded<typeof chmiStations>,
+  snow: Loaded<typeof snowDepths>,
+  bulletins: Loaded<typeof avalancheBulletins>,
+  sun: Loaded<typeof sunshine>,
+  readings: Loaded<typeof chmiReadings>,
+) {
+  const stations = (list?.stations ?? []).filter(({ elevation }) => Number.isFinite(elevation)) as Station[]
+  return { now, stations, snow, bulletins: bulletins ?? {}, sun, temperatures: readings?.temperature ?? null }
+}
+
 /** Everything the mountains need, as far as it is in memory. It starts with the rest of the page. */
 export async function mountainFiles(now = Date.now()) {
   const inSnowSeason = isSnowSeason(now)
@@ -54,8 +68,22 @@ export async function mountainFiles(now = Date.now()) {
     inSunTime ? readyOrNothing(sunshine.current()) : null,
     inSunTime ? readyOrNothing(chmiReadings.current()) : null,
   ])
-  const stations = (list?.stations ?? []).filter(({ elevation }) => Number.isFinite(elevation)) as Station[]
-  return { now, stations, snow, bulletins: bulletins ?? {}, sun, temperatures: readings?.temperature ?? null }
+  return mountainData(now, list, snow, bulletins, sun, readings)
+}
+
+/** The same without the short wait. */
+export function mountainFilesAtHand(now = Date.now()) {
+  const inSnowSeason = isSnowSeason(now)
+  const inSunTime = isSunTime(now)
+  if (!inSnowSeason && !inSunTime) return null
+  return mountainData(
+    now,
+    chmiStations.atHand(),
+    inSnowSeason ? snowDepths.atHand() : null,
+    inSnowSeason ? avalancheBulletins.atHand() : null,
+    inSunTime ? sunshine.atHand() : null,
+    inSunTime ? chmiReadings.atHand() : null,
+  )
 }
 
 /** What the mountains around a place have to say in winter, or null. `sky` is what the page shows for the place. */

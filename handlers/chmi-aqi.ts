@@ -154,6 +154,31 @@ function stationReading(station, measurements) {
   };
 }
 
+/** The closest stations that measure anything, or null when none is within reach. */
+function airQualityAt(stations, measurements, lat, lon) {
+  const ranked = stations
+    .map((station) => ({ ...station, distanceKm: distanceKm(lat, lon, station.lat, station.lon) }))
+    .sort((a, b) => a.distanceKm - b.distanceKm);
+
+  const nearest = [];
+  for (const station of ranked.slice(0, CANDIDATE_SCAN)) {
+    if (station.distanceKm > MAX_STATION_KM) break;
+    const reading = stationReading(station, measurements);
+    if (!reading) continue;
+    nearest.push(reading);
+    if (nearest.length >= NEAREST_LIMIT) break;
+  }
+  if (!nearest.length) return null;
+  return { ...nearest[0], stations: nearest, attribution: 'Data: ČHMÚ OpenData (kvalita ovzduší / ISKO)' };
+}
+
+/** The same from the files in memory. Nobody waits for a download here. */
+export function airQualityAtHand(lat: number, lon: number) {
+  const stations = aqiStations.atHand();
+  const measurements = aqiMeasurements.atHand();
+  return stations && measurements && airQualityAt(stations, measurements, lat, lon);
+}
+
 export default async function handler(req, res) {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
@@ -165,31 +190,14 @@ export default async function handler(req, res) {
 
   try {
     const [stations, measurements] = await Promise.all([aqiStations.current(), aqiMeasurements.current()]);
-    const ranked = stations
-      .map((station) => ({ ...station, distanceKm: distanceKm(lat, lon, station.lat, station.lon) }))
-      .sort((a, b) => a.distanceKm - b.distanceKm);
-
-    const nearest = [];
-    for (const station of ranked.slice(0, CANDIDATE_SCAN)) {
-      if (station.distanceKm > MAX_STATION_KM) break;
-      const reading = stationReading(station, measurements);
-      if (!reading) continue;
-      nearest.push(reading);
-      if (nearest.length >= NEAREST_LIMIT) break;
-    }
-
-    if (!nearest.length) {
+    const answer = airQualityAt(stations, measurements, lat, lon);
+    if (!answer) {
       res.status(404).json({ error: 'Pro tuto polohu nejsou dostupná imisní data ČHMÚ.' });
       return;
     }
 
-    const best = nearest[0];
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.status(200).json({
-      ...best,
-      stations: nearest,
-      attribution: 'Data: ČHMÚ OpenData (kvalita ovzduší / ISKO)'
-    });
+    res.status(200).json(answer);
   } catch (error) {
     res.status(502).json({ error: 'ČHMÚ AQI je nedostupné.', detail: error.message });
   }

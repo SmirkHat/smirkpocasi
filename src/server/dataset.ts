@@ -107,11 +107,20 @@ export function createDataset<T>(options: {
     return (await Promise.race([refresh().catch(() => null), after(NEWER_COPY_WAIT_MS)])) ?? known
   }
 
-  /** Called on a schedule, so that a visitor never waits for the download. */
-  function refreshAhead() {
+  /** Called on a schedule, so that a visitor never waits for the download. Settles with it and never rejects. */
+  async function refreshAhead() {
     if (copy && isCurrent(copy, REFRESH_AHEAD_SHARE)) return
     if (recentFailure()) return
-    void refresh().catch(() => undefined)
+    await refresh().catch(() => undefined)
+  }
+
+  /**
+   * What `current` would settle for, but at once, or null. For an answer that must not wait for any download: it only
+   * starts the one that is due, for whoever comes next.
+   */
+  function atHand(): T | null {
+    void refreshAhead()
+    return copy && (isCurrent(copy) || isWithin(copy.loadedAt, keepOnErrorMs)) ? copy.value : null
   }
 
   /** When the copy in memory was downloaded; in an outage that is long before the request that gets it. */
@@ -119,5 +128,5 @@ export function createDataset<T>(options: {
     return copy ? new Date(copy.loadedAt).toISOString() : null
   }
 
-  return { current, refreshAhead, loadedAt }
+  return { current, atHand, refreshAhead, loadedAt }
 }

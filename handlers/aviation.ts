@@ -46,6 +46,28 @@ export const tafReports = createDataset<Reports>({
   load: (_previous, signal) => loadReports('taf', signal),
 });
 
+function nearestAirport(lat: number, lon: number) {
+  return AIRPORTS
+    .map(a => ({ ...a, dist: distanceKm(lat, lon, a.lat, a.lon) }))
+    .sort((a, b) => a.dist - b.dist)[0];
+}
+
+function reportsOf(airport: ReturnType<typeof nearestAirport>, metars: Reports, tafs: Reports | null) {
+  return {
+    airport,
+    fetchedAt: metarReports.loadedAt(),
+    metar: metars.get(airport.id) || null,
+    taf: tafs?.get(airport.id) || null,
+    attribution: 'Data: NOAA Aviation Weather'
+  };
+}
+
+/** The reports in memory for the closest airport, or null. Nobody waits for a download here. */
+export function reportsAtHand(lat: number, lon: number) {
+  const metars = metarReports.atHand();
+  return metars && reportsOf(nearestAirport(lat, lon), metars, tafReports.atHand());
+}
+
 export default async function handler(req, res) {
   const { lat, lon } = req.query;
 
@@ -55,26 +77,13 @@ export default async function handler(req, res) {
   }
 
   try {
-    const userLat = Number(lat);
-    const userLon = Number(lon);
-
-    const nearest = AIRPORTS
-      .map(a => ({ ...a, dist: distanceKm(userLat, userLon, a.lat, a.lon) }))
-      .sort((a, b) => a.dist - b.dist)[0];
-
     // The TAF is only a note next to the measurement, so it comes along if it is ready by then.
     let tafs: Reports | null = null;
     void tafReports.current().then((reports) => { tafs = reports; }, () => undefined);
     const metars = await metarReports.current();
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.status(200).json({
-      airport: nearest,
-      fetchedAt: metarReports.loadedAt(),
-      metar: metars.get(nearest.id) || null,
-      taf: tafs?.get(nearest.id) || null,
-      attribution: 'Data: NOAA Aviation Weather'
-    });
+    res.status(200).json(reportsOf(nearestAirport(Number(lat), Number(lon)), metars, tafs));
   } catch (error) {
     res.status(502).json({ error: 'Letecká data jsou nedostupná.', detail: error.message });
   }

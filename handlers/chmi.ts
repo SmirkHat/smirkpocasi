@@ -51,6 +51,7 @@ const HUMIDITY_WAIT_MS = 1000;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
+const ATTRIBUTION = 'Data: ČHMÚ (CC BY 4.0)';
 
 function timestampMs(value) {
   const ms = Date.parse(value);
@@ -227,6 +228,39 @@ function thermometersNear(stations, { temperature, humidity }) {
     });
 }
 
+/** Every kind of station within reach, the closest first. */
+function stationsNear(stations, lat, lon) {
+  return stations
+    .map(s => ({ ...s, dist: distanceKm(lat, lon, s.lat, s.lon) }))
+    .filter(s => s.dist <= MAX_STATION_DISTANCE_KM)
+    .sort((a, b) => a.dist - b.dist)
+    .slice(0, MAX_STATION_ATTEMPTS);
+}
+
+/** What the station map alone says: the temperature and humidity around the place, without the gauge and the wind. */
+function mapAnswer(nearby) {
+  return {
+    station: nearby[0],
+    current: nearby[0],
+    history: [],
+    nearby,
+    fetchedAt: chmiReadings.loadedAt(),
+    attribution: ATTRIBUTION,
+  };
+}
+
+/** Not a failure: asking again would bring nothing. */
+const NO_STATION = { providerStatus: 'not-applicable', error: `Do ${MAX_STATION_DISTANCE_KM} km není žádná stanice ČHMÚ.` };
+
+/** The thermometers around a place from the files in memory, or null without the files. Nobody waits for a download here. */
+export function stationsAtHand(lat: number, lon: number) {
+  const list = chmiStations.atHand();
+  const readings = chmiReadings.atHand();
+  if (!list || !readings) return null;
+  const nearby = thermometersNear(stationsNear(list.stations, lat, lon), readings).filter(({ time }) => measurementIsFresh({ dt: time }));
+  return nearby.length ? mapAnswer(nearby) : NO_STATION;
+}
+
 /** Kelvin or Fahrenheit look like weather until compared with the same station in the open data. */
 function agreesWithReport(mapped, report) {
   const same = mapped.find(({ id }) => id === report?.station.id);
@@ -342,18 +376,10 @@ export default async function handler(req, res) {
   try {
     const { stations } = await chmiStations.current();
 
-    const userLat = Number(lat);
-    const userLon = Number(lon);
+    const nearestStations = stationsNear(stations, Number(lat), Number(lon));
 
-    const nearestStations = stations
-      .map(s => ({ ...s, dist: distanceKm(userLat, userLon, s.lat, s.lon) }))
-      .filter(s => s.dist <= MAX_STATION_DISTANCE_KM)
-      .sort((a, b) => a.dist - b.dist)
-      .slice(0, MAX_STATION_ATTEMPTS);
-
-    // Not a failure: asking again would bring nothing.
     if (!nearestStations.length) {
-      res.status(200).json({ providerStatus: 'not-applicable', error: `Do ${MAX_STATION_DISTANCE_KM} km není žádná stanice ČHMÚ.` });
+      res.status(200).json(NO_STATION);
       return;
     }
 
@@ -387,12 +413,9 @@ export default async function handler(req, res) {
       : [];
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 
-    const result = {
-      ...(report ?? { station: nearby[0], current: nearby[0], history: [] }),
-      nearby,
-      fetchedAt: report ? new Date().toISOString() : chmiReadings.loadedAt(),
-      attribution: 'Data: ČHMÚ (CC BY 4.0)'
-    };
+    const result = report
+      ? { ...report, nearby, fetchedAt: new Date().toISOString(), attribution: ATTRIBUTION }
+      : mapAnswer(nearby);
 
     res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
     res.status(200).json(result);

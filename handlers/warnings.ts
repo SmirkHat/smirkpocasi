@@ -96,27 +96,40 @@ async function loadFeed(previous, signal) {
 // Each warning carries its own validity, so an older copy is still true. Dropping it would hide a storm.
 export const warningsFeed = createDataset({ ttlMs: 10 * 60 * 1000, keepOnErrorMs: 60 * 60 * 1000, load: loadFeed });
 
+const ATTRIBUTION = 'Výstrahy: ČHMÚ SIVS (CAP) · hranice obvodů: ČÚZK, RÚIAN (CC BY 4.0)';
+
+/** The warnings for the district of a place that are in force or will be soon. */
+function warningsAt(all, lat, lon) {
+  const orpCode = Number.isFinite(lat) && Number.isFinite(lon) ? orpCodeAt(lat, lon) : null;
+  const now = Date.now();
+  return all
+    .filter((warning) => isValidNowOrSoon(warning, now))
+    .map((warning) => ({
+      ...warning,
+      areas: warning.areas.filter((area) => area.orpCodes.includes(orpCode)).map((area) => area.name)
+    }))
+    .filter((warning) => warning.areas.length);
+}
+
+/** From the feed in memory, or null when there is none, which does not mean a quiet day. Nobody waits for a download here. */
+export function warningsAtHand(lat: number, lon: number) {
+  const feed = warningsFeed.atHand();
+  return feed && { warnings: warningsAt(feed.warnings, lat, lon), attribution: ATTRIBUTION };
+}
+
 export default async function handler(req, res) {
   const lat = Number(req.query.lat);
   const lon = Number(req.query.lon);
 
   try {
     const { warnings: all } = await warningsFeed.current();
-    const orpCode = Number.isFinite(lat) && Number.isFinite(lon) ? orpCodeAt(lat, lon) : null;
-    const now = Date.now();
-    const warnings = all
-      .filter((warning) => isValidNowOrSoon(warning, now))
-      .map((warning) => ({
-        ...warning,
-        areas: warning.areas.filter((area) => area.orpCodes.includes(orpCode)).map((area) => area.name)
-      }))
-      .filter((warning) => warning.areas.length);
+    const warnings = warningsAt(all, lat, lon);
 
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.status(200).json({
       ok: true,
       generatedAt: new Date().toISOString(),
-      attribution: 'Výstrahy: ČHMÚ SIVS (CAP) · hranice obvodů: ČÚZK, RÚIAN (CC BY 4.0)',
+      attribution: ATTRIBUTION,
       count: warnings.length,
       warnings
     });
