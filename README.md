@@ -66,6 +66,10 @@ Client calls go through `apiUrl()` (`src/lib/apiBase.ts`). Health check: `GET /a
 
 **Something to show at once:** `GET /api/home?view=quick&lat=&lon=` answers in milliseconds, in the shape of `view=compact`, from what the server holds in memory for the whole country: ČHMÚ readings, warnings, air quality and radar with DWD MOSMIX as the forecast. It waits at most a fifth of a second, on a server that has just started, and never calls a service with a quota. Without coordinates it locates the visitor first and adds `place`. `quick: false` marks a complete bundle found in the cache; `weather`, `consensus` and `forecast` are null when there is not enough in memory, such as abroad.
 
+**The first screen without the app:** the server writes the styles and a small script into the page (`pageHeadPlugin.ts`). The script runs before the first paint and draws the top of the home page from the best thing known: an answer, a copy from the last minutes, a forecast from the last twelve hours, or the first answer of the server (`src/early`). It consists of the same components, rendered once by a tiny stand-in for React, and `src/early/earlyPage.test.tsx` holds its output against React's own. So the components used in `HomeTop` and `WeekList` must stay free of heavy libraries.
+
+**Flat on purpose:** no gradients, shadows, blurs or animations; `src/flatDesign.test.ts` finds them. The colour at the top of the page is the temperature (`src/utils/skyColor.ts`).
+
 ### Vercel
 
 Import the repo; build command `npm run build`. Nitro emits a Vercel-compatible output. Keep env vars from `.env.example` in the Vercel project.
