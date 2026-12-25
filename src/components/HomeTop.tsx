@@ -23,7 +23,7 @@ function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNod
   const at = formatClock(home.updatedAt)
   if (stage === 'older' && !view.isBlank) return `Předpověď z ${at}, načítá se novější`
   if (stage === 'first') return 'První odhad, upřesňuje se'
-  if (stage === 'rough') return 'Hrubý odhad, přesnější předpověď se nepodařilo načíst'
+  if (stage === 'rough') return 'Hrubý odhad, přesnější se nepodařilo načíst'
   if (stage === 'offline') return `${view.isBlank ? 'Data' : 'Předpověď'} z ${at}, novější se nepodařilo načíst`
   return home.warningsMissing && !view.warnings.length ? <MissingWarnings /> : null
 }

@@ -72,6 +72,7 @@ function rainTotal(total, currentRain) {
 
 /** Beyond the polar circle the sun may stay up or down all day; the same midnight twice would say neither. */
 function sunWords(sunrise: number | null, sunset: number | null) {
+  if (sunrise === null && sunset === null) return { value: '—' }
   if (sunrise !== null && sunset !== null) {
     if (sunrise === sunset) return { value: 'nevychází', note: 'polární noc' }
     if (sunset - sunrise >= 24 * 60) return { value: 'nezapadá', note: 'polární den' }

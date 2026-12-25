@@ -182,7 +182,7 @@ function Weather({ location }: { location: any }) {
             </RadarCard>
           </section>
           <section className="order-4 min-w-0" aria-label="Voda">
-            <VodaPreview location={location} now={now} isAllowed={hasAnswer || hasFailed} />
+            <VodaPreview location={location} now={now} isAllowed={hasAnswer || hasFailed || stage === 'rough'} />
           </section>
           <div className="order-5 min-w-0">
             <PlacePhoto location={location} />

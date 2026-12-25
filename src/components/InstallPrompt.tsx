@@ -83,34 +83,32 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="-mx-4 sm:mx-0">
-      <div className="flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            SmirkPočasí jako aplikace: rychlejší start a celá obrazovka bez prohlížeče.
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            <Button type="button" size="sm" onClick={() => void install()}>
-              <HiArrowDownTray aria-hidden="true" />
-              Nainstalovat
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={dismiss}>
-              Teď ne
-            </Button>
-          </div>
+    <div className="flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          SmirkPočasí jako aplikace: rychlejší start a celá obrazovka bez prohlížeče.
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          <Button type="button" size="sm" onClick={() => void install()}>
+            <HiArrowDownTray aria-hidden="true" />
+            Nainstalovat
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={dismiss}>
+            Teď ne
+          </Button>
         </div>
-        <Button
-          type="button"
-          size="icon-sm"
-          variant="ghost"
-          aria-label="Zavřít"
-          className="shrink-0"
-          onClick={dismiss}
-        >
-          <HiXMark aria-hidden="true" />
-        </Button>
       </div>
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        aria-label="Zavřít"
+        className="shrink-0"
+        onClick={dismiss}
+      >
+        <HiXMark aria-hidden="true" />
+      </Button>
     </div>
   )
 }
