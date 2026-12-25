@@ -8,7 +8,7 @@ import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
 
 const TEMPERATURE_CLASS =
-  '-ml-[0.045em] text-[clamp(6.5rem,28vw,9rem)] font-semibold leading-[0.9] tracking-[-0.06em] tabular-nums';
+  '-ml-[0.045em] text-[clamp(6.5rem,28vw,9rem)] font-semibold leading-[0.9] tracking-[-0.04em] tabular-nums';
 const ICON_SIZE_CLASS = 'size-[clamp(6.5rem,28vw,9rem)]';
 
 /** Moved left by the empty space in front of a digit of this size, so it lines up with the name. */

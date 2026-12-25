@@ -1,14 +1,30 @@
 @import "tailwindcss" source("./");
 @source not "./**/*.test.tsx";
 
-/* Cut out of the variable Geist: the weights and characters the pages are written in. The rest follows for names in
-   other scripts and is downloaded only when one of them is on the page. */
+/* Apfel Grotezk (Collletttivo / Luigi Gorlero, SIL OFL 1.1) via uncut.wtf.
+   Geist stays only for italic and non-Latin place names (Cyrillic, Greek, Vietnamese). */
 @font-face {
-  font-family: "Geist";
-  src: url("./assets/fonts/Geist-Latin.woff2") format("woff2");
+  font-family: "Apfel Grotezk";
+  src: url("./assets/fonts/ApfelGrotezk-Regular.woff2") format("woff2");
   font-display: swap;
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 400;
+}
+
+@font-face {
+  font-family: "Apfel Grotezk";
+  src: url("./assets/fonts/ApfelGrotezk-Mittel.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 500;
+}
+
+@font-face {
+  font-family: "Apfel Grotezk";
+  src: url("./assets/fonts/ApfelGrotezk-Fett.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 600 700;
 }
 
 @font-face {
@@ -47,8 +63,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: "Geist", sans-serif;
-  --font-heading: "Geist", sans-serif;
+  --font-sans: "Apfel Grotezk", "Geist", sans-serif;
+  --font-heading: "Apfel Grotezk", "Geist", sans-serif;
   --font-mono: "Geist Mono", monospace;
   --color-app: var(--app-bg);
   --color-background: var(--background);
