@@ -39,6 +39,13 @@ describe('avalanche bulletins', () => {
     expect(near(sumperk, bulletin('CZ-06', 'low', '08:50'))).toBeNull()
   })
 
+  it('counts places right behind the border of the map, like the summit of Sněžka', () => {
+    const [snezka, spindlerovaBouda] = [{ lat: 50.736, lon: 15.7398, elevation: 1603 }, { lat: 50.7636, lon: 15.6332, elevation: 1198 }]
+    for (const place of [snezka, spindlerovaBouda]) expect(near(place, bulletin('CZ-04', 'low', '07:28'))?.level).toBe(1)
+    const jizerka = { lat: 50.8176, lon: 15.3339, elevation: 858 }
+    expect(near(jizerka, bulletin('CZ-04', 'moderate', '07:28'))).toBeNull()
+  })
+
   it('says nothing without a level, after the end of validity, far away and for Beskydy', () => {
     expect(near(PEC, bulletin('CZ-04', undefined, '07:28'))).toBeNull()
     expect(avalancheNear(PEC, readBulletins({ bulletins: [bulletin('CZ-04', 'high', '07:28')] }), Date.parse('2026-12-25T06:30:00Z'))).toBeNull()

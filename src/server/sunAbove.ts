@@ -1,9 +1,10 @@
 import { MAP_DELAY_MS, MAP_STEP_MS, distanceKm, mapStamp, readMapFile, type MapElement } from '../../handlers/chmi'
 import { MOUNTAIN_PLACES } from '../config/mountainPlaces'
 import type { SunReport } from '../utils/inversionLine'
+import { endOf } from '../utils/mountainText'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { createDataset } from './dataset'
-import type { Place, Station } from './mountains'
+import type { Place, SafeUntil, Station } from './mountains'
 
 const MINUTE_MS = 60 * 1000
 
@@ -70,7 +71,7 @@ export function sunAbove(
   { newest, stations: readings }: Sunshine,
   temperatures: MapElement,
   now: number,
-  isDangerous: (station: Station) => boolean = () => false,
+  safeUntil: SafeUntil,
 ): SunReport | null {
   const minute = toLocalDayMinutes(new Date(now).toISOString())
   const { temperature: ours, weatherCode, sunrise, sunset } = sky
@@ -88,9 +89,11 @@ export function sunAbove(
   const [closest] = measured.flatMap(({ station, hour, km, climb }) => {
     const temperature = temperatures.get(station.id)?.value
     if (!MOUNTAIN_PLACES[station.id] || temperature === undefined || km > SUN_TRIP.km || climb < SUN_TRIP.climb) return []
-    if (hour.seconds < SUNNY.secondsInHour || hour.latest < SUNNY.secondsInLatest || isDangerous(station)) return []
+    if (hour.seconds < SUNNY.secondsInHour || hour.latest < SUNNY.secondsInLatest) return []
     if ((ours - temperature) / (climb / 100) >= SUNNY.maxCoolingPer100m) return []
-    return [{ ...MOUNTAIN_PLACES[station.id], temperature, elevation: Math.round(station.elevation), distanceKm: Math.round(km), measuredAt: new Date(hour.until).toISOString() }]
+    const safe = safeUntil(station)
+    if (safe === null) return []
+    return [{ ...MOUNTAIN_PLACES[station.id], temperature, elevation: Math.round(station.elevation), distanceKm: Math.round(km), measuredAt: new Date(hour.until).toISOString(), safeUntil: endOf(safe) }]
   }).sort((a, b) => a.distanceKm - b.distanceKm)
   return closest ?? null
 }

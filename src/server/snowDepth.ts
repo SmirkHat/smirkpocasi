@@ -1,8 +1,9 @@
 import { distanceKm, mapStamp, readMapFile, type MapElement } from '../../handlers/chmi'
 import { MOUNTAIN_PLACES } from '../config/mountainPlaces'
+import { endOf } from '../utils/mountainText'
 import type { SnowReport } from '../utils/snowLine'
 import { createDataset } from './dataset'
-import type { Place, Station } from './mountains'
+import type { Place, SafeUntil, Station } from './mountains'
 
 const MINUTE_MS = 60 * 1000
 const HOUR_MS = 60 * MINUTE_MS
@@ -41,17 +42,21 @@ const SNOW_HERE_FROM_CM = 5
 const SNOW_TRIP = { km: 60, fromCm: 10 }
 const LISTED_STATIONS = 4
 
-export function snowNear(place: Place, stations: Station[], { measuredAt, today, before }: SnowDepths): SnowReport | null {
-  const known = stations.flatMap(({ id, elevation, ...at }) => {
+export function snowNear(place: Place, stations: Station[], { measuredAt, today, before }: SnowDepths, safeUntil: SafeUntil): SnowReport | null {
+  const known = stations.flatMap((station) => {
+    const { id, elevation, lat, lon } = station
     const cm = MOUNTAIN_PLACES[id] && today.get(id)?.value
     if (cm == null) return []
+    const safe = safeUntil(station)
+    if (safe === null) return []
     const previous = before?.get(id)?.value
     return [{
       ...MOUNTAIN_PLACES[id],
       cm: Math.round(cm),
       change: previous === undefined ? null : Math.round(cm - previous),
       elevation: Math.round(elevation),
-      distanceKm: Math.round(distanceKm(place.lat, place.lon, at.lat, at.lon)),
+      distanceKm: Math.round(distanceKm(place.lat, place.lon, lat, lon)),
+      safe,
     }]
   }).sort((a, b) => a.distanceKm - b.distanceKm)
 
@@ -59,5 +64,11 @@ export function snowNear(place: Place, stations: Station[], { measuredAt, today,
     station.distanceKm <= SAME_SNOW.km && Math.abs(station.elevation - place.elevation) <= SAME_SNOW.meters && station.cm >= SNOW_HERE_FROM_CM)
   const trips = known.filter((station) => station !== here && station.distanceKm <= SNOW_TRIP.km && station.cm >= SNOW_TRIP.fromCm)
   const listed = [...(here ? [here] : []), ...trips].slice(0, LISTED_STATIONS)
-  return listed.length ? { measuredAt: new Date(measuredAt).toISOString(), isHere: Boolean(here), stations: listed } : null
+  if (!listed.length) return null
+  return {
+    measuredAt: new Date(measuredAt).toISOString(),
+    safeUntil: endOf(Math.min(...listed.map(({ safe }) => safe))),
+    isHere: Boolean(here),
+    stations: listed.map(({ safe: _, ...station }) => station),
+  }
 }

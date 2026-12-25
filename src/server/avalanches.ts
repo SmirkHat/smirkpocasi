@@ -19,6 +19,12 @@ const IN_THE_MOUNTAINS_FROM_METERS = 500
 /** From this level on people below the mountains should know as well, because they go there. */
 const AVALANCHE_NEARBY = { km: 10, fromLevel: 3 }
 
+/**
+ * The borders are simplified, and they end on the ridge where the mountains go on into Poland: the summit of Sněžka lies
+ * 21 m outside, Harrachov 100 m.
+ */
+const BORDER_TOLERANCE_KM = 1.5
+
 type RegionId = keyof typeof AVALANCHE_REGIONS
 export type Bulletins = Partial<Record<RegionId, Omit<AvalancheReport, 'region' | 'url'>>>
 
@@ -79,15 +85,22 @@ export function avalancheNear(place: Place, bulletins: Bulletins, now: number): 
     const bulletin = currentBulletin(bulletins, id, now)
     if (!bulletin) continue
     const km = kmOutside(place, AVALANCHE_BORDERS[id])
-    const isInMountains = km === 0 && place.elevation >= IN_THE_MOUNTAINS_FROM_METERS
+    const isInMountains = km <= BORDER_TOLERANCE_KM && place.elevation >= IN_THE_MOUNTAINS_FROM_METERS
     if (!isInMountains && !(km <= AVALANCHE_NEARBY.km && bulletin.level >= AVALANCHE_NEARBY.fromLevel)) continue
     return { region: AVALANCHE_REGIONS[id].name, url: AVALANCHE_REGIONS[id].url, ...bulletin }
   }
   return null
 }
 
-/** Nobody is sent up for the sun into mountains with an avalanche danger that asks for experience. */
-export function hasAvalancheDanger(station: Station, bulletins: Bulletins, now: number) {
-  return (Object.keys(AVALANCHE_REGIONS) as RegionId[]).some((id) =>
-    (currentBulletin(bulletins, id, now)?.level ?? 0) >= AVALANCHE_NEARBY.fromLevel && kmOutside(station, AVALANCHE_BORDERS[id]) === 0)
+/**
+ * Until when it is known that nobody is sent into avalanche danger by a hint about this station, in epoch ms. Null means
+ * danger or no knowledge. A bulletin without a level is no all-clear: in November 2026 one came with 40 cm of new snow
+ * carried by the wind. There is no exception for October either, when nobody publishes bulletins: silence costs 5 of 23
+ * hints then.
+ */
+export function safeToOfferUntil(station: Station, bulletins: Bulletins, now: number): number | null {
+  const range = (Object.keys(AVALANCHE_REGIONS) as RegionId[]).find((id) => kmOutside(station, AVALANCHE_BORDERS[id]) <= BORDER_TOLERANCE_KM)
+  if (!range) return Infinity
+  const bulletin = currentBulletin(bulletins, range, now)
+  return bulletin && bulletin.level < AVALANCHE_NEARBY.fromLevel ? Date.parse(bulletin.validUntil) : null
 }

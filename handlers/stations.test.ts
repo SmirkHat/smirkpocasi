@@ -11,7 +11,7 @@ const NOW = Date.parse('2026-12-24T21:50:00Z')
 /** One answer for all tests, because the handler keeps it in memory. */
 const polish = (kod_stacji: string, nazwa_stacji: string, lat: string | null, lon: string | null, wysokosc_npm: string | null, temperatura_powietrza: string | null, time = '2026-12-24 21:00:00') => ({
   kod_stacji, nazwa_stacji, lat, lon, wysokosc_npm, temperatura_powietrza, temperatura_powietrza_data: temperatura_powietrza && time,
-  wilgotnosc_wzgledna: '90', wilgotnosc_wzgledna_data: '2026-12-24 21:20:00', opad_10min: '0.8', opad_10min_data: '2026-12-24 21:20:00',
+  wilgotnosc_wzgledna: '90', wilgotnosc_wzgledna_data: '2026-12-24 21:20:00', opad_10min: '0.8', opad_10min_data: '2026-12-24 21:20:00', wiatr_srednia_predkosc: '2', wiatr_srednia_predkosc_data: '2026-12-24 21:20:00',
 })
 const POLISH_STATIONS = [
   polish('350160520', 'KŁODZKO', '50.436944', '16.614167', '356', '5.3'),
@@ -19,6 +19,7 @@ const POLISH_STATIONS = [
   polish('250150170', 'JAKUSZYCE', '50.823056', '15.441944', '855', '0.7'),
   polish('250150150', 'SZKLARSKA PORĘBA', '50.834444', '15.529167', '648', '2.7'),
   polish('250150530', 'ŚWIERADÓW-ZDRÓJ II ', '50.905833', '15.325556', '595', '0'),
+  { ...polish('250160520', 'LĄDEK-ZDRÓJ', '50.339167', '16.8575', '450', '3.5'), wilgotnosc_wzgledna_data: '2026-06-29 08:10:00', wiatr_srednia_predkosc_data: '2026-05-27 08:20:00' },
   polish('250150250', 'PAPROTKI', '50.726667', '15.948056', '543', '3.4', '2025-10-21 08:10:00'),
   polish('250150990', 'BEZ WYSOKOŚCI', '50.82', '15.44', null, '9'),
   polish('250161110', 'BEZ POŁOŻENIA', null, null, null, '9'),
@@ -90,6 +91,14 @@ describe('Polish stations', () => {
       ['Szklarska Poręba', 648, 2.7, '2026-12-24T21:00:00.000Z'],
       ['Świeradów-Zdrój II', 595, 0, '2026-12-24T21:00:00.000Z'],
     ])
+  })
+
+  it('drops humidity and wind that are months older than the temperature they come with', async () => {
+    const current = normalizeNeighborStation(await answer(imgw, 50.25, 16.9, () => POLISH_STATIONS))
+    expect(current).toMatchObject({ stationName: 'Lądek-Zdrój', temperature: 3.5, humidity: null, dewPoint: null, windSpeed: null })
+    expect(current.stations[0]).toMatchObject({ stationName: 'Lądek-Zdrój', temperature: 3.5, humidity: null, dewPoint: null })
+    const healthy = normalizeNeighborStation(await answer(imgw, 50.436, 16.614, () => POLISH_STATIONS))
+    expect(healthy).toMatchObject({ stationName: 'Kłodzko', humidity: 90, windSpeed: expect.closeTo(7.2) })
   })
 
   it('has nothing to say in the middle of Czechia', async () => {

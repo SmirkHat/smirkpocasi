@@ -1,8 +1,8 @@
 import { DEFAULT_TIME_ZONE, dayKey } from './hourlyForecast'
-import { CHMI_CREDIT, stamp, when, type MountainStation } from './mountainText'
+import { CHMI_CREDIT, isStillSafe, stamp, when, type MountainStation, type SafeHint } from './mountainText'
 import type { QuietLine } from './quietLines'
 
-export type SnowReport = {
+export type SnowReport = SafeHint & {
   measuredAt: string
   /** The first station speaks for the place itself. Otherwise they are trips, the closest first. */
   isHere: boolean
@@ -31,7 +31,7 @@ const TRIP_DAYS = ['Fri', 'Sat']
  * Snow at a mountain place whenever it lies there. Everywhere else only with a reason: fresh snow, or a weekend coming.
  */
 export function snowLine(report: SnowReport | null | undefined, now: number): QuietLine | null {
-  if (!report || now - Date.parse(report.measuredAt) > SNOW_OLD_AFTER_MS) return null
+  if (!report || !isStillSafe(report, now) || now - Date.parse(report.measuredAt) > SNOW_OLD_AFTER_MS) return null
   const { stations, isHere, measuredAt } = report
   const isToday = dayKey(new Date(measuredAt), DEFAULT_TIME_ZONE) === dayKey(new Date(now), DEFAULT_TIME_ZONE)
   const hasFreshSnow = ({ change }: { change: number | null }) => isToday && change !== null && change >= NEW_SNOW_CM
