@@ -8,6 +8,7 @@ import { weatherCodeConsensus } from './robustAggregate';
 const MAX_WET_HOURS_FOR_PART = 8;
 /** Less would be written as "0,0 mm". */
 const MIN_SHOWN_MM = 0.05;
+const MM_WORTH_A_WORD = 1;
 
 export type DayOutlook = {
   /** Part of the day is over, so everything here describes only what is left of it. */
@@ -78,11 +79,11 @@ export function dayOutlook(day: ForecastDay, now: number, timeZone: string): Day
   // and a few hours of drizzle after it would be called drizzle.
   const rainCode = weatherCodeConsensus(ahead.filter(hasWetAmount).map((hour) => ({ value: codeOf(hour)!, weight: hour.precipMm! })));
   const weatherCode = isWetCode(ruleCode) ? (rainCode ?? ruleCode) : ruleCode;
-  // Beside a wet icon every wet hour counts, beside a dry one only rain that is likely enough to mention.
-  const wet = ahead.filter(isWetCode(weatherCode) ? hasWetAmount : isWetHour);
+  const amount = sumMm(ahead);
+  // From a millimetre on the row shows an amount that needs a word, however unlikely each of its hours is.
+  const wet = ahead.filter(amount >= MM_WORTH_A_WORD ? hasWetAmount : isWetHour);
   const wettest = wet.reduce<HourlyPoint | null>((best, hour) => (best && best.precipMm! >= hour.precipMm! ? best : hour), null);
   const rainPart = wettest && wet.length <= MAX_WET_HOURS_FOR_PART ? partOfDay(hourOfDay(wettest.time, timeZone)) : null;
-  const amount = sumMm(ahead);
 
   return {
     partial: ahead.length < day.hours.length,
@@ -91,7 +92,7 @@ export function dayOutlook(day: ForecastDay, now: number, timeZone: string): Day
     probability: extremes(ahead.map((hour) => hour.precipProb)).max,
     amount: amount >= MIN_SHOWN_MM ? amount : null,
     weatherCode,
-    briefRainCode: rainPart && !isWetCode(weatherCode) ? hourWeatherCode(wettest!) : null,
+    briefRainCode: rainPart && !isWetCode(weatherCode) ? hourWeatherCode(wettest!, true) : null,
     rainPart,
   };
 }

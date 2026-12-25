@@ -132,9 +132,9 @@ function startCertainty({ start, steps }: Spell) {
   return (['certain', 'likely'] as const).find((level) => levels.includes(level)) ?? 'possible';
 }
 
-/** Enough rain for a wet icon, however unlikely it is. */
-export function hasWetAmount({ precipMm }: Pick<HourlyPoint, 'precipMm'>) {
-  return (precipMm ?? 0) >= WET_MM_PER_HOUR;
+/** Enough rain for a wet icon, however unlikely it is, unless the ten-minute forecast has ruled it out. */
+export function hasWetAmount({ precipMm, rain }: Pick<HourlyPoint, 'precipMm' | 'rain'>) {
+  return rain !== 'dry' && (precipMm ?? 0) >= WET_MM_PER_HOUR;
 }
 
 export function isWetHour({ precipMm, precipProb, rain }: HourAmount) {

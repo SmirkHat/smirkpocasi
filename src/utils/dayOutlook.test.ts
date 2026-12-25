@@ -135,6 +135,14 @@ describe('the icon, the words and the amount of a day', () => {
     expect(dayOutlook(night, at(8), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: null, rainPart: null, amount: null })
   })
 
+  it('has a word for 3 mm at night although no hour of it is likely', () => {
+    // České Budějovice, the forecast for 31 December 2026: "Zataženo" stood next to 3 mm.
+    const night = rainyFrom(0, [[0.8, 14, 61], [1.2, 14, 61], [0.8, 13, 61], [0.2, 12, 51]])
+    expect(whole(night)).toMatchObject({ weatherCode: 3, briefRainCode: 61, rainPart: 'v noci', amount: 3 })
+    const trace = rainyFrom(0, [[0.3, 14, 51], [0.3, 14, 51]])
+    expect(whole(trace)).toMatchObject({ weatherCode: 3, briefRainCode: null, rainPart: null, amount: 0.6 })
+  })
+
   it('judges a day that has begun by the hours still ahead', () => {
     const evening = rainyFrom(8, [[3, 90, 61], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0.4, 40, 61]])
     expect(dayOutlook(evening, at(7), ZONE).weatherCode).toBe(63)
