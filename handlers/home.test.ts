@@ -8,6 +8,7 @@ const warningsHandler = vi.hoisted(() => vi.fn())
 const radar = vi.hoisted(() => vi.fn())
 const fallen = vi.hoisted(() => vi.fn())
 const written = vi.hoisted(() => vi.fn())
+const river = vi.hoisted(() => vi.fn())
 
 vi.mock('../src/server/fetchProvidersServer', () => ({
   buildServerConsensus: build,
@@ -24,6 +25,7 @@ vi.mock('../src/server/writtenForecast', () => ({ writtenForecastAt: written }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
 vi.mock('./warnings', () => ({ default: warningsHandler }))
+vi.mock('./hydro', () => ({ floodForecastNearby: river }))
 
 const SECOND = 1000
 const START = 1_800_000_000_000
@@ -70,6 +72,7 @@ beforeEach(() => {
   weather.mockReset().mockResolvedValue({})
   radar.mockReset().mockResolvedValue(null)
   written.mockReset().mockResolvedValue([])
+  river.mockReset().mockResolvedValue(null)
   vi.useFakeTimers({ now: START })
 })
 
@@ -107,6 +110,18 @@ describe('/api/home memory cache', () => {
     expect(fresh.body.stale).toBeUndefined()
     expect(fresh.body.consensus.consensus.temperature).toBe(12)
     expect(build).toHaveBeenCalledTimes(2)
+  })
+
+  it('passes on the river forecast, and is complete also when that fails', async () => {
+    build.mockResolvedValue(consensus(10))
+    const handler = await freshHandler()
+    const forecast = { name: 'Bakov nad Jizerou' }
+    river.mockResolvedValueOnce(forecast).mockRejectedValueOnce(new Error('ČHMÚ is down'))
+    expect((await call(handler, 49.31, 'compact')).body.river).toEqual(forecast)
+
+    const without = await call(handler, 49.32)
+    expect(without.body).toMatchObject({ river: null, partial: false, sideSourceFailed: false })
+    expect(without.headers['Cache-Control']).toContain('s-maxage=90')
   })
 
   it('gives caches only what is left of the five minutes', async () => {

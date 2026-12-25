@@ -2,6 +2,7 @@ import weatherHandler from './weather'
 import warningsHandler from './warnings'
 import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
 import { parseCoordinates } from './coordinates'
+import { floodForecastNearby } from './hydro'
 import { fetchAQI } from '../src/api/aqi'
 import { openMeteoCurrentUntil } from '../src/api/normalizers/openmeteo'
 import { currentUntil } from '../src/api/normalizers/currentUntil'
@@ -276,7 +277,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
   }
   const isCzech = inCzechia(lat, lon)
 
-  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, yesterday] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, yesterday, river] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, { patient, waitedMs }),
@@ -290,6 +291,8 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     // An addition to the forecast, so a bundle without it still counts as complete.
     writtenForecastAt(lat, lon, patient ? UPSTREAM_TIMEOUT_MS : OPTIONAL_BUDGET_MS),
     yesterdayNear(location),
+    // It adds one line on a few days a year, so neither its delay nor its failure counts as a missing source.
+    isCzech ? withTimeout(floodForecastNearby(lat, lon), OPTIONAL_BUDGET_MS, 'Rivers').catch(() => null) : null,
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
@@ -310,6 +313,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     writtenForecast,
     normalMaxima: normalMaximaAt(lat, lon, weather?.elevation),
     yesterday,
+    river,
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,

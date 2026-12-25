@@ -13,6 +13,11 @@ export type RiverForecast = {
   floodLevel: number | null
 }
 
+/** What the home page gets: only a gauge that a forecast takes to a flood level, without the series. */
+export type FloodForecast = Pick<RiverStation, 'name' | 'river' | 'distance' | 'height' | 'time' | 'floodLevel' | 'spa1' | 'spa2' | 'spa3'> & {
+  forecast: Omit<RiverForecast, 'points'>
+}
+
 /*
  * Shares of the way from the drought limit to the first flood level. In 2026 such a rise was announced for 1 % of
  * gauges in quiet weeks and 13 % around thaws and rains, where two of three came at least half as high. Of the clear
@@ -41,7 +46,7 @@ export function forecastSummary({ forecast, height }: RiverStation, now: number)
 }
 
 /** The flood level ČHMÚ expects, only when it is higher than the one that already applies. */
-export function expectedFloodLevel({ forecast, floodLevel }: RiverStation) {
+export function expectedFloodLevel({ forecast, floodLevel }: Pick<RiverStation, 'floodLevel'> & { forecast?: Pick<RiverForecast, 'floodLevel'> | null }) {
   const expected = forecast?.floodLevel ?? 0
   return expected > (floodLevel ?? 0) ? expected : null
 }

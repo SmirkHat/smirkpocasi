@@ -26,6 +26,7 @@ import {
 } from './hydroIntl';
 import { createDataset } from '../src/server/dataset';
 import { expiresAfter, sharedRun } from '../src/server/sharedRuns';
+import { expectedFloodLevel, type FloodForecast } from '../src/utils/riverForecast';
 const OPENDATA_META_URL = 'https://opendata.chmi.cz/hydrology/now/metadata/meta1.json';
 const OPENDATA_DATA_BASE = 'https://opendata.chmi.cz/hydrology/now/data/';
 const INPOCASI_HYDRO_URL = 'https://www.in-pocasi.cz/stavy-rek/ajax/stations.json.php';
@@ -49,6 +50,10 @@ const STATION_TTL = 5 * 60 * 1000;
 const STATION_TIMEOUT_MS = 5000;
 
 const MAX_STATION_KM = 150;
+const PROFILES = 8;
+/** Close enough to matter at home. ČHMÚ forecasts 158 gauges, about four within such a circle. */
+const HOME_KM = 25;
+const HOME_GAUGES = 4;
 const HISTORY_POINTS = 24;
 /** Rivers rise within hours, and some feeds keep the last value of a dead gauge for months. */
 const MAX_READING_AGE_MS = 6 * 60 * 60 * 1000;
@@ -199,6 +204,7 @@ async function loadMetadata(_previous, signal) {
     },
     flowLimits: { spa1: spaLevel(v[17]), spa2: spaLevel(v[18]), spa3: spaLevel(v[19]) },
     limitsApplyToFlow: v[6] === 'Q',
+    hasForecast: Boolean(v[21]),
   }));
   if (!stations.length) throw new Error('Metadata are empty');
   return { stations };
@@ -305,12 +311,31 @@ async function fetchOpenDataStation(station) {
   }
 }
 
-function nearestGauges(meta, lat, lon) {
-  return meta.stations
+function nearestGauges(stations, lat, lon, { withinKm, count }) {
+  return stations
     .map((s) => ({ ...s, distance: distanceKm(lat, lon, s.lat, s.lon) }))
-    .filter((s) => Number.isFinite(s.distance) && s.distance <= MAX_STATION_KM)
+    .filter((s) => Number.isFinite(s.distance) && s.distance <= withinKm)
     .sort((a, b) => a.distance - b.distance)
-    .slice(0, 8);
+    .slice(0, count);
+}
+
+/** The highest flood level that ČHMÚ expects around a place, for the home page. Null also when nobody could tell. */
+export async function floodForecastNearby(lat: number, lon: number): Promise<FloodForecast | null> {
+  const { stations } = await getMetadata();
+  const gauges = nearestGauges(stations.filter((s) => s.hasForecast), lat, lon, { withinKm: HOME_KM, count: HOME_GAUGES });
+  const readings = await Promise.all(
+    gauges.map(async (gauge) => {
+      const reading = await fetchOpenDataStation(gauge);
+      return reading && isCurrentReading(reading) && expectedFloodLevel(reading) ? { ...reading, distance: Math.round(gauge.distance) } : null;
+    }),
+  );
+  const expected = readings.filter((reading) => reading !== null);
+  if (!expected.length) return null;
+  const { name, river, distance, height, time, floodLevel, spa1, spa2, spa3, forecast } = expected.reduce((worst, reading) =>
+    reading.forecast.floodLevel > worst.forecast.floodLevel ? reading : worst,
+  );
+  const { issuedAt, peak } = forecast;
+  return { name, river, distance, height, time, floodLevel, spa1, spa2, spa3, forecast: { issuedAt, peak, floodLevel: forecast.floodLevel } };
 }
 
 const inpocasiGauges = createDataset<any[]>({
@@ -813,7 +838,7 @@ export default async function handler(req, res) {
         // Started here so it does not wait for the station files. Failures end as an empty list inside.
         const extrasPending = fetchInpocasiHydro(lat, lon, meta);
         const stations = await Promise.all(
-          nearestGauges(meta, lat, lon).map(async (station) => {
+          nearestGauges(meta.stations, lat, lon, { withinKm: MAX_STATION_KM, count: PROFILES }).map(async (station) => {
             const reading = await fetchOpenDataStation(station);
             return reading && { ...reading, _dist: station.distance };
           }),

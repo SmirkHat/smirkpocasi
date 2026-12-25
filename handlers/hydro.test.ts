@@ -154,6 +154,46 @@ describe('river level forecast', () => {
   })
 })
 
+describe('the flood forecast for the home page', () => {
+  const NAMES: Record<string, string> = { '0-203-1-098000': 'Bakov nad Jizerou', far: 'Daleko', none: 'Bez předpovědi' }
+  const gauge = (id: string, lat: number) => {
+    const row = [...GAUGES[0]]
+    ;[row[0], row[2], row[4], row[21]] = [id, NAMES[id], lat, id === 'none' ? 0 : 1]
+    return row
+  }
+  // Bakov has 480, 510 and 540 cm as limits; the other two are 2 km and 40 km from it.
+  const META = [gauge('0-203-1-098000', 50.4837), gauge('none', 50.5), gauge('far', 50.85)]
+  const file = (measured: number, peak: number, measuredAt = '2026-12-24T22:10:00Z') => {
+    const row = (dt: string, value: number) => ({ dt, value })
+    const forecast = [row('2026-12-24T12:00:00Z', measured), row('2026-12-26T06:00:00Z', peak)]
+    return { objList: [{ tsList: [{ tsConID: 'H', tsData: [row(measuredAt, measured)] }, { tsConID: 'H_F', tsData: forecast }] }] }
+  }
+  async function nearby(files: Record<string, unknown>) {
+    const asked: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('meta1.json')) return Response.json({ data: { data: { values: META } } })
+      const id = url.match(/data\/([^/]+)\.json$/)![1]
+      asked.push(id)
+      return files[id] ? Response.json(files[id]) : new Response(null, { status: 503 })
+    })
+    vi.resetModules()
+    const { floodForecastNearby } = await import('./hydro')
+    return { river: await floodForecastNearby(50.48, 14.93), asked }
+  }
+
+  it('is the statement of the gauge nearby, with its time and without the series', async () => {
+    const { river, asked } = await nearby({ '0-203-1-098000': file(470, 515) })
+    expect(river).toMatchObject({ name: 'Bakov nad Jizerou', river: 'Jizera', distance: 0, height: 470, time: '2026-12-24T22:10:00Z', floodLevel: 0, spa2: 510 })
+    expect(river!.forecast).toEqual({ issuedAt: '2026-12-24T12:00:00Z', peak: { t: '2026-12-26T06:00:00Z', v: 515 }, floodLevel: 2 })
+    expect(asked).toEqual(['0-203-1-098000'])
+  })
+
+  it('is null when no forecast gets that high, the level already applies, the reading is old or ČHMÚ does not answer', async () => {
+    const files = [file(470, 475), file(515, 516), file(470, 515, '2026-12-24T12:10:00Z'), undefined]
+    for (const answer of files) expect((await nearby({ '0-203-1-098000': answer })).river).toBeNull()
+  })
+})
+
 describe('foreign gauges', () => {
   it('drops readings that are hours old or not in centimetres, and claims no flood stage', async () => {
     const stations = [
