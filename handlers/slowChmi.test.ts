@@ -138,9 +138,11 @@ describe('/api/home while ČHMÚ is slow', () => {
     expect(healthy.at).toBeLessThan(90)
   })
 
-  it('does not make another visitor wait as long as the follow-up', async () => {
+  it.each([true, false])('does not make another visitor wait as long as the follow-up, with Open-Meteo working: %s', async (hasQuota) => {
     const ask = await startServer(() => 'never')
-    await ask(false)
+    const sources = fetch
+    vi.stubGlobal('fetch', async (url: string) => (!hasQuota && url.includes('open-meteo.com') ? new Response('', { status: 429 }) : sources(url)))
+    expect((await ask(false)).shown).toMatchObject({ at: hasQuota ? 3 : 5, partial: true })
     await vi.advanceTimersByTimeAsync(4 * SECOND)
     const before = elapsed()
     const { shown } = await ask(false)

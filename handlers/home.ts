@@ -222,7 +222,7 @@ function openWeatherMapPollution(location, query) {
   return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }
 
-async function buildHomeBundle(lat, lon, { patient = false } = {}) {
+async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {}) {
   const startedAt = Date.now()
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
@@ -245,7 +245,7 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
   const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
-    buildServerConsensus(location, { patient }),
+    buildServerConsensus(location, { patient, waitedMs }),
     isCzech ? optional(chmiAirQuality(query), 'ČHMÚ AQI') : null,
     optional(camsAirQuality(location), 'CAMS AQI'),
     optional(openWeatherMapPollution(location, query), 'OWM pollution'),
@@ -342,6 +342,7 @@ async function awaitedCompletion(key) {
 
 /** `mayWait` comes from a page that already shows an answer and asks for the sources missing in it. */
 async function findBundle(key, lat, lon, mayWait) {
+  const askedAt = Date.now()
   const cached = cache.get(key)
   const cacheAge = cached ? ageOf(cached.at) : Number.POSITIVE_INFINITY
   if (cached && cacheAge < freshFor(cached.payload)) {
@@ -362,7 +363,7 @@ async function findBundle(key, lat, lon, mayWait) {
     completeInBackground(key, lat, lon)
     return { state: 'STALE', cacheControl: 'no-store', payload: cached.payload }
   }
-  const payload = await startOnce(inFlight, key, () => buildHomeBundle(lat, lon))
+  const payload = await startOnce(inFlight, key, () => buildHomeBundle(lat, lon, { waitedMs: Date.now() - askedAt }))
   if (!payload.partial) return { state: 'MISS', cacheControl: sharedCacheControl(0, payload), payload }
   completeInBackground(key, lat, lon)
   return { state: 'PARTIAL', cacheControl: 'no-store', payload }

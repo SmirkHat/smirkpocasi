@@ -77,6 +77,8 @@ const OUTAGE_DEADLINE_MS = 2500
 // count: the request behind them goes on for the follow-up of the page, which waits up to 20 s.
 const CHMI_DEADLINE_MS = 3000
 const CHMI_TIMEOUT_MS = 15_000
+// By then every other source has answered or run out of its budget, so whatever is there goes out, however little it is.
+const LONGEST_WAIT_MS = 5000
 const FORECAST_QUORUM = 8
 const NATIONAL_STATION_IDS = new Set(['chmi', 'shmu', 'geosphere', 'imgw', 'brightsky'])
 // Late answers land here too, so the follow-up request is complete and instant.
@@ -329,8 +331,9 @@ export function hasEssentialSources(
  * `partial` tells the client that stragglers were left out and a follow-up request will include them.
  * `stationsMissing` says that ČHMÚ covers the place but is not in the answer, because it is late or has failed.
  * `patient` is for work nobody is waiting for: it stays until every provider answered or ran out of its budget.
+ * `waitedMs` is how long the visitor has been waiting already.
  */
-export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false } = {}) {
+export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false, waitedMs = 0 } = {}) {
   const enabled = PROVIDERS.filter((provider) => provider.enabled)
   const settled: any[] = enabled.map(() => null)
   const radar = radarRainNow(location.lat, location.lon)
@@ -355,6 +358,7 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     { afterMs: PERSONAL_STATION_DEADLINE_MS, ready: answeredWith(NATIONAL_STATION_IDS) },
     { afterMs: OUTAGE_DEADLINE_MS, ready: () => hasQuorum() && settled[chmi] !== null },
     { afterMs: CHMI_DEADLINE_MS, ready: hasQuorum },
+    { afterMs: Math.max(0, LONGEST_WAIT_MS - waitedMs), ready: () => true },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
   return {

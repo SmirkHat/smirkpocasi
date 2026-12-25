@@ -12,6 +12,7 @@ const weatherbit = (url: string) =>
   Response.json({ data: url.includes('/current') ? [{ ts: epoch(5), temp: 20, rh: 50, wind_spd: 2, slp: 1015, clouds: 50 }] : [] })
 
 let isDown: boolean
+let isHanging: boolean
 let ask: (query?: object) => Promise<{ status: number; body: any; cacheControl?: string }>
 
 beforeEach(async () => {
@@ -19,9 +20,11 @@ beforeEach(async () => {
   vi.stubEnv('WEATHERBIT_KEY', 'test')
   vi.useFakeTimers({ now: START })
   isDown = false
+  isHanging = false
   vi.stubGlobal('fetch', async (input: string | URL) => {
     const url = String(input)
     if (isDown) return new Response('', { status: 503 })
+    if (isHanging) return new Promise<Response>(() => undefined)
     if (url.includes('api.weatherbit.io')) return weatherbit(url)
     return upstreams({ now: Date.now(), chmiMap: (element) => chmiMap(Date.now(), 22, 5)(element), chmiOpenData: () => chmiOpenData(Date.now(), 32, 5) })(url)
   })
@@ -64,6 +67,13 @@ describe('/api/home while every source is down', () => {
     expect(ageMinutes(body)).toBeGreaterThan(9)
     expect(body.stale).toBe(true)
     expect(cacheControl).toBe('no-store')
+  })
+
+  it('says so after five seconds when nothing answers at all', async () => {
+    isHanging = true
+    const startedAt = Date.now()
+    expect(await ask()).toMatchObject({ status: 502 })
+    expect(Date.now() - startedAt).toBeLessThanOrEqual(5100)
   })
 
   it.each([70, 180, 330])('does not call one old temperature the current one after %i minutes', async (minutes) => {
