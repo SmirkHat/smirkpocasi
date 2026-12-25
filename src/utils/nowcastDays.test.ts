@@ -38,8 +38,14 @@ function nowcast(chances: number[], rate = 1.2): RainStep[] {
 const DRY = Array(12).fill(5)
 const RAIN_FROM_NINE = [5, 5, 5, 5, ...Array(8).fill(90)]
 
+/** Measured: a whole hour of six steps has 2.4 times the odds of its likeliest ten minutes. */
+function chanceOfWholeHour(likeliestStep: number) {
+  const odds = (2.4 * likeliestStep) / (100 - likeliestStep)
+  return (100 * odds) / (1 + odds)
+}
+
 function page(models: ForecastDay, steps: RainStep[]) {
-  const forecast = applyNowcast([models], steps)
+  const forecast = applyNowcast([models], steps, NOW)
   const [shown] = forecast.days
   const outlook = rainOutlook({ steps: forecast.steps, currentRain: { state: 'not-raining' }, now: NOW })!
   return { shown, outlook, hour: (index: number) => shown.hours[index] }
@@ -49,17 +55,19 @@ describe('applyNowcast', () => {
   it('shows rain only the radar sees in the hour the sentence names', () => {
     const { outlook, hour, shown } = page(day(9, 0), nowcast(RAIN_FROM_NINE))
     expect(outlook.text).toMatch(/^Kolem 9:00 začne/)
-    expect(hour(1)).toMatchObject({ precipProb: 90, rain: 'wet' })
+    expect(hour(1).rain).toBe('wet')
+    expect(hour(1).precipProb).toBeCloseTo(chanceOfWholeHour(90))
     expect(hour(1).precipMm).toBeCloseTo(1.2)
     expect(hourWeatherCode(hour(1))).toBe(61)
-    expect(dayOutlook(shown, NOW, ZONE).probability).toBe(90)
+    expect(dayOutlook(shown, NOW, ZONE).probability).toBeCloseTo(chanceOfWholeHour(90))
   })
 
   it('takes rain out of the hours the radar sees dry', () => {
     const { outlook, hour } = page(day(30, 0.5), nowcast(DRY, 0))
     expect(isWetHour(hour(0))).toBe(false)
     expect(isWetHour(hour(1))).toBe(false)
-    expect(hour(1)).toMatchObject({ precipMm: 0, precipProb: 5 })
+    expect(hour(1).precipMm).toBe(0)
+    expect(hour(1).precipProb).toBeCloseTo(chanceOfWholeHour(5))
     expect(isWetHour(hour(3))).toBe(true)
     expect(outlook.text).not.toMatch(/Kolem [89]:/)
   })
@@ -72,9 +80,46 @@ describe('applyNowcast', () => {
   })
 
   it('names the highest chance that the strip shows', () => {
-    const { outlook, shown } = page(day(9, 0), nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
-    expect(Math.max(...shown.hours.map((hour) => hour.precipProb!))).toBe(27)
-    expect(outlook.text).toMatch(/bez deště, pravděpodobnost nejvýš 27 %\.$/)
+    const { outlook, shown } = page(day(9, 0), nowcast([5, 5, 5, 5, 5, 5, 14, 5, 5, 5, 5, 5], 0.6))
+    const highest = Math.max(...shown.hours.map((hour) => hour.precipProb!))
+    expect(highest).toBeCloseTo(chanceOfWholeHour(14))
+    expect(outlook.text).toContain(`bez deště, pravděpodobnost nejvýš ${Math.round(highest)} %.`)
+  })
+
+  it('does not call an hour dry that is wet every second time, though none of its steps is', () => {
+    // 27 % for the best ten minutes make 47 % for the hour.
+    const { outlook, hour } = page(day(9, 0), nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
+    expect(hour(1).precipProb).toBeCloseTo(47, 0)
+    expect(hour(1).rain).toBe('unsure')
+    expect(outlook).toMatchObject({ text: 'V příštích dvou hodinách může začít pršet.', wet: true, unsure: true })
+  })
+
+  it('still tells about the rain after a doubtful hour', () => {
+    const models = day(9, 0)
+    for (const index of [6, 7]) Object.assign(models.hours[index], { precipMm: 2, precipProb: 80 })
+    const { outlook } = page(models, nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
+    expect(outlook).toMatchObject({ text: 'V příštích dvou hodinách může začít pršet. Slabý déšť zhruba od 14:00 do 16:00, asi 4 mm.', unsure: false })
+  })
+
+  it('counts only the steps that are left of the hour in progress', () => {
+    const passed = nowcast([90, 90, 5, 5, ...Array(8).fill(5)])
+    const [shown] = applyNowcast([day(60, 1)], passed, NOW + 21 * MINUTE).days
+    // Two steps of 5 % are left; neither the rain before nor the 60 % of the models belong to them.
+    expect(shown.hours[0].precipProb).toBeLessThan(10)
+    expect(shown.hours[0].rain).toBe('dry')
+  })
+
+  it('never makes the day less likely to be wet than one of its hours, nor the sentence drier than the strip', () => {
+    for (const model of [0, 9, 30, 60, 95])
+      for (const chance of [0, 10, 18, 22, 29, 30, 45, 60, 85, 100])
+        for (const from of [0, 1, 3, 4, 9, 11]) {
+          const steps = nowcast(Array.from({ length: 12 }, (_, index) => (index >= from ? chance : 3)))
+          const { shown, outlook } = page(day(model, model / 100), steps)
+          const chances = shown.hours.map((hour) => hour.precipProb!)
+          expect(dayOutlook(shown, NOW, ZONE).probability).toBe(Math.max(...chances))
+          const wetSoon = shown.hours.slice(0, 2).some((hour) => hour.rain !== 'dry')
+          if (wetSoon) expect(outlook.wet, JSON.stringify({ model, chance, from, text: outlook.text })).toBe(true)
+        }
   })
 
   it('keeps the parts of an hour that no step covers', () => {
@@ -96,6 +141,6 @@ describe('applyNowcast', () => {
     const { hour } = page(models, nowcast(RAIN_FROM_NINE))
     expect(hour(1).calculations().precipMm).toMatchObject({ withRadar: true, result: hour(1).precipMm })
     expect(hour(5)).toBe(models.hours[5])
-    expect(applyNowcast([models], []).days).toEqual([models])
+    expect(applyNowcast([models], [], NOW).days).toEqual([models])
   })
 })

@@ -56,6 +56,8 @@ export type RainStep = {
   restOfHour?: boolean;
   /** Chance for the whole hour around a shorter step: the number the page shows for it elsewhere. */
   hourProbability?: number | null;
+  /** The page shows rain in the whole hour around a shorter step, though no ten minutes of it are likely to be wet. */
+  hourMayBeWet?: boolean;
   temperature?: number | null;
   weatherCode?: number | null;
 };
@@ -397,7 +399,15 @@ export function rainOutlook({
   }
 
   // Not raining, so whatever the step in progress promised did not come.
-  const [next, ...later] = findSpells(steps.slice(1));
+  const ahead = steps.slice(1);
+  const [next, ...later] = findSpells(ahead);
+  const doubtful = next && isShort(next.steps[0]) ? undefined : ahead.find((step) => isShort(step) && step.hourMayBeWet);
+  if (doubtful) {
+    // In such hours it rained in every second case, so "nejspíš bez deště" would be as wrong as a time.
+    const soon = `V příštích dvou hodinách může začít ${START_VERBS[stepKind(doubtful)]}.`;
+    const then = next && describeSpell(next, words);
+    return { text: then ? `${soon} ${then.text}` : soon, wet: true, unsure: !then || then.unsure, nowMmPerHour: null };
+  }
   if (!next) return { text: describeDry(steps, hoursAhead), wet: false, unsure: false, nowMmPerHour: null };
 
   const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);

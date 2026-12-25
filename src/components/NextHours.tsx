@@ -9,6 +9,8 @@ const MIN_HOURS = 3;
 /** Fixed floors keep a calm day looking calm instead of stretching noise over the full height. */
 const MIN_TEMPERATURE_SPAN = 6;
 const MIN_RAIN_SCALE_MM = 2;
+/** Less would read "0,0 mm". */
+const MIN_LABELLED_MM = 0.05;
 const MIN_HOURS_FOR_DAY_NAME = 3;
 const TEMPERATURE_TOP = 38;
 const TEMPERATURE_BOTTOM = 90;
@@ -112,7 +114,7 @@ export default function NextHours({
   const center = (index: number) => ((index + 0.5) / count) * 100;
   const midnight = hours.findIndex((hour) => hour.dayKey !== hours[0].dayKey);
   const rainScale = Math.max(MIN_RAIN_SCALE_MM, ...hours.map((hour) => hour.precipMm ?? 0));
-  const peak = hours.reduce((best, hour, index) => (isWetHour(hour) && (best < 0 || hour.precipMm! > hours[best].precipMm!) ? index : best), -1);
+  const peak = hours.reduce((best, hour, index) => (isWetHour(hour) && hour.precipMm! >= MIN_LABELLED_MM && (best < 0 || hour.precipMm! > hours[best].precipMm!) ? index : best), -1);
   const nights = nightSpans(hours, timeZone, sunrise, sunset);
   const linePoints = hours.flatMap((hour, index) => (hour.temperature == null ? [] : [`${(index + 0.5).toFixed(1)},${y(hour.temperature).toFixed(1)}`]));
   const activeHour = active == null ? null : hours[active];

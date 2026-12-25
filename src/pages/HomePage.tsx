@@ -137,7 +137,7 @@ export default function HomePage() {
     () => rainNowcast(home.radarRain, modelDays.flatMap((day) => day.hours), now),
     [home.radarRain, modelDays, now],
   )
-  const { days, steps } = useMemo(() => applyNowcast(modelDays, nowcast), [modelDays, nowcast])
+  const { days, steps } = useMemo(() => applyNowcast(modelDays, nowcast, now), [modelDays, nowcast, now])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
