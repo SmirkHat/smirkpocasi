@@ -333,7 +333,9 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
 }
 
 /** Whether it will rain, and the next 24 hours. */
-export function HeroPanel({ outlook, quietLines = [], temperatureSources = null, feelsLikeSources = null, children }: {
+export function HeroPanel({ warnings = null, outlook, quietLines = [], temperatureSources = null, feelsLikeSources = null, children }: {
+  /** The first thing under the current weather. */
+  warnings?: ReactNode
   outlook?: RainOutlook | null
   quietLines?: QuietLine[]
   temperatureSources?: FieldSourceEntry[] | null
@@ -342,6 +344,7 @@ export function HeroPanel({ outlook, quietLines = [], temperatureSources = null,
 }) {
   return (
     <div className={PANEL_CLASS}>
+      {warnings}
       {outlook || quietLines.length ? (
         <div className={SENTENCES_CLASS}>
           {outlook ? <RainLine outlook={outlook} /> : null}
