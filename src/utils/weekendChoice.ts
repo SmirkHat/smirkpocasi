@@ -18,7 +18,14 @@ const WET_FROM_MM = 2
 const DRY_BELOW_PROBABILITY = 40
 /** At and below it snow may fall, which was not checked, and which some people wait for. */
 const RAIN_ABOVE_CELSIUS = 2
+/**
+ * km/h of average wind in any daytime hour. Gusts are about twice that and the forecast has none: of the recommended
+ * days this silences, 88 % had gusts of 50 km/h or more.
+ */
+const WINDY_FROM_KMH = 25
+const HOUR_MS = 60 * 60 * 1000
 
+type Validity = { onset?: string | null; expires?: string | null }
 type Names = { better: string; other: string }
 const NAMES: Record<'today' | 'tomorrow' | 'saturday' | 'sunday', Names> = {
   today: { better: 'dnešek', other: 'dnes' },
@@ -31,7 +38,7 @@ function weekday(day: ForecastDay) {
   return new Date(day.key).getUTCDay()
 }
 
-function daytimeRain(day: ForecastDay, timeZone: string) {
+function daytimeWeather(day: ForecastDay, timeZone: string) {
   const hours = day.hours.filter((hour) => {
     const localHour = hourOfDay(hour.time, timeZone)
     return localHour >= DAYTIME.from && localHour < DAYTIME.to
@@ -43,29 +50,38 @@ function daytimeRain(day: ForecastDay, timeZone: string) {
     mm: hours.reduce((sum, hour) => sum + (hour.precipMm ?? 0), 0),
     probability: Math.max(...hours.map((hour) => hour.precipProb ?? 0)),
     wettest,
+    wind: Math.max(...hours.map((hour) => hour.windSpeed ?? 0)),
   }
 }
 
-type DaytimeRain = ReturnType<typeof daytimeRain>
+type DaytimeWeather = ReturnType<typeof daytimeWeather>
 
-function isDry({ mm, probability, wettest }: DaytimeRain) {
-  return mm < DRY_BELOW_MM && probability < DRY_BELOW_PROBABILITY && !wettest
+function isFine({ mm, probability, wettest, wind }: DaytimeWeather) {
+  return mm < DRY_BELOW_MM && probability < DRY_BELOW_PROBABILITY && !wettest && wind < WINDY_FROM_KMH
 }
 
-function isRainy({ mm, wettest }: DaytimeRain) {
+/** Also a warning whose start or end nobody knows: this must not recommend a day ČHMÚ warns of. */
+function isWarnedOf(day: ForecastDay, warnings: Validity[]) {
+  const starts = day.hours[0].time.getTime()
+  const ends = day.hours.at(-1)!.time.getTime() + HOUR_MS
+  return warnings.some(({ onset, expires }) => !(Date.parse(onset ?? '') >= ends) && !(Date.parse(expires ?? '') <= starts))
+}
+
+function isRainy({ mm, wettest }: DaytimeWeather) {
   return mm >= WET_FROM_MM && (wettest?.temperature ?? 0) > RAIN_ABOVE_CELSIUS
 }
 
-function sentence(dry: Names, rainy: Names) {
-  return `Na ven je lepší ${dry.better}, ${rainy.other} má pršet.`
+function sentence(fine: Names, rainy: Names) {
+  return `Na ven je lepší ${fine.better}, ${rainy.other} má pršet.`
 }
 
-/** "Na ven je lepší sobota, v neděli má pršet." Null unless exactly one of the two days is wet and it is time to plan. */
-export function weekendChoice({ days, now, timeZone }: {
+/** "Na ven je lepší sobota, v neděli má pršet." Null unless one of the two days is wet, the other fine, and it is time to plan. */
+export function weekendChoice({ days, now, timeZone, warnings = [] }: {
   /** From today on. */
   days: ForecastDay[]
   now: number
   timeZone: string
+  warnings?: Validity[]
 }) {
   const index = days.findIndex((day) => weekday(day) === SATURDAY)
   const [saturday, sunday] = days.slice(index)
@@ -73,10 +89,10 @@ export function weekendChoice({ days, now, timeZone }: {
   const isSaturday = saturday.key === dayKey(new Date(now), timeZone)
   if (isSaturday && hourOfDay(new Date(now), timeZone) >= LAST_HOUR_TO_CHOOSE) return null
 
-  const [first, second] = [daytimeRain(saturday, timeZone), daytimeRain(sunday, timeZone)]
+  const [first, second] = [daytimeWeather(saturday, timeZone), daytimeWeather(sunday, timeZone)]
   if (!first.known || !second.known) return null
   const names = isSaturday ? [NAMES.today, NAMES.tomorrow] : [NAMES.saturday, NAMES.sunday]
-  if (isDry(first) && isRainy(second)) return sentence(names[0], names[1])
-  if (isDry(second) && isRainy(first)) return sentence(names[1], names[0])
+  if (isFine(first) && isRainy(second) && !isWarnedOf(saturday, warnings)) return sentence(names[0], names[1])
+  if (isFine(second) && isRainy(first) && !isWarnedOf(sunday, warnings)) return sentence(names[1], names[0])
   return null
 }
