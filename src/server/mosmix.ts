@@ -26,6 +26,8 @@ const ZIP_DIRECTORY = 0x02014b50
 const ZIP_END = 0x06054b50
 const ZIP_END_BYTES = 22
 const DEFLATED = 8
+/** A forecast unpacks to about 0.35 MB. */
+const MAX_UNPACKED_BYTES = 5_000_000
 
 /** A .kmz is a zip with one file. Its size is read from the directory at the end, the one in front of the data may be missing. */
 export function unzipOnlyFile(zip: Buffer) {
@@ -37,7 +39,7 @@ export function unzipOnlyFile(zip: Buffer) {
   const entry = zip.readUInt32LE(directory + 42)
   if (zip.readUInt32LE(entry) !== ZIP_ENTRY) throw new Error('Unexpected MOSMIX zip.')
   const data = entry + 30 + zip.readUInt16LE(entry + 26) + zip.readUInt16LE(entry + 28)
-  return inflateRawSync(zip.subarray(data, data + size))
+  return inflateRawSync(zip.subarray(data, data + size), { maxOutputLength: MAX_UNPACKED_BYTES })
 }
 
 /** '-' stands for a missing value. */
