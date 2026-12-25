@@ -1,4 +1,5 @@
 import { formatDateTime, formatHydroName } from './formatters'
+import type { QuietLine } from './quietLines'
 import type { RiverStation } from './riverStations'
 
 type LevelPoint = { t: string; v: number }
@@ -85,4 +86,30 @@ export function forecastNotice(stations: RiverStation[], now: number) {
   const place = `${formatHydroName(nearest.name)}${nearest.distance == null ? '' : ` (${nearest.distance}\u00a0km)`}`
   const text = `Podle předpovědi ČHMÚ z ${formatDateTime(issuedAt)} může ${place} ${dayWord(peak.t, now)} dosáhnout ${expectedFloodLevel(nearest)}.\u00a0povodňového stupně.`
   return others.length ? `${text} Dalších stanic: ${others.length}.` : text
+}
+
+const HOUR_MS = 60 * 60 * 1000
+
+/** The hint on the home page. Gone an hour after the top, also in a copy that is shown without a connection. */
+export function riverLine(gauge: FloodForecast | null | undefined, now: number): QuietLine | null {
+  const level = gauge && expectedFloodLevel(gauge)
+  if (!level || Date.parse(gauge.forecast.peak.t) <= now - HOUR_MS) return null
+  const { issuedAt, peak } = gauge.forecast
+  const day = dayWord(peak.t, now)
+  const issued = formatDateTime(issuedAt)
+  const limit = [gauge.spa1, gauge.spa2, gauge.spa3][level - 1]
+  const levelName = `${level}.\u00a0povodňový stupeň`
+  return {
+    kind: 'river',
+    text: `${formatHydroName(gauge.river)}, ${formatHydroName(gauge.name)}: ${day} může být ${levelName} (předpověď ČHMÚ z\u00a0${issued}).`,
+    details: {
+      rows: [
+        { name: 'Naměřeno', note: formatDateTime(gauge.time), value: `${Math.round(gauge.height!)} cm` },
+        { name: 'Nejvýš v předpovědi', note: day, value: `${Math.round(peak.v)} cm` },
+        ...(limit == null ? [] : [{ name: `${level}. povodňový stupeň`, value: `od ${Math.round(limit)} cm` }]),
+      ],
+      text: 'Předpověď není výstraha. Tu vydává ČHMÚ zvlášť a stránka ji ukazuje úplně nahoře. Další stanice jsou na stránce Voda.',
+      credit: { text: `Data: ČHMÚ, předpověď z ${issued}`, url: 'https://hydro.chmi.cz/hpps/' },
+    },
+  }
 }

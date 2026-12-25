@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RiverForecast } from './riverForecast'
-import { expectedFloodLevel, floodForecastText, forecastNotice, forecastSummary, forecastText } from './riverForecast'
+import { expectedFloodLevel, floodForecastText, forecastNotice, forecastSummary, forecastText, riverLine } from './riverForecast'
 import type { RiverStation } from './riverStations'
 
 // Local time, like the clock on the page. 25 December 2026 is a Friday.
@@ -80,5 +80,38 @@ describe('forecastNotice', () => {
     const notice = (stations: RiverStation[]) => forecastNotice(stations, NOW)?.replaceAll('\u00a0', ' ')
     expect(notice([flood('Bakov', 12), river(100, null)])).toBe('Podle předpovědi ČHMÚ z 24. 12. 07:00 může Bakov (12 km) zítra dosáhnout 1. povodňového stupně.')
     expect(notice([flood('A', 1), flood('B', 2), flood('C', 3)])).toMatch(/může A \(1 km\) zítra .* Dalších stanic: 2\.$/)
+  })
+})
+
+describe('riverLine', () => {
+  const gauge = (extra: Partial<RiverForecast> = {}, station: Partial<RiverStation> = {}) => {
+    const { forecast: ahead, ...rest } = river(120, forecast(261, 200, { floodLevel: 1, ...extra }), { river: 'Ostravice', time: at(25, 3), ...station })
+    return { ...rest, forecast: ahead! }
+  }
+
+  it('quotes ČHMÚ with the time of issue and opens the numbers it stands on', () => {
+    const line = riverLine(gauge(), NOW)!
+    expect(line.kind).toBe('river')
+    expect(line.text.replaceAll('\u00a0', ' ')).toBe('Ostravice, Ostrava: zítra může být 1. povodňový stupeň (předpověď ČHMÚ z 24. 12. 07:00).')
+    expect(line.details!.rows).toEqual([
+      { name: 'Naměřeno', note: '25. 12. 03:00', value: '120 cm' },
+      { name: 'Nejvýš v předpovědi', note: 'zítra', value: '261 cm' },
+      { name: '1. povodňový stupeň', value: 'od 250 cm' },
+    ])
+    expect(line.details!.credit.text).toBe('Data: ČHMÚ, předpověď z 24. 12. 07:00')
+  })
+
+  it('leaves out a limit that ČHMÚ gives as a flow', () => {
+    expect(riverLine(gauge({}, { spa1: null, spa2: null, spa3: null }), NOW)!.details!.rows).toHaveLength(2)
+  })
+
+  it('is silent without a forecast that reaches a higher level than now, and an hour after its top', () => {
+    const top = Date.parse(at(26, 1))
+    expect(riverLine(null, NOW)).toBeNull()
+    expect(riverLine(undefined, NOW)).toBeNull()
+    expect(riverLine(gauge({ floodLevel: 0 }), NOW)).toBeNull()
+    expect(riverLine(gauge({}, { floodLevel: 1 }), NOW)).toBeNull()
+    expect(riverLine(gauge(), top + 59 * 60_000)).not.toBeNull()
+    expect(riverLine(gauge(), top + 60 * 60_000)).toBeNull()
   })
 })

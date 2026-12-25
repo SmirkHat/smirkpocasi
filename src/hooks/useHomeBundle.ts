@@ -222,6 +222,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     writtenForecast: bundle?.writtenForecast ?? [],
     normalMaxima: bundle?.normalMaxima ?? null,
     yesterday: bundle?.yesterday ?? null,
+    river: bundle?.river ?? null,
     updatedAt: bundle?.updatedAt ?? null,
     clientMeta: bundle?.clientMeta ?? null,
     refresh,

@@ -45,6 +45,7 @@ import { pickQuietLines } from '../utils/quietLines'
 import { rainNowcast } from '../utils/rainNowcast'
 import { temperatureChange } from '../utils/temperatureChange'
 import { weekendChoice } from '../utils/weekendChoice'
+import { riverLine } from '../utils/riverForecast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { snowLine } from '../utils/snowLine'
@@ -180,6 +181,7 @@ export default function HomePage() {
   )
 
   const quietLines = pickQuietLines([
+    riverLine(home.river, now),
     avalancheLine(home.mountains?.avalanche, now),
     inversionLine(home.mountains?.sun, now, home.warnings),
     snowLine(home.mountains?.snow, now),
