@@ -518,7 +518,7 @@ function reconcileWeatherCode(code, currentRain, temperature) {
 function withoutOldNow(value, now) {
   if (value.currentUntil == null || now <= value.currentUntil) return value;
   const { raw, sunrise, sunset, attribution } = value;
-  return { raw, sunrise, sunset, attribution };
+  return { raw, sunrise, sunset, attribution, qualityIssues: ['zastaralé aktuální hodnoty'] };
 }
 
 /**

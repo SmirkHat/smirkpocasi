@@ -25,6 +25,7 @@ import {
   formatWind,
   formatWindDirection
 } from '../utils/formatters';
+import { sourceFailure } from '../utils/sourceFailure';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { pragueMinutesInZone } from '../utils/weatherMath';
 
@@ -349,7 +350,7 @@ function SourceValuesPanel({ source }) {
       </div>
 
       {details !== '—' ? <p className="text-xs leading-snug text-muted-foreground">{details}</p> : null}
-      {source.error ? <p className="text-xs leading-snug text-destructive-foreground">{source.error}</p> : null}
+      {source.error ? <p className="text-xs leading-snug text-destructive-foreground" title={source.error}>{sourceFailure(source.error)}</p> : null}
       {source.attribution ? <p className="text-xs leading-snug text-muted-foreground">{source.attribution}</p> : null}
     </div>
   );

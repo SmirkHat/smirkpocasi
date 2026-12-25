@@ -61,7 +61,9 @@ function resultOf(value: any, id = 'yr') {
 describe('a "now" from the cache of a service or from one that stopped renewing it', () => {
   it.each(SERVICES)('counts for about an hour: %s', (_name, normalize) => {
     expect(resultOf(normalize(NOW - 50 * MINUTE)).consensus.temperature).toBe(5)
-    expect(resultOf(normalize(NOW - 70 * MINUTE)).consensus.temperature).toBeNull()
+    const outdated = resultOf(normalize(NOW - 70 * MINUTE))
+    expect(outdated.consensus.temperature).toBeNull()
+    expect(outdated.sources.find((source: any) => source.id === 'yr')).toMatchObject({ status: 'no-data', qualityIssues: ['zastaralé aktuální hodnoty'] })
     expect(resultOf(normalize(NOW - 3 * 24 * 60 * MINUTE)).consensus.temperature).toBeNull()
   })
 
