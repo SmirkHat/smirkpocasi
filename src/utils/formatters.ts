@@ -167,6 +167,14 @@ export function formatDateTime(value) {
   return dateTimeFormat(date);
 }
 
+/** "před 45 minutami"; the clock time next to it is exact, so these may be round. */
+export function formatAge(ageMs: number) {
+  const minutes = Math.round(ageMs / 60_000);
+  if (minutes < 2) return 'před chvílí';
+  if (minutes < 90) return `před ${minutes} minutami`;
+  return `před ${Math.round(minutes / 60)} hodinami`;
+}
+
 /** Full stamp with seconds — for data-freshness footers. */
 export function formatDateTimeDetailed(value) {
   if (!value) return '—';
