@@ -76,7 +76,15 @@ describe('radar and gauges together', () => {
   const CLOUDY = 3
 
   /** What the page gets: the state its sentence is made of, and the code its icon is made of. */
-  function page({ gauges = [] as number[], picture = null as RadarRain | null, code = CLOUDY, temperature = 15, gaugeAge = 20 }) {
+  function page({
+    gauges = [] as number[],
+    picture = null as RadarRain | null,
+    code = CLOUDY,
+    temperature = 15,
+    gaugeAge = 20,
+    /** What every model says, before the consensus corrects the odds: 50 % becomes 29 %, 70 % becomes 48 %. */
+    promised = null as number | null,
+  }) {
     const station = (precipitation: number) => ({
       precipitation,
       precipitationIntervalMinutes: 10,
@@ -84,7 +92,7 @@ describe('radar and gauges together', () => {
       distanceKm: 4,
       temperature,
     })
-    const model = { temperature, humidity: 80, weatherCode: code }
+    const model = { temperature, humidity: 80, weatherCode: code, precipitationProbability: promised }
     const values: Record<string, unknown> = { icon_d2: model, ecmwf_ifs: model, gfs: model }
     const ids = ['chmi', 'geosphere']
     gauges.forEach((amount, index) => (values[ids[index]] = station(amount)))
@@ -96,12 +104,32 @@ describe('radar and gauges together', () => {
     return { state: currentRain.state, code: consensus.weatherCode, amount: currentRain.observedMm60 }
   }
 
-  it('believes a wet radar over dry gauges and dry models', () => {
-    expect(page({ gauges: [0, 0], picture: radar(true) })).toMatchObject({ state: 'raining', code: RAIN })
+  it('believes a wet radar over dry gauges when the models find rain likely', () => {
+    expect(page({ gauges: [0, 0], picture: radar(true), promised: 70 })).toMatchObject({ state: 'raining', code: RAIN })
+  })
+
+  it('does not call it rain because of a wet radar alone', () => {
+    for (const promised of [null, 0, 20, 50]) {
+      expect(page({ picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
+      expect(page({ gauges: [0, 0], picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
+    }
+  })
+
+  it('reads the chance on the corrected scale, the one on the page', () => {
+    expect(page({ picture: radar(true), promised: 62 }).state).toBe('unknown')
+    expect(page({ picture: radar(true), promised: 63 }).state).toBe('raining')
+  })
+
+  it('believes a wet radar and a wet gauge together, whatever the models say', () => {
+    expect(page({ gauges: [0.2], picture: radar(true), promised: 5 })).toMatchObject({ state: 'raining', code: RAIN })
+    // The gauge is too old to be a second witness.
+    expect(page({ gauges: [0.2], picture: radar(true), promised: 5, gaugeAge: 60 }).state).toBe('unknown')
   })
 
   it('believes a dry radar over a wet gauge and wet models', () => {
-    expect(page({ gauges: [0.4], picture: radar(false), code: RAIN })).toEqual({ state: 'not-raining', code: CLOUDY, amount: null })
+    for (const promised of [null, 5, 50, 95]) {
+      expect(page({ gauges: [0.4], picture: radar(false), code: RAIN, promised })).toEqual({ state: 'not-raining', code: CLOUDY, amount: null })
+    }
   })
 
   it('knows nothing without a radar and without gauges', () => {
@@ -143,7 +171,7 @@ describe('radar and gauges together', () => {
   })
 
   it('shows snow when the radar sees precipitation in frost', () => {
-    expect(page({ gauges: [0, 0], picture: radar(true), temperature: -3 })).toMatchObject({ state: 'raining', code: 71 })
+    expect(page({ gauges: [0, 0], picture: radar(true), temperature: -3, promised: 80 })).toMatchObject({ state: 'raining', code: 71 })
   })
 
   it('keeps an expected storm when only old gauges are dry', () => {
@@ -151,18 +179,27 @@ describe('radar and gauges together', () => {
     expect(page({ gauges: [0, 0], code: 95, picture: radar(false) })).toMatchObject({ state: 'not-raining', code: CLOUDY })
   })
 
-  it('never lets the icon contradict the sentence', () => {
-    const wet = (code: number) => code >= 51
-    for (const picture of [null, radar(true), radar(false), radar(false, 40)])
-      for (const gauges of [[], [0], [0.3], [0, 0], [0, 0.3], [0.3, 0.3]])
-        for (const code of [0, CLOUDY, 45, RAIN, 73, 95])
-          for (const temperature of [-5, 1, 2, 15])
-            for (const gaugeAge of [20, 60]) {
-              const shown = page({ gauges, picture, code, temperature, gaugeAge })
-              const label = JSON.stringify({ picture, gauges, code, temperature, gaugeAge, shown })
-              if (shown.state === 'raining' || shown.state === 'probably-raining') expect(wet(shown.code), label).toBe(true)
-              else expect(shown.amount, label).toBeNull()
-              if (shown.state === 'not-raining') expect(wet(shown.code), label).toBe(false)
-            }
-  })
+  it('never lets the icon contradict the sentence, in any combination', () => {
+    const isWetCode = (code: number) => code >= 51
+    for (const picture of [null, radar(true), radar(false), radar(true, 40), radar(false, 40)])
+      for (const promised of [null, 5, 30, 62, 63, 95])
+        for (const gauges of [[], [0], [0.3], [0, 0], [0, 0.3], [0.3, 0.3]])
+          for (const code of [0, CLOUDY, 45, RAIN, 73, 95])
+            for (const temperature of [-5, 2, 15])
+              for (const gaugeAge of [20, 60]) {
+                const shown = page({ gauges, picture, code, temperature, gaugeAge, promised })
+                const label = JSON.stringify({ picture, promised, gauges, code, temperature, gaugeAge, shown })
+                if (shown.state === 'raining' || shown.state === 'probably-raining') expect(isWetCode(shown.code), label).toBe(true)
+                else expect(shown.amount, label).toBeNull()
+                if (shown.state === 'not-raining') expect(isWetCode(shown.code), label).toBe(false)
+                if (shown.state === 'unknown') expect(shown.code, label).toBe(code)
+
+                const fresh = picture !== null && picture.observedAt === radar(true).observedAt
+                if (!fresh) continue
+                // ČHMÚ is the first gauge and counts for 45 minutes, the other one for 90.
+                const gaugeIsWet = gauges.some((amount, index) => amount > 0 && (index > 0 || gaugeAge <= 45))
+                if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : 'unknown')
+                else if (temperature > 2) expect(shown.state, label).toBe('not-raining')
+              }
+  }, 20_000)
 })
