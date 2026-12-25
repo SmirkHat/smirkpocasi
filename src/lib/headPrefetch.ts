@@ -70,7 +70,8 @@ export function earlyHomeAnswer(url: string) {
  * The radar page gets its list of pictures and the newest ones: on a phone they arrive while the map is still being
  * set up. The map asks for the same addresses and finds them in the HTTP cache.
  *
- * Has to run as an async module: a classic inline script waits for the stylesheet above it.
+ * Has to stand above the stylesheet, which a script below it waits for. As an async module it also started at once, but
+ * in its own time: on a slow phone after the first layout, which then had to be repeated in the colours of the place.
  *
  * What it learns it also writes into the page, see earlyHero.ts.
  */
