@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { HourlyPoint } from './hourlyForecast'
+import { createElement } from 'react'
+import { renderToString } from 'react-dom/server'
+import NowcastBar from '../components/NowcastBar'
+import { dayOutlook } from './dayOutlook'
+import type { ForecastDay, HourlyPoint } from './hourlyForecast'
+import { applyNowcast } from './nowcastDays'
 import { echoLogOdds, rainNowcast } from './rainNowcast'
-import { currentWeatherCode, hourlyRainSteps, joinRainSteps, rainOutlook } from './rainOutlook'
+import { currentWeatherCode, hourlyRainSteps, isWetHour, joinRainSteps, rainOutlook } from './rainOutlook'
 
 const HOUR = 3_600_000
 /** 11:20 in Praha. */
@@ -70,5 +75,56 @@ describe('the ten-minute forecast in the cold', () => {
               expect(hour, label).toBeGreaterThan(2)
             }
           }
+  })
+})
+
+/** The page as HomePage builds it, five minutes past a full ten so that a step reaches over the full hour. */
+function wholePage(temperatures: number[], echo: number[], mm = 1, chance = 95) {
+  const now = FIRST + 36 * 60_000
+  const hours = Array.from({ length: 13 }, (_, index) => ({
+    key: String(index), dayKey: '2026-12-25', time: new Date(FIRST + index * HOUR), precipMm: mm, precipProb: chance,
+    temperature: temperatures[Math.min(index, temperatures.length - 1)], weatherCode: 73, windSpeed: null, windDirection: null, sources: [], calculations: () => null as never,
+  })) as HourlyPoint[]
+  const day: ForecastDay = { key: '2026-12-25', date: new Date(FIRST), tempMin: -3, tempMax: 5, precipSum: mm * 13, weatherCode: 73, hours }
+  const radar = { observedAt: new Date(FIRST + 35 * 60_000).toISOString(), steps: Array.from({ length: 12 }, (_, step) => ({ logOdds: echoLogOdds(step, echo), mmPerHour: echo[1] * 2 })) }
+  const nowcast = rainNowcast(radar, hours, now)
+  const shown = applyNowcast([day], nowcast, now)
+  const bars = renderToString(createElement(NowcastBar, { steps: nowcast, source: '', now, isRaining: true }))
+  return { hours, day, shown: shown.days[0], steps: shown.steps, bars, outlook: rainOutlook({ steps: shown.steps, now }), row: dayOutlook(shown.days[0], now, 'Europe/Prague'), now }
+}
+
+describe('the cold on every part of the page', () => {
+  it.each([NO_ECHO, ECHO])('leaves the strip, the row, the bars and the sentence to the hourly forecast', (...echo) => {
+    for (const temperature of [-3, 2]) {
+      const { shown, day, steps, bars, outlook, row, now } = wholePage([temperature], echo)
+      expect(shown.hours).toEqual(day.hours)
+      expect(shown.precipSum).toBe(day.precipSum)
+      expect(steps).toEqual(hourlyRainSteps(day.hours))
+      expect(bars).toBe('')
+      expect(row).toEqual(dayOutlook(day, now, 'Europe/Prague'))
+      expect(outlook!.text).toMatch(/^Nejspíš sněží/)
+    }
+  })
+
+  it('leaves every cold hour alone when only some are cold, whatever the radar shows', () => {
+    const temperatures = [-3, 2, 2.1, 5]
+    for (const first of temperatures)
+      for (const second of temperatures)
+        for (const third of temperatures)
+          for (const echo of [NO_ECHO, ECHO])
+            for (const [mm, chance] of [[1, 95], [0.3, 25], [0, 2]]) {
+              const { shown, hours, steps, outlook, row } = wholePage([first, second, third], echo, mm, chance)
+              const label = JSON.stringify({ first, second, third, echo, mm, chance, text: outlook!.text })
+              shown.hours.forEach((hour, index) => {
+                if (hour.temperature! <= 2) expect(hour, label).toBe(hours[index])
+              })
+              // The sentence hears of a cold hour only what the strip shows for it.
+              for (const step of steps) {
+                const hour = hours.find(({ time }) => time <= step.time && step.time.getTime() < time.getTime() + HOUR)!
+                if (hour.temperature! <= 2) expect(step.probability, label).toBe(hour.precipProb)
+              }
+              expect(row.probability, label).toBe(Math.max(...shown.hours.map((hour) => hour.precipProb!)))
+              if (shown.hours.slice(1, 3).some((hour) => isWetHour(hour))) expect(outlook!.wet, label).toBe(true)
+            }
   })
 })

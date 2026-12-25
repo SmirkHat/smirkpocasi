@@ -104,7 +104,13 @@ function hourlySteps(hours: RainHour[], from: number, to: number): RainNowcastSt
  * back and forth, because rain would stop and start again in the sentence with every change.
  */
 function onlyWhereRadarSees(steps: RainNowcastStep[], hours: RainHour[]) {
-  const isCold = steps.map((step) => isTooCold(hourWithRainAt(hours, step.time.getTime() + STEP_MS / 2)!))
+  // A step may reach over a full hour. It must not carry the radar into a cold one.
+  const isCold = steps.map(({ time }) =>
+    [time.getTime(), time.getTime() + STEP_MS - 1].some((moment) => {
+      const hour = hourWithRainAt(hours, moment)
+      return hour !== undefined && isTooCold(hour)
+    }),
+  )
   const firstCold = isCold.indexOf(true)
   if (firstCold < 0) return steps
   if (firstCold > 0) return steps.slice(0, firstCold)
