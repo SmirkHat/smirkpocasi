@@ -23,6 +23,10 @@ const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
 const MIN_MAP_STATIONS = 100;
 const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
+/** Longer than any gap seen between the two sources. Past it the map has stopped and must not hide newer readings. */
+const MAX_MAP_LAG_MS = 20 * 60 * 1000;
+/** The open data answer as well, so a map that hangs must not keep the whole of ČHMÚ off the page. */
+const MAX_MAP_WAIT_MS = 1000;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
@@ -172,6 +176,15 @@ function thermometersNear(stations, { temperature, humidity }) {
     });
 }
 
+async function mapReadings(stations) {
+  const tooLate = new Promise<never>((_, reject) => setTimeout(reject, MAX_MAP_WAIT_MS));
+  try {
+    return thermometersNear(stations, await Promise.race([chmiReadings.current(), tooLate]));
+  } catch {
+    return [];
+  }
+}
+
 function dayStamp(offsetDays = 0) {
   return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
 }
@@ -293,12 +306,14 @@ export default async function handler(req, res) {
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
     const thermometers = nearestStations.filter((station) => station.hasThermometer);
-    const [report, nearby] = await Promise.all([
+    const [report, mapped] = await Promise.all([
       firstMeasuring(thermometers, 'T', readStation)
         .then((closest) => closest && stationReport(closest, gauges, readStation))
         .catch(() => null),
-      chmiReadings.current().then((readings) => thermometersNear(nearestStations, readings), () => []),
+      mapReadings(nearestStations),
     ]);
+    const newestReport = timestampMs(report?.current.time);
+    const nearby = mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS);
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 
     const result = {
