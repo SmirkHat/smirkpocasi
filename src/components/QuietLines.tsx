@@ -45,7 +45,7 @@ function Line({ kind, text, details }: QuietLine) {
   return (
     <li>
       <details className="group">
-        <summary className={cn(LINE_CLASS, 'min-h-11 cursor-pointer list-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden')}>
+        <summary className={cn(LINE_CLASS, 'press-row min-h-11 list-none hover:no-underline [&::-webkit-details-marker]:hidden')}>
           {icon}
           <span className="min-w-0">{text}</span>
           <ChevronDown className="size-4 shrink-0 text-muted-foreground group-open:rotate-180" aria-hidden="true" />
