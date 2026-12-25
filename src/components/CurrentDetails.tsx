@@ -188,7 +188,7 @@ export default function CurrentDetails({
         <CardTitle render={<h2 />}>Právě teď podrobně</CardTitle>
       </CardHeader>
       <CardPanel className="px-4 sm:px-6">
-        <dl className={cn(GRID_CLASS, fieldSources && 'max-sm:grid-cols-1')}>
+        <dl className={GRID_CLASS}>
           <Detail
             label="Vítr"
             value={
@@ -206,7 +206,7 @@ export default function CurrentDetails({
               </>
             }
           >
-            <FieldSources formatValue={formatWind} sources={fieldSources?.windSpeed} />
+            <FieldSources label="Vítr" formatValue={formatWind} sources={fieldSources?.windSpeed} />
           </Detail>
           {rainToday ? (
             <Detail
@@ -229,27 +229,27 @@ export default function CurrentDetails({
             value={formatPercent(humidity)}
             note={dewPoint == null ? null : `rosný bod ${formatTemperature(dewPoint)}`}
           >
-            <FieldSources formatValue={formatPercent} sources={fieldSources?.humidity} />
+            <FieldSources label="Vlhkost" formatValue={formatPercent} sources={fieldSources?.humidity} />
           </Detail>
           <Detail label="UV index" value={formatUvIndex(uvIndex)} note={uvLevel(uvIndex)}>
-            <FieldSources formatValue={formatUvIndex} sources={fieldSources?.uvIndex} />
+            <FieldSources label="UV index" formatValue={formatUvIndex} sources={fieldSources?.uvIndex} />
           </Detail>
           <Detail label="Slunce" value={`${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`} note="východ a západ">
-            <FieldSources formatValue={formatSunTime} sources={fieldSources?.sunrise} />
-            <FieldSources formatValue={formatSunTime} sources={fieldSources?.sunset} />
+            {/* Both times come from the same one. */}
+            <FieldSources label="Východ slunce" formatValue={formatSunTime} sources={fieldSources?.sunrise} />
           </Detail>
           <Detail label="Oblačnost" value={formatPercent(cloudCover)}>
-            <FieldSources formatValue={formatPercent} sources={fieldSources?.cloudCover} />
+            <FieldSources label="Oblačnost" formatValue={formatPercent} sources={fieldSources?.cloudCover} />
           </Detail>
           <Detail label="Viditelnost" value={formatVisibility(visibility)}>
-            <FieldSources formatValue={formatVisibility} sources={fieldSources?.visibility} />
+            <FieldSources label="Viditelnost" formatValue={formatVisibility} sources={fieldSources?.visibility} />
           </Detail>
           <Detail label="Tlak" value={formatPressure(pressure)} note="u hladiny moře">
-            <FieldSources formatValue={formatPressure} sources={fieldSources?.pressure} />
+            <FieldSources label="Tlak" formatValue={formatPressure} sources={fieldSources?.pressure} />
           </Detail>
           {fieldSources?.precipitationProbability?.length ? (
             <Detail label="Pravděpodobnost srážek teď" value={formatPercent(consensusValues?.precipitationProbability)}>
-              <FieldSources formatValue={formatPercent} sources={fieldSources.precipitationProbability} />
+              <FieldSources label="Pravděpodobnost srážek teď" formatValue={formatPercent} sources={fieldSources.precipitationProbability} />
             </Detail>
           ) : null}
           {rainLastDay ? (

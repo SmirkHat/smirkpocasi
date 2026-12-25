@@ -119,7 +119,7 @@ export default function WarningBanner({ warnings, attribution, isMissing = false
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3.5 py-2 text-left outline-none transition-colors hover:bg-foreground/7 active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <HiExclamationTriangle className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">

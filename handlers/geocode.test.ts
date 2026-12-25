@@ -102,4 +102,61 @@ describe('/api/geocode search', () => {
     expect({ status, body }).toEqual({ status: 200, body: [] })
     expect(cacheControl).toBe('no-store')
   })
+
+  type Entry = [name: string, country: string, code: string, population: number, lat: number, lon: number]
+  const toOpenMeteo = ([name, country_code, feature_code, population, latitude, longitude]: Entry) => ({ name, country_code, feature_code, population, latitude, longitude })
+
+  /** As recorded on 25 December 2026, cut to the entries that matter. */
+  function mockPlaces(world: Entry[], czech: Entry[] | null) {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.includes('open-meteo')) return Response.json(url.includes('photon') ? { features: [] } : [])
+      if (!url.includes('countryCode=CZ')) return Response.json({ results: world.map(toOpenMeteo) })
+      return czech ? Response.json({ results: czech.map(toOpenMeteo) }) : new Response('', { status: 503 })
+    })
+  }
+  const found = async (q: string) => (await call({ q })).body.map((place: any) => `${place.name} ${place.lat}`)
+
+  it('offers the Czech town before places of the same name abroad', async () => {
+    mockPlaces(
+      [['Möst', 'DE', 'PPL', 0, 51.66, 12.36], ['Most', 'HR', 'PPL', 0, 45.47, 13.94], ['Most', 'CZ', 'PPLA2', 63856, 50.5, 13.64]],
+      [['Most', 'CZ', 'PPLA2', 63856, 50.5, 13.64]],
+    )
+    expect((await found('Most'))[0]).toBe('Most 50.5')
+  })
+
+  it.each(['Kolín', 'kolin', 'Kol'])('finds Kolín for "%s", also when the worldwide list has no room for it', async (typed) => {
+    mockPlaces(
+      [['Kol', 'SD', 'PPL', 0, 13.9, 31.1], ['Kolin', 'PL', 'PPL', 640, 53.24, 15.2], ['Kolin', 'US', 'PPL', 0, 31.24, -92.55]],
+      [['Kolín', 'CZ', 'PPL', 33392, 50.03, 15.2]],
+    )
+    expect((await found(typed))[0]).toBe('Kolín 50.03')
+  })
+
+  it('still offers the foreign city before a Czech village of the same name', async () => {
+    mockPlaces([['Benátky', 'IT', 'PPLA', 51298, 45.44, 12.33]], [['Benátky', 'CZ', 'PPL', 190, 49.75, 16.33]])
+    expect(await found('Benátky')).toEqual(['Benátky 45.44', 'Benátky 49.75'])
+  })
+
+  it('offers the city that begins with the name before villages of exactly that name', async () => {
+    mockPlaces([], [['Ústí', 'CZ', 'PPL', 560, 49.31, 17.95], ['Ústí nad Labem', 'CZ', 'PPLA', 90378, 50.66, 14.03]])
+    expect(await found('Ústí')).toEqual(['Ústí nad Labem 50.66', 'Ústí 49.31'])
+  })
+
+  it('names a town once, not again as its airfield, and keeps distant villages apart', async () => {
+    mockPlaces([], [
+      ['Breclav', 'CZ', 'AIRF', 0, 48.79, 16.892], ['Břeclav', 'CZ', 'PPLA2', 25789, 48.759, 16.882],
+      ['Břeclav', 'CZ', 'PPL', 0, 49.9, 14.1],
+    ])
+    expect(await found('Břeclav')).toEqual(['Břeclav 48.759', 'Břeclav 49.9'])
+  })
+
+  it('leads to Ukraine for the spellings of Chernobyl, not to the Czech hamlet', async () => {
+    mockPlaces([['Chornobyl', 'UA', 'PPL', 500, 51.27, 30.22]], [['Černobyl', 'CZ', 'PPL', 0, 50.45, 14.95]])
+    expect((await found('Chernobyl'))[0]).toBe('Chornobyl 51.27')
+  })
+
+  it('does not let caches keep an answer without the Czech places', async () => {
+    mockPlaces([['Most', 'SI', 'PPL', 0, 45.9, 15.3]], null)
+    expect((await call({ q: 'Most' })).cacheControl).toBe('no-store')
+  })
 })

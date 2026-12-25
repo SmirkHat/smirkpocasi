@@ -12,28 +12,21 @@ const MAX_QUERY_LENGTH = 100;
 const SEARCH_TIMEOUT_MS = 4000;
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)';
 
-/** Prefer inhabited places over peaks / admin-only hits. */
-const FEATURE_PRIORITY = {
-  PPLC: 0,
-  PPLA: 1,
-  PPLA2: 2,
-  PPLA3: 3,
-  PPLA4: 4,
-  PPL: 5,
-  PPLX: 6,
-  ADM2: 7,
-  ADM3: 8,
-  ADM4: 9
-};
-
-/** Soft geo bonus (added to population). Never filters results out. */
+/**
+ * How much a place counts for its people, by country. Visitors are Czech: "Most" is the town of 63,000 and not one of
+ * five hamlets abroad, while "Berlín" or "Benátky" still are the cities, whatever Czech village shares the name.
+ */
+const HOME_COUNTRY = { weight: 50, headStart: 25_000 };
+const NEIGHBOR_COUNTRY = { weight: 2, headStart: 1_000 };
+const OTHER_COUNTRY = { weight: 1, headStart: 0 };
 const NEIGHBOR_COUNTRIES = new Set(['SK', 'PL', 'AT', 'DE']);
-const EUROPE_COUNTRIES = new Set([
-  'AD', 'AL', 'AT', 'BA', 'BE', 'BG', 'BY', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'ES', 'FI',
-  'FR', 'GB', 'GG', 'GI', 'GR', 'HR', 'HU', 'IE', 'IM', 'IS', 'IT', 'JE', 'LI', 'LT', 'LU',
-  'LV', 'MC', 'MD', 'ME', 'MK', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'RS', 'RU', 'SE', 'SI',
-  'SJ', 'SK', 'SM', 'UA', 'VA', 'XK'
-]);
+const CAPITAL_BONUS = 5_000_000;
+/** The same place from two sources, which put its centre a little apart, and a town next to its airfield. */
+const SAME_PLACE_KM = 5;
+const AIRFIELD_KM = 15;
+/** What the very name is worth against a longer one, in tenfolds of people. */
+const EXACT_NAME = 1.25;
+const OTHER_ACCENTS = 0.5;
 
 /** Transliteration variants Open-Meteo / Photon miss under one spelling. */
 const QUERY_ALIASES = {
@@ -43,14 +36,6 @@ const QUERY_ALIASES = {
   pripyat: ['Prypiat', 'Pripyat'],
   prypiat: ['Pripyat', 'Prypiat'],
 };
-function geoPopulationBonus(countryCode) {
-  const code = cleanText(countryCode).toUpperCase();
-  if (code === 'CZ') return 500_000;
-  if (NEIGHBOR_COUNTRIES.has(code)) return 300_000;
-  if (EUROPE_COUNTRIES.has(code)) return 100_000;
-  return 0;
-}
-
 function cleanText(value) {
   return String(value || '')
     .replace(/\s+/g, ' ')
@@ -299,21 +284,43 @@ function formatNominatimItem(item) {
   };
 }
 
-function rankSuggestion(item, queryNorms) {
-  const nameNorm = normalizeText(item.baseName || item.name);
-  const exactName = [...queryNorms].some((q) => nameNorm === q)
-    ? 0
-    : [...queryNorms].some((q) => nameNorm.startsWith(q) || q.startsWith(nameNorm))
-      ? 1
-      : 2;
-  const featureRank = FEATURE_PRIORITY[item.featureCode || item.type] ?? 50;
-  const population = Number(item.population) || 0;
-  // Exact foreign hits (Chernobyl/UA) must beat soft CZ population bonus on weak local namesakes.
-  const exactForeignBoost = exactName === 0 && item.countryCode && item.countryCode !== 'CZ' ? 2_000_000 : 0;
-  // Prefer Open-Meteo population data, then Photon settlements, then Nominatim.
-  const sourceBoost = item.source === 'Open-Meteo' ? 50_000 : item.source === 'Photon' ? 25_000 : 0;
-  const effectivePopulation = population + geoPopulationBonus(item.countryCode) + exactForeignBoost + sourceBoost;
-  return exactName * 1e14 + featureRank * 1e9 - effectivePopulation;
+function prominence(item) {
+  const code = cleanText(item.countryCode).toUpperCase();
+  const country = code === 'CZ' ? HOME_COUNTRY : NEIGHBOR_COUNTRIES.has(code) ? NEIGHBOR_COUNTRY : OTHER_COUNTRY;
+  const capital = item.featureCode === 'PPLC' ? CAPITAL_BONUS : 0;
+  return (Number(item.population) || 0) * country.weight + country.headStart + capital;
+}
+
+/**
+ * How well the name fits what was typed, in tenfolds of `prominence`. "Ústí" offers the city of 90,000 before the
+ * villages called just Ústí, and "Kol" is Kolín on its way, not a hamlet in Sudan.
+ */
+function nameFit(item, query, queryNorms) {
+  const name = cleanText(item.baseName || item.name);
+  const nameNorm = normalizeText(name);
+  if (!queryNorms.has(nameNorm)) return [...queryNorms].some((norm) => nameNorm.startsWith(norm)) ? 0 : -3;
+
+  const typed = cleanText(query).toLocaleLowerCase('cs-CZ');
+  // Czech names are often typed without accents. A name that has others than the typed ones is another place.
+  const leftOutAccents = normalizeText(typed) === typed && item.countryCode === 'CZ';
+  return name.toLocaleLowerCase('cs-CZ') === typed || leftOutAccents ? EXACT_NAME : EXACT_NAME - OTHER_ACCENTS;
+}
+
+function suggestionScore(item, query, queryNorms) {
+  // Our own list of spellings is about places abroad, so there the Czech hamlet of that name comes last.
+  const isAlias = normalizeText(query) in QUERY_ALIASES;
+  if (isAlias && item.countryCode === 'CZ') return -Infinity;
+  const isSettlement = cleanText(item.featureCode).startsWith('PPL');
+  return Math.log10(prominence(item) + 1) + nameFit(item, query, queryNorms) - (isSettlement ? 0 : 3);
+}
+
+function isSamePlace(a, b) {
+  if (normalizeText(a.baseName || a.name) !== normalizeText(b.baseName || b.name)) return false;
+  const kmPerDegree = 111.2;
+  const northKm = (a.lat - b.lat) * kmPerDegree;
+  const eastKm = (a.lon - b.lon) * kmPerDegree * Math.cos((a.lat * Math.PI) / 180);
+  const isAirfield = [a, b].some((item) => cleanText(item.featureCode).startsWith('AIR'));
+  return Math.hypot(northKm, eastKm) < (isAirfield ? AIRFIELD_KM : SAME_PLACE_KM);
 }
 
 function dedupeSuggestions(items) {
@@ -345,12 +352,13 @@ function assertReadable(source, isExpected) {
   if (!isExpected) throw new Error(`${source} sent an unreadable answer.`);
 }
 
-async function fetchOpenMeteoSuggestions(query) {
+async function fetchOpenMeteoSuggestions(query, onlyCountry = '') {
   const params = new URLSearchParams({
     name: query,
-    count: '40',
+    count: onlyCountry ? '100' : '40',
     language: 'cs',
-    format: 'json'
+    format: 'json',
+    ...(onlyCountry ? { countryCode: onlyCountry } : {}),
   });
 
   const response = await fetch(`${OPEN_METEO_GEOCODE_URL}?${params}`, {
@@ -484,15 +492,19 @@ function settle(promise) {
 /** Photon adds addresses and small places but takes a second: an obvious city must not wait for it. */
 async function primarySuggestions(query, queryNorms) {
   const photonPending = settle(fetchPhotonSuggestions(query));
-  const openMeteoResult = await settle(fetchOpenMeteoSuggestions(query));
+  // For a short beginning like "Kol" the worldwide list is full before it gets to Kolín.
+  const [openMeteoResult, czechResult] = await Promise.all([
+    settle(fetchOpenMeteoSuggestions(query)),
+    settle(fetchOpenMeteoSuggestions(query, 'CZ')),
+  ]);
   const strong = openMeteoResult.status === 'fulfilled'
     && hasStrongSettlementMatch(openMeteoResult.value, queryNorms);
-  if (!strong) return [openMeteoResult, await photonPending];
+  if (!strong) return [openMeteoResult, await photonPending, czechResult];
 
   const gracePeriodOver = new Promise((resolve) => {
     setTimeout(() => resolve({ status: 'fulfilled', value: [] }), PHOTON_GRACE_MS);
   });
-  return [openMeteoResult, await Promise.race([photonPending, gracePeriodOver])];
+  return [openMeteoResult, await Promise.race([photonPending, gracePeriodOver]), czechResult];
 }
 
 function reverseResult(lat, lon, source, { name, area, county }) {
@@ -582,9 +594,9 @@ export default async function handler(req, res) {
 
   try {
     const queryNorms = queryMatchNorms(query);
-    const [openMeteoResult, photonResult] = await primarySuggestions(query, queryNorms);
+    const [openMeteoResult, photonResult, czechResult] = await primarySuggestions(query, queryNorms);
 
-    let openMeteo = openMeteoResult.status === 'fulfilled' ? openMeteoResult.value : [];
+    let openMeteo = [czechResult, openMeteoResult].flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
     let photon = photonResult.status === 'fulfilled' ? photonResult.value : [];
 
     // Known transliterations (Chernobyl ↔ Chornobyl) when the typed spelling is weak.
@@ -596,7 +608,7 @@ export default async function handler(req, res) {
     }
 
     let merged = dedupeSuggestions([...openMeteo, ...photon]);
-    let incomplete = openMeteoResult.status === 'rejected' || photonResult.status === 'rejected';
+    let incomplete = [openMeteoResult, photonResult, czechResult].some((result) => result.status === 'rejected');
 
     // Nominatim only when both primary sources miss a settlement name hit (rate-limited).
     if (merged.length === 0 || !hasStrongSettlementMatch(merged, queryNorms)) {
@@ -616,7 +628,10 @@ export default async function handler(req, res) {
     }
 
     const ranked = [...merged]
-      .sort((a, b) => rankSuggestion(a, queryNorms) - rankSuggestion(b, queryNorms))
+      .map((item) => ({ item, score: suggestionScore(item, query, queryNorms) }))
+      .sort((a, b) => b.score - a.score)
+      .map(({ item }) => item)
+      .filter((item, index, all) => !all.slice(0, index).some((better) => isSamePlace(better, item)))
       .map(publicSuggestion)
       .slice(0, 8);
 

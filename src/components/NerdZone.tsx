@@ -299,7 +299,7 @@ function ExpertMetricsGrid({
           <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
             {metric.format(consensusValues?.[metric.key])}
           </div>
-          <FieldSources formatValue={metric.format} sources={fieldSources?.[metric.key]} />
+          <FieldSources label={metric.label} formatValue={metric.format} sources={fieldSources?.[metric.key]} />
           <p className="mt-1 text-xs leading-snug text-muted-foreground">{metric.description}</p>
         </div>
       ))}

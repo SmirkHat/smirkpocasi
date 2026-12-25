@@ -111,7 +111,7 @@ export function StationRow({ station, startOpen = false }: { station: RiverStati
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}
-        className="block w-full rounded-lg py-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="press-row block py-3 text-left"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="min-w-0 font-medium">{formatHydroName(station.name)}</span>
