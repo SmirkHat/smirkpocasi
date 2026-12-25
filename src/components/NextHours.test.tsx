@@ -7,13 +7,13 @@ const HOUR = 3_600_000
 const FIRST = Date.parse('2026-06-10T08:00:00+02:00')
 const EMPTY = { method: 'weighted-mean' as const, result: null, inputs: [] }
 
-function strip(rainAt: number | null, temperature = (_index: number): number | null => 15) {
+function strip(rainAt: number | null, temperature = (_index: number): number | null => 15, sun = { sunrise: 5 * 60, sunset: 21 * 60 + 15 }) {
   const hours = Array.from({ length: 24 }, (_, index): HourlyPoint => ({
     key: String(index), dayKey: index < 16 ? 'today' : 'tomorrow', time: new Date(FIRST + index * HOUR), temperature: temperature(index),
     precipMm: index === rainAt ? 2 : 0, precipProb: index === rainAt ? 80 : 3, weatherCode: 3, windSpeed: 5, windDirection: 0, sources: [],
     calculations: () => ({ temperature: EMPTY, precipMm: EMPTY, precipProb: EMPTY, windSpeed: EMPTY, windDirection: EMPTY }),
   }))
-  return renderToStaticMarkup(<NextHours hours={hours} now={FIRST + HOUR / 3} sunrise={5 * 60} sunset={21 * 60 + 15} />)
+  return renderToStaticMarkup(<NextHours hours={hours} now={FIRST + HOUR / 3} {...sun} />)
 }
 
 /** Hours whose label shows at each width, by the classes of the row with the times. */
@@ -41,6 +41,20 @@ describe('the strip of the next hours', () => {
     expect(strip(5)).toContain('80\u202f%')
     // The slider still reads the small ones out.
     expect(strip(null)).toContain('srážky 3 %')
+  })
+
+  it('darkens the strip from sunset to sunrise, also when the sun sets around midnight', () => {
+    // The strip starts at 8:00. The middle of each edge of the dark part, in hours from there.
+    const darkness = (sunrise: number, sunset: number) => {
+      const markup = strip(null, undefined, { sunrise, sunset })
+      const [from, darkFrom, darkTo, to] = [...(markup.match(/linear-gradient\(90deg[^"]*/)?.[0] ?? '').matchAll(/ (-?[\d.]+)%/g)].map(([, percent]) => (Number(percent) / 100) * 24)
+      return [(from + darkFrom) / 2, (darkTo + to) / 2].map((hours) => Number(hours.toFixed(1)))
+    }
+    expect(darkness(5 * 60, 21 * 60 + 15)).toEqual([13.3, 21])
+    expect(darkness(177, 1442)).toEqual([16, 18.9])
+    expect(darkness(180, 23 * 60 + 36)).toEqual([15.6, 19])
+    expect(strip(null, undefined, { sunrise: 0, sunset: 1440 })).not.toContain('linear-gradient(90deg')
+    expect(darkness(0, 0)[0]).toBeLessThan(0)
   })
 
   it('draws a line without a gap in time, a flat one and one with a missing hour', () => {

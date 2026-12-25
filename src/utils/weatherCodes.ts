@@ -53,9 +53,11 @@ export function isCalmWeather(code) {
   return code in WEATHER_CODES && !HARSH_CODES.has(code);
 }
 
-/** Sunrise and sunset in minutes since midnight, on the same clock as `hour`. */
+/** Sunrise and sunset as `sunTimes` gives them, on the same clock as `hour`. */
 export function isNightHour(hour, sunrise, sunset) {
   if (sunrise == null || sunset == null) return false;
   const middle = hour * 60 + 30;
-  return middle < sunrise || middle > sunset;
+  // Where the sun sets after midnight, the first hours of the day still belong to the evening before.
+  const isStillUp = middle < sunset - 24 * 60;
+  return !isStillUp && (middle < sunrise || middle > sunset);
 }

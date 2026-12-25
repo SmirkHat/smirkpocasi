@@ -397,6 +397,27 @@ export function pragueMinutesInZone(minutes: number, timeZone: string, now: numb
   return (minutes + shift + 2 * 24 * 60) % (24 * 60);
 }
 
+const DAY_MINUTES = 24 * 60;
+
+function dayOf(value) {
+  return typeof value === 'string' ? Date.parse(value.match(/^\d{4}-\d{2}-\d{2}(?=T)/)?.[0] ?? '') : NaN;
+}
+
+/**
+ * Sunrise and sunset in minutes from the midnight before the sunrise. A sunset after the next midnight is more than a
+ * day. When the sun does not set, Open-Meteo sends midnight and the next midnight; when it does not rise, the same
+ * midnight twice. Without dates equal times could be either, so they are left out.
+ */
+export function sunTimes(sunriseValue, sunsetValue) {
+  const sunrise = toLocalDayMinutes(sunriseValue);
+  const sunset = toLocalDayMinutes(sunsetValue);
+  if (sunrise === null || sunset === null) return { sunrise, sunset };
+  const days = (dayOf(sunsetValue) - dayOf(sunriseValue)) / (DAY_MINUTES * 60 * 1000);
+  if (Number.isFinite(days)) return { sunrise, sunset: sunset + days * DAY_MINUTES };
+  if (sunrise === sunset) return { sunrise: null, sunset: null };
+  return { sunrise, sunset: sunset < sunrise ? sunset + DAY_MINUTES : sunset };
+}
+
 export function formatDayMinutes(value) {
   const mins = numberOrNull(value);
   if (mins === null) return null;

@@ -52,7 +52,7 @@ import { riverLine } from '../utils/riverForecast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isCalmWeather, isNightHour } from '../utils/weatherCodes'
 import { snowLine } from '../utils/snowLine'
-import { toLocalDayMinutes } from '../utils/weatherMath'
+import { sunTimes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
@@ -200,8 +200,10 @@ export default function HomePage() {
   const weekend = useMemo(() => weekendChoice({ days, now, timeZone }), [days, now, timeZone])
 
   // The consensus keeps Prague time, the weather block the time of the place.
-  const sunrise = toLocalDayMinutes(firstDailyValue(weather?.daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
-  const sunset = toLocalDayMinutes(firstDailyValue(weather?.daily, 'sunset')) ?? consensusValues?.sunset ?? null
+  const { sunrise, sunset } = sunTimes(
+    firstDailyValue(weather?.daily, 'sunrise') ?? consensusValues?.sunrise,
+    firstDailyValue(weather?.daily, 'sunset') ?? consensusValues?.sunset,
+  )
   const weatherCode = currentWeatherCode({
     code: older ? upcomingHours(hours, now)[0]?.weatherCode : (consensusValues?.weatherCode ?? current?.weathercode),
     temperature: older ? older.temperature : consensusValues?.temperature,
