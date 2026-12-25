@@ -13,19 +13,22 @@ const never = () => new Promise<never>(() => undefined)
 
 type Shown = { at: number; stations: number | null; partial: boolean; missing: boolean; cacheControl: string }
 
-/** ČHMÚ answers after `delay()`; 'down' is an immediate error. Both of its services share the trouble. */
-async function startServer(delay: () => number | 'never' | 'down') {
+type Delay = number | 'never' | 'down'
+
+/** Every file of ČHMÚ comes after `delay()`; 'down' is an immediate error. Its two services usually share the trouble. */
+async function startServer(delay: () => Delay, delayOfOpenData = delay) {
+  // Starts the clock again for the second server of a test.
+  vi.useRealTimers()
   vi.useFakeTimers({ now: START })
-  const trouble = async <T,>(answer: () => T) => {
-    const wait = delay()
+  const trouble = async <T,>(wait: Delay, answer: () => T) => {
     if (wait === 'down') return new Response('', { status: 503 })
     await (wait === 'never' ? never() : answerAfter(wait))
     return answer()
   }
   vi.stubGlobal('fetch', upstreams({
     now: START,
-    chmiOpenData: () => trouble(() => chmiOpenData(Date.now(), 32, 3)),
-    chmiMap: (element) => trouble(() => chmiMap(Date.now(), 22, 3)(element)),
+    chmiOpenData: () => trouble(delayOfOpenData(), () => chmiOpenData(Date.now(), 32, 3)),
+    chmiMap: (element) => trouble(delay(), () => chmiMap(Date.now(), 22, 3)(element)),
   }))
   vi.resetModules()
   const { default: handler } = await import('./home')
@@ -69,16 +72,27 @@ describe('/api/home while ČHMÚ is slow', () => {
   it('answers after 3 s without a ČHMÚ that needs 4 s, says so, and has it in the follow-up', async () => {
     const [first, second, ...rest] = await visit(await startServer(() => 4 * SECOND), 60)
     expect(first).toEqual({ at: 3, stations: null, partial: true, missing: true, cacheControl: 'no-store' })
-    expect(second).toMatchObject({ stations: 1, partial: false, missing: false })
+    expect(second).toMatchObject({ stations: 5, partial: false, missing: false })
     expect(second.at).toBeLessThan(6)
     expect(rest).toEqual([])
   })
 
+  it('takes the service that answers first when the other one hangs', async () => {
+    const [mapOnly] = await visit(await startServer(() => 0, () => 'never'), 10)
+    expect(mapOnly).toMatchObject({ stations: 5, partial: false })
+    expect(mapOnly.at).toBeLessThan(2)
+    const [openDataOnly] = await visit(await startServer(() => 'never', () => 0), 10)
+    expect(openDataOnly).toMatchObject({ stations: 1, partial: false })
+    expect(openDataOnly.at).toBeLessThan(2)
+    const [, followUp] = await visit(await startServer(() => 3.5 * SECOND, () => 'never'), 30)
+    expect(followUp).toMatchObject({ stations: 5, partial: false })
+  })
+
   it('lets the follow-up wait for a ČHMÚ that needs 10 s', async () => {
-    const [first, second] = await visit(await startServer(() => 10 * SECOND), 60)
+    const [first, second] = await visit(await startServer(() => 9.5 * SECOND), 60)
     expect(first).toMatchObject({ at: 3, partial: true, missing: true, cacheControl: 'no-store' })
-    expect(second).toMatchObject({ stations: 1, partial: false, missing: false })
-    // The map gets a second, then the open data take over: 10 s after the first request, not after the follow-up.
+    expect(second).toMatchObject({ stations: 5, partial: false, missing: false })
+    // Counted from the first request, not from the follow-up.
     expect(second.at).toBeLessThan(11)
   })
 

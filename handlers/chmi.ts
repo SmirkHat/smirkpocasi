@@ -25,10 +25,13 @@ const MIN_MAP_STATIONS = 100;
 const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
 /** Longer than any gap seen between the two sources. Past it the map has stopped and must not hide newer readings. */
 const MAX_MAP_LAG_MS = 20 * 60 * 1000;
-/** The open data answer as well, so a map that hangs must not keep the whole of ČHMÚ off the page. */
-const MAX_MAP_WAIT_MS = 1000;
-/** The other way round: with the map at hand a station file that hangs only costs the rain gauge and the wind. */
-const MAX_REPORT_WAIT_MS = 2000;
+/**
+ * Either service is enough for the temperature, so neither may keep the whole of ČHMÚ off the page. Once one of them
+ * has it, the other one is waited for until this long after the request, or a moment when that is over already.
+ * Without the open data only the rain gauge and the wind are missing.
+ */
+const BOTH_SERVICES_MS = 1500;
+const LAST_MOMENT_MS = 100;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
@@ -178,17 +181,8 @@ function thermometersNear(stations, { temperature, humidity }) {
     });
 }
 
-function after(ms: number) {
-  return new Promise<null>((resolve) => setTimeout(resolve, ms, null));
-}
-
-async function mapReadings(stations) {
-  const tooLate = new Promise<never>((_, reject) => setTimeout(reject, MAX_MAP_WAIT_MS));
-  try {
-    return thermometersNear(stations, await Promise.race([chmiReadings.current(), tooLate]));
-  } catch {
-    return [];
-  }
+function after<T>(ms: number, value: T) {
+  return new Promise<T>((resolve) => setTimeout(resolve, ms, value));
 }
 
 function dayStamp(offsetDays = 0) {
@@ -318,12 +312,17 @@ export default async function handler(req, res) {
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
     const thermometers = nearestStations.filter((station) => station.hasThermometer);
-    const reportTooLate = after(MAX_REPORT_WAIT_MS);
+    const startedAt = Date.now();
     const pendingReport = firstMeasuring(thermometers, 'T', readStation)
       .then((closest) => closest && stationReport(closest, gauges, readStation))
       .catch(() => null);
-    const mapped = await mapReadings(nearestStations);
-    const report = await (mapped.length ? Promise.race([pendingReport, reportTooLate]) : pendingReport);
+    const pendingMap = chmiReadings.current().then((readings) => thermometersNear(nearestStations, readings), () => []);
+    await Promise.race([pendingReport.then((report) => report ?? pendingMap), pendingMap.then((near) => (near.length ? near : pendingReport))]);
+    const patienceMs = Math.max(LAST_MOMENT_MS, startedAt + BOTH_SERVICES_MS - Date.now());
+    const [report, mapped] = await Promise.all([
+      Promise.race([pendingReport, after(patienceMs, null)]),
+      Promise.race([pendingMap, after(patienceMs, [])]),
+    ]);
     const newestReport = timestampMs(report?.current.time);
     const nearby = mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS);
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
