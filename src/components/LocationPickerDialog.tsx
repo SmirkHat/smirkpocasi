@@ -71,6 +71,7 @@ export default function LocationPickerDialog({
   // The list as it was before the first removal. Removed places keep their row until the dialog closes, so a
   // removal can be taken back and the next tap does not land on a neighbour that moved up.
   const [orderBefore, setOrderBefore] = useState<WeatherLocation[] | null>(null)
+  const [restored, setRestored] = useState<string | null>(null)
   const listed = orderBefore ?? favorites
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<any[]>([])
@@ -88,6 +89,7 @@ export default function LocationPickerDialog({
       setError(null)
       setLoading(false)
       setOrderBefore(null)
+      setRestored(null)
       clearGpsMessages()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- resets once per close; the setter identity is irrelevant
@@ -322,7 +324,10 @@ export default function LocationPickerDialog({
                           variant="outline"
                           size="lg"
                           autoFocus
-                          onClick={() => restoreFavorite(favorite, listed)}
+                          onClick={() => {
+                            setRestored(favorite.name)
+                            restoreFavorite(favorite, listed)
+                          }}
                         >
                           Vrátit
                           <span className="sr-only">{placeName}</span>
@@ -343,7 +348,13 @@ export default function LocationPickerDialog({
                       className="grid min-h-14 grid-cols-[auto_1fr_auto] items-center gap-3"
                     >
                       <HiStar className="size-5 text-warning" aria-hidden="true" />
-                      <button type="button" className="min-h-11 min-w-0 text-left" onClick={() => chooseFavorite(favorite)}>
+                      <button
+                        type="button"
+                        className="min-h-11 min-w-0 text-left"
+                        // "Vrátit" goes away with the click, and the focus with it.
+                        autoFocus={favorite.name === restored}
+                        onClick={() => chooseFavorite(favorite)}
+                      >
                         <div className="truncate text-sm font-semibold text-foreground">
                           {placeName}
                         </div>
