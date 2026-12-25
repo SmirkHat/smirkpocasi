@@ -11,10 +11,12 @@ const EVENING = Date.parse('2026-12-24T17:30:00Z')
 
 let requests: Array<{ file: string; range: string | null }>
 let answer: (file: string) => Response
+/** Other contents of a recorded file, or null to leave it as it is. */
+let replace: (file: string) => string | null
 
 /** Answers like ČHMÚ's server: only the end of a file when only the end is asked for. */
 function chmi(file: string, range: string | null) {
-  const body = new TextEncoder().encode(recorded(file || 'index.html'))
+  const body = new TextEncoder().encode(replace(file) ?? recorded(file || 'index.html'))
   const last = Number(range?.match(/^bytes=-(\d+)$/)?.[1] ?? body.length)
   return new Response(body.slice(-last), { status: range ? 206 : 200 })
 }
@@ -28,6 +30,7 @@ beforeEach(() => {
   requests = []
   vi.useFakeTimers({ now: EVENING })
   answer = () => new Response('', { status: 404 })
+  replace = () => null
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     const file = url.split('/now/')[1]
     const range = new Headers(init.headers).get('Range')
@@ -115,10 +118,33 @@ describe('words of ČHMÚ', () => {
     expect(newestFiles(index).get('CK1 RPPH')?.file).toBe('web_pCK1tx_RPPH_010500_CCA.json')
   })
 
-  it('says nothing when the words are over or an issue was missed', async () => {
+  it('says nothing about a region when an issue was missed', async () => {
     const { writtenForecastAt } = await freshModule()
     vi.setSystemTime(Date.parse('2026-12-25T10:30:00Z'))
-    expect(await writtenForecastAt(...PEC, WAIT_MS)).toEqual([])
+    expect(await writtenForecastAt(...HRADEC, WAIT_MS)).toEqual([])
+  })
+
+  it('keeps the words for a range from one afternoon to the next, because they come once a day', async () => {
+    const { writtenForecastAt } = await freshModule()
+    const placesAt = async (time: string) => {
+      vi.setSystemTime(Date.parse(time))
+      return (await writtenForecastAt(...PEC, WAIT_MS)).map(({ place, from }) => [place, from.slice(5, 13)])
+    }
+    const both = [['pro Krkonoše', '12-24T23'], ['pro Krkonoše', '12-25T23']]
+    // Issued on the 24th at 14:50. The next ones came out at 15:43 at the latest.
+    expect(await placesAt('2026-12-25T09:30:00Z')).toEqual(both)
+    expect(await placesAt('2026-12-25T16:00:00Z')).toEqual(both)
+    expect(await placesAt('2026-12-25T21:00:00Z')).toEqual([])
+  })
+
+  it('never takes the words for one day into the next, however fresh they are', async () => {
+    const correctedLate = (file: string) => recorded(file).replaceAll('2026-12-24T14:50:11', '2026-12-25T20:00:11')
+    replace = (file) => (file.startsWith('web_pCH') ? correctedLate(file) : null)
+    const { writtenForecastAt } = await freshModule()
+    vi.setSystemTime(Date.parse('2026-12-25T22:50:00Z'))
+    expect((await writtenForecastAt(...PEC, WAIT_MS)).map(({ to }) => to.slice(5, 13))).toEqual(['12-25T23', '12-26T23'])
+    vi.setSystemTime(Date.parse('2026-12-25T23:10:00Z'))
+    expect((await writtenForecastAt(...PEC, WAIT_MS)).map(({ to }) => to.slice(5, 13))).toEqual(['12-26T23'])
   })
 
   it('says nothing abroad, and nothing instead of an error when ČHMÚ is down', async () => {

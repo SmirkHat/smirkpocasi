@@ -14,8 +14,11 @@ const REGION_KINDS = ['CK0', 'CKn', 'CK1']
 const MOUNTAIN_KINDS = ['CH1', 'CH2']
 /** The weather itself and what it does to people. Wind, pressure and dispersion are left to the source. */
 const SHOWN_FIELDS = ['textWeather', 'textMinimumTemperature', 'textMaximumTemperature', 'textSnow', 'textNewSnow', 'dangerousPhenomena']
-/** They come at about 6:00, 11:00 and 17:00, so anything older means that an issue was missed. */
-const MAX_AGE_MS = 18 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+/** Regions are written for at about 6:00, 11:00 and 17:00. Anything older means that an issue was missed. */
+const REGION_MAX_AGE_MS = 18 * HOUR_MS
+/** Ranges once a day, between 12:30 and 16:45, so up to 28 hours pass from one issue to the next. */
+const MOUNTAIN_MAX_AGE_MS = 30 * HOUR_MS
 /** ČHMÚ draws the ranges along contour lines, which cuts out valleys such as Jeseník and summits on the border. */
 const MOUNTAIN_REACH_KM = 1.5
 
@@ -110,11 +113,14 @@ export async function writtenForecastAt(lat: number, lon: number, maxWaitMs: num
   if (!entries) return []
 
   const now = Date.now()
-  const holds = ({ to, issuedAt }: WrittenForecast) => Date.parse(to) > now && now - Date.parse(issuedAt) < MAX_AGE_MS
-  const written = (office: string | null, kinds: string[]) => kinds.flatMap((kind) => entries.get(`${kind} ${office}`)?.words ?? []).filter(holds)
-  const mountains = written(mountainOfficeAt(lat, lon), MOUNTAIN_KINDS)
+  // Every text ends with the day it is about, however young it is.
+  const written = (office: string | null, kinds: string[], maxAgeMs: number) =>
+    kinds
+      .flatMap((kind) => entries.get(`${kind} ${office}`)?.words ?? [])
+      .filter(({ to, issuedAt }) => Date.parse(to) > now && now - Date.parse(issuedAt) < maxAgeMs)
+  const mountains = written(mountainOfficeAt(lat, lon), MOUNTAIN_KINDS, MOUNTAIN_MAX_AGE_MS)
   // The words for a range say more about its places than those for the whole region, but they cover only days.
   const isReplaced = ({ from, to }: WrittenForecast) => mountains.some((day) => day.from <= from && to <= day.to)
-  const region = written(OFFICES[Math.floor(district / 100)], REGION_KINDS).filter((words) => !isReplaced(words))
+  const region = written(OFFICES[Math.floor(district / 100)], REGION_KINDS, REGION_MAX_AGE_MS).filter((words) => !isReplaced(words))
   return [...region, ...mountains].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
 }
