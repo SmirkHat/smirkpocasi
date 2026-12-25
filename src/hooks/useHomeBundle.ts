@@ -65,7 +65,6 @@ const emptyConsensus = () => ({
   sources: [],
   divergence: 0,
   confidence: 'low',
-  aladin: null,
   forecastSeries: [],
   currentRain: null,
   precipitationGroups: null,

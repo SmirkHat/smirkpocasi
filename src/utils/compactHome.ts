@@ -93,12 +93,12 @@ export function mergeBundleForecast({ weather, consensus }) {
  * "Zdroje u hodnot" switched on; that view asks for the whole bundle instead.
  */
 export function compactHomeBundle(bundle) {
-  const { forecastSeries, fieldSources, precipitationGroups, observationBlend, ...consensus } = bundle.consensus
+  const { forecastSeries, fieldSources, precipitationGroups, observationBlend, aladin, ...consensus } = bundle.consensus
   const { hourly, hourly_units, ...weather } = bundle.weather ?? {}
   return {
     ...bundle,
     weather: bundle.weather && weather,
-    consensus: { ...consensus, aladin: consensus.aladin && { nowCasting: consensus.aladin.nowCasting } },
+    consensus,
     forecast: encodeForecast(mergeBundleForecast(bundle).days),
   }
 }

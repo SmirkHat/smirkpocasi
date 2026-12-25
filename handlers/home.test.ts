@@ -142,6 +142,14 @@ describe('/api/home memory cache', () => {
     expect((await call(handler, 49.77)).headers['X-Home-Cache']).toBe('HIT')
   })
 
+  it('still sends the Aladin rain strip to installed apps, which ask without a view', async () => {
+    const aladin = { nowCasting: { nowIdx: 0, moments: [{ rainAmountMillimetersPerHour: 1.5 }] } }
+    build.mockResolvedValue({ ...consensus(10), aladin })
+    const handler = await freshHandler()
+    expect((await call(handler, 49.78, '')).body.consensus.aladin).toEqual(aladin)
+    expect((await call(handler, 49.78, 'compact')).body.consensus).not.toHaveProperty('aladin')
+  })
+
   it('starts one refresh however many clients ask for the older bundle', async () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()

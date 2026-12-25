@@ -49,11 +49,7 @@ function fullBundle() {
       precipitationGroups: { models: 1 },
       observationBlend: { temperature: { value: 9, weight: 1, shift: 6, stations: 1 } },
       updatedAt: new Date(NOW).toISOString(),
-      aladin: {
-        forecastTimeIso: '2026-12-25 10:00:00',
-        parameterValues: { TEMPERATURE: every(3) },
-        nowCasting: { nowIdx: 0, nowUtc: '2026-12-25 10:10:00', intervalMinutes: 10, moments: Array(12).fill({ rainAmountMillimetersPerHour: 1.5 }) },
-      },
+      aladin: { forecastTimeIso: '2026-12-25 10:00:00', parameterValues: { TEMPERATURE: every(3) } },
     },
     radarRain: { observedAt: new Date(NOW).toISOString(), steps: Array(12).fill({ logOdds: 0, mmPerHour: 4 }) },
     updatedAt: new Date(NOW).toISOString(),
@@ -83,7 +79,7 @@ afterEach(() => vi.useRealTimers())
 
 it('notices a read of something the compact answer leaves out', () => {
   expect(readOnlyInFull((bundle) => bundle.consensus.fieldSources)).toEqual(['bundle.consensus.fieldSources'])
-  expect(readOnlyInFull((bundle) => bundle.consensus.aladin.parameterValues)).toEqual(['bundle.consensus.aladin.parameterValues'])
+  expect(readOnlyInFull((bundle) => bundle.consensus.aladin)).toEqual(['bundle.consensus.aladin'])
 })
 
 function draw(bundle) {

@@ -109,12 +109,8 @@ describe('compact home bundle', () => {
     expect(compact.consensus.currentRain).toEqual(full.consensus.currentRain)
     expect(compact).toMatchObject({ warnings: full.warnings, aqi: full.aqi, updatedAt: full.updatedAt })
     expect(compact.weather).toMatchObject({ current: full.weather.current, daily: full.weather.daily, timezone: 'Europe/Prague' })
-    for (const dropped of ['forecastSeries', 'fieldSources']) expect(compact.consensus).not.toHaveProperty(dropped)
+    for (const dropped of ['forecastSeries', 'fieldSources', 'aladin']) expect(compact.consensus).not.toHaveProperty(dropped)
     expect(compact.weather).not.toHaveProperty('hourly')
-  })
-
-  it('drops the hourly Aladin values, which are merged already, but keeps the strip older apps draw', () => {
-    expect(compact.consensus.aladin).toEqual({ nowCasting: full.consensus.aladin.nowCasting })
   })
 
   it('works without the Open-Meteo baseline', () => {
