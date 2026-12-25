@@ -43,7 +43,7 @@ import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { inversionLine } from '../utils/inversionLine'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
-import { pickQuietLines } from '../utils/quietLines'
+import { pickQuietLines, quotesDanger } from '../utils/quietLines'
 import { momentOf, temperatureAt, withTemperatureAt } from '../utils/olderForecast'
 import { rainNowcast } from '../utils/rainNowcast'
 import { temperatureChange } from '../utils/temperatureChange'
@@ -216,7 +216,7 @@ export default function HomePage() {
   const info = {
     label: currentWeatherLabel(label, weatherCode, outlook),
     // No smirk without knowing that no warning is in force.
-    calm: !home.warnings?.length && !home.warningsMissing && isCalmWeather(weatherCode),
+    calm: !home.warnings?.length && !home.warningsMissing && !quotesDanger(quietLines) && isCalmWeather(weatherCode),
     Icon,
   }
 

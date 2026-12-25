@@ -45,3 +45,8 @@ export function pickQuietLines(offered: Array<QuietLine | null>): QuietLine[] {
     .sort((a, b) => rank(a) - rank(b))
     .slice(0, MAX_LINES)
 }
+
+/** Whether a line quotes a danger to people, so that nothing around it makes light of it. */
+export function quotesDanger(lines: QuietLine[]) {
+  return lines.some(({ kind }) => kind === 'river' || kind === 'avalanche')
+}

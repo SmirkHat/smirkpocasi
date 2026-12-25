@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it } from 'vitest'
 import { QuietLines } from '../components/QuietLines'
-import { pickQuietLines, type QuietLine } from './quietLines'
+import { pickQuietLines, quotesDanger, type QuietLine } from './quietLines'
 
 const line = (kind: QuietLine['kind']): QuietLine => ({ kind, text: kind })
 const kinds = (offered: Array<QuietLine | null>) => pickQuietLines(offered).map(({ kind }) => kind)
@@ -28,4 +28,10 @@ it('opens the source of a line that has one and leaves the others plain', () => 
   expect(html.match(/<details/g)).toHaveLength(1)
   expect(html).toContain('<blockquote')
   expect(html).toContain(`href="${credit.url}"`)
+})
+
+it('knows a quoted danger to people from what is useful or nice', () => {
+  expect(quotesDanger([line('windscreen'), line('avalanche')])).toBe(true)
+  expect(quotesDanger([line('river')])).toBe(true)
+  expect(quotesDanger([line('plants'), line('snow')])).toBe(false)
 })
