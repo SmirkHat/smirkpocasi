@@ -1,3 +1,4 @@
+import { OBSERVATION_MAX_DISTANCE_KM, stationSeparation } from '../../utils/consensusCore'
 import { DEFAULT_TIME_ZONE, dayKey } from '../../utils/hourlyForecast'
 import { parsePragueTime } from '../../utils/weatherMath'
 import { COMPARED_HOUR, previousDay, type YesterdayCheck } from '../../utils/yesterdayCheck'
@@ -8,27 +9,34 @@ import type { HourlyObservation } from './truth'
 
 const SECONDS_PER_HOUR = 3600
 const KM_PER_DEGREE = 111.2
-/** The line names its station, but one farther away says nothing about this place. */
-const MAX_STATION_KM = 50
+/**
+ * As in the current temperature: a station is worth less with every kilometre and metre of altitude. One on a mountain
+ * top near a town is as far off as another town beyond the reach, and the line would compare the wrong weather.
+ */
+const MAX_SEPARATION = stationSeparation(OBSERVATION_MAX_DISTANCE_KM, 0)
 /** Two windows of six hours, 8:00 to 20:00: the hours people are out. */
 const RAIN_WINDOW_ENDS = [14, 20]
 /** The evening before, 19:20 UTC. An older snapshot would be a forecast for two days ahead. */
 const MAX_LEAD_TO_MIDNIGHT_SECONDS = 6 * SECONDS_PER_HOUR
 
-function nearestStation(lat: number, lon: number) {
-  const distanceKm = (station: (typeof STATIONS)[number]) =>
-    Math.hypot(station.lat - lat, (station.lon - lon) * Math.cos((lat * Math.PI) / 180)) * KM_PER_DEGREE
-  const [nearest] = [...STATIONS].sort((a, b) => distanceKm(a) - distanceKm(b))
-  return distanceKm(nearest) <= MAX_STATION_KM ? nearest : null
+type Place = { lat: number; lon: number; /** Null while nobody knows it: then no station can be trusted to fit. */ elevation: number | null }
+
+function fittingStation({ lat, lon, elevation }: Place) {
+  if (elevation === null) return null
+  const [best] = STATIONS.map((station) => {
+    const distanceKm = Math.hypot(station.lat - lat, (station.lon - lon) * Math.cos((lat * Math.PI) / 180)) * KM_PER_DEGREE
+    return { station, separation: stationSeparation(distanceKm, station.elevation - elevation) }
+  }).sort((a, b) => a.separation - b.separation)
+  return best.separation <= MAX_SEPARATION ? best.station : null
 }
 
 function sumOrNull(values: Array<number | null | undefined>) {
   return values.every((value) => value != null) ? values.reduce<number>((sum, value) => sum + value!, 0) : null
 }
 
-/** What the consensus said the evening before about yesterday, next to what the nearest station then measured. */
-export function yesterdayCheck(db: BenchmarkDb, { lat, lon }: { lat: number; lon: number }, nowMs: number): YesterdayCheck | null {
-  const station = nearestStation(lat, lon)
+/** What the consensus said the evening before about yesterday, next to what a station like this place then measured. */
+export function yesterdayCheck(db: BenchmarkDb, place: Place, nowMs: number): YesterdayCheck | null {
+  const station = fittingStation(place)
   if (!station) return null
 
   const date = previousDay(dayKey(new Date(nowMs), DEFAULT_TIME_ZONE))
