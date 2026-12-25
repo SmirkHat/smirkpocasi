@@ -225,6 +225,40 @@ describe('consensus with stations', () => {
     ])
   })
 
+  describe('one station against the others', () => {
+    const around = (...temperatures: number[]) => {
+      const stations = temperatures.map((temperature, index) => ({
+        stationId: `S${index}`, stationName: `S${index}`, temperature, dewPoint: null, observedAt, distanceKm: 3 + index, elevation: 200,
+      }))
+      const place = { ...models, icon_d2: { ...models.icon_d2, raw: { elevation: 200 } } }
+      return buildResult(settledFor({ ...place, chmi: { temperature: temperatures[0], observedAt, distanceKm: 3, stations } }), NOW)
+    }
+    const used = (result: ReturnType<typeof around>) => result.temperatureMeasurement?.stations
+
+    it('leaves out a reading that no other station supports, also the closest one', () => {
+      const result = around(13, 8, 8.4, 7.8, 8.2)
+      expect(used(result)).toBe(4)
+      expect(result.consensus.temperature).toBeCloseTo(8.1, 0)
+      expect(result.temperatureMeasurement?.nearestKm).toBe(4)
+    })
+
+    it('keeps a cold valley that a second station confirms', () => {
+      const result = around(3, 3.6, 8, 8.2, 8.4)
+      expect(used(result)).toBe(5)
+      expect(result.consensus.temperature).toBeLessThan(6.6)
+    })
+
+    it('does not judge with fewer than four readings', () => {
+      expect(used(around(12, 8, 8))).toBe(3)
+    })
+
+    it('trusts the models when no two stations agree', () => {
+      const result = around(3, 6, 9, 12)
+      expect(result.temperatureMeasurement).toBeNull()
+      expect(result.consensus.temperature).toBeCloseTo(8)
+    })
+  })
+
   it('weighs two stations that disagree instead of picking the heavier one', () => {
     const shown = (airport: number) =>
       buildResult(
