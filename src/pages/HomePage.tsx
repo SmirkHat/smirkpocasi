@@ -184,7 +184,7 @@ export default function HomePage() {
     <AppPage
       hero={
         <>
-          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} />
+          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} isMissing={home.warningsMissing} />
           {showPageSkeleton ? (
             <WeatherHeroSkeleton location={readyLocation} image={placeImage} credit={photoCredit(placeImage)} />
           ) : nothingLoaded ? (

@@ -208,6 +208,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
     weatherUpdatedAt: bundle?.updatedAt ?? null,
     warnings: bundle?.warnings ?? [],
     warningsAttribution: bundle?.warningsAttribution ?? null,
+    warningsMissing: Boolean(bundle?.warningsMissing),
     aqi: bundle?.aqi ?? null,
     consensus,
     forecast: bundle?.forecast ?? null,

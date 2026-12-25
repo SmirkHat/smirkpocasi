@@ -12,6 +12,7 @@ const LEVELS = {
   Severe: { name: 'vysoký stupeň nebezpečí', text: 'text-orange-500', border: 'border-orange-500/60' },
   Moderate: { name: 'nízký stupeň nebezpečí', text: 'text-yellow-400', border: 'border-yellow-400/50' },
 };
+const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
 /** Notices below the lowest level have none. */
 const NO_LEVEL = { name: null, text: 'text-muted-foreground', border: 'border-border' };
 
@@ -77,11 +78,33 @@ function WarningDetail({ warning }) {
   );
 }
 
+/**
+ * Silence reads as "no warning in force", so a failed load has to be said. It is no warning itself, hence the plain
+ * text, and it lies in the empty strip above the hero, so nothing moves when it comes or goes.
+ */
+function MissingWarnings() {
+  return (
+    <div className="relative mx-auto h-0 w-full max-w-6xl">
+      <p className="absolute inset-x-4 top-0 z-1 truncate text-xs leading-4 text-muted-foreground sm:inset-x-6 sm:top-1 lg:inset-x-8">
+        <a
+          className="underline underline-offset-2 before:absolute before:-top-3 before:-bottom-3 before:left-0 before:w-28"
+          href={WARNINGS_PAGE}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Výstrahy ČHMÚ
+        </a>{' '}
+        se teď nepodařilo načíst.
+      </p>
+    </div>
+  );
+}
+
 /** One line above everything else, however many warnings there are; the details open under it. */
-export default function WarningBanner({ warnings, attribution }) {
+export default function WarningBanner({ warnings, attribution, isMissing = false }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  if (!warnings?.length) return null;
+  if (!warnings?.length) return isMissing ? <MissingWarnings /> : null;
 
   const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b));
   const [worst] = sorted;
