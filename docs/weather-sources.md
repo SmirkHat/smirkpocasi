@@ -31,7 +31,7 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: together they give ICON a high weight for two days and 3 after. |
 | DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5, temperature and rain 15 | Active where data exists. Best short-range temperature of all tested models. |
 | DWD ICON-EU EPS Mean | DWD | 13 km | 6h | 5 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=dwd_icon_eu_eps_ensemble_mean` | 3 | Active. Ensemble mean source with `temperature_2m_spread` for uncertainty. |
-| Aladin / ČHMÚ | ČHMÚ | 2.3 km | 6h | 54 hours | `handlers/aladin.ts` | 5 | Active through proxy because browser CORS is unreliable. |
+| Aladin / ČHMÚ | ČHMÚ | 1 km | 6h | 72 hours | `handlers/aladin.ts` | 5 | Active. ČHMÚ's own point service `data-provider.chmi.cz/api/graphs/graf.meteogram?x=<lon>&y=<lat>`, undocumented, 15 kB, no quota, CC BY 4.0. The mirror `aladinonline.oblacno.cz` (54 hours) is the fallback. Same run at nine places: temperature within 0.05 °C (0.2 where the two take another grid cell), rain within 0.05 mm from the eighth hour on. Before that the mirror puts radar in place of the model's rain. Open-Meteo has the model too (`chmi_aladin_cz_1km`), for quota. Its third day does not change the error of the consensus measurably. |
 | Météo-France AROME | Météo-France | 1.3 km | 3h | 2 days | `/v1/meteofrance?models=meteofrance_arome_france` | 6 | Active west of about 14.7°E (Prague, western Bohemia). Out of coverage further east. |
 | Météo-France ARPEGE | Météo-France | 11 km | 6h | 4 days | `/v1/meteofrance?models=arpege_europe` | 2 | Active. |
 | KNMI HARMONIE | KNMI | 2 km | 1h | 2.5 days | `/v1/forecast?models=knmi_harmonie_arome_europe` | 1 | Active. CC BY 4.0. `/v1/knmi` returns 404, `models=` works. |
@@ -55,7 +55,7 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | --- | --- | --- | --- | --- |
 | Open-Meteo | Forecast models and selected historical data | Free, no key | Yes | Already used. Best base for model consensus. Community feedback is consistently positive. |
 | Yr.no / MET Norway | Forecast, weather symbol, cloud layers, fog fraction, UV clear-sky | Free, no key | Proxy recommended | Already used through `handlers/yr.ts` because of User-Agent policy. Uses official MET Norway Locationforecast `complete` JSON, not Yr.no HTML scraping. |
-| Aladin / ČHMÚ mirror | Nowcasting and model data | Free, no key | Proxy used | Already used through `handlers/aladin.ts`; browser CORS was unreliable. |
+| Aladin / ČHMÚ | Point forecast from the 1 km model | Free, no key | Proxy used | `handlers/aladin.ts`: ČHMÚ's point service, a private mirror as the fallback. |
 | DWD MOSMIX | Station forecasts, 10 days | Free, no key | Proxy | Collected by the benchmark only, see [benchmark.md](benchmark.md). 47 stations in Czechia and Slovakia, 18 kB each, four runs a day, out 75 minutes after the run. CC BY 4.0. |
 | DWD / Brightsky | Observations and DWD data wrapper | Free, no key | Yes | Good future source for station observations near Czech border and ICON context. |
 | ČHMÚ open data | Stations, hydro, radar, lightning, AQI, warnings | Free, no key | Proxy likely | Highest priority for replacing scraping once stable endpoints are confirmed. |
@@ -199,7 +199,7 @@ These providers need no user API key and are included in the consensus or source
 
 | Provider | Type | Implementation | Notes |
 | --- | --- | --- | --- |
-| Aladin / ČHMÚ | Model + nowcasting | `handlers/aladin.ts` | Proxied because browser CORS was unreliable. |
+| Aladin / ČHMÚ | Model | `handlers/aladin.ts` | ČHMÚ's point service, the mirror as fallback. |
 | ČHMÚ stations | Observation | `handlers/chmi.ts` | Weight 0. Temperature and humidity "now" come from the feed behind ČHMÚ's own station map (`data-provider.chmi.cz/api/data/map/klima/10m/T/<YYYYMMDDHHmm>`, one file per element for the whole country, median age 26 minutes when seen). It is not documented, so the per-station open data stay as the fallback and as the source of rain and wind; they are published once an hour. chmi.cz states CC BY 4.0. |
 | Aviation METAR/TAF | Observation | `handlers/aviation.ts` | METAR in consensus; TAF surfaced in attribution. |
 | Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |

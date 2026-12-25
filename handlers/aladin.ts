@@ -1,5 +1,73 @@
-const ALADIN_URL = 'https://aladinonline.oblacno.cz/get_data.php';
+const POINT_SERVICE_URL = 'https://data-provider.chmi.cz/api/graphs/graf.meteogram';
+const MIRROR_URL = 'https://aladinonline.oblacno.cz/get_data.php';
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)';
+/** The page gives Aladin 4.5 s, so a silent point service must leave time for the mirror. */
+const POINT_SERVICE_TIMEOUT_MS = 2200;
+const HOUR_MS = 60 * 60 * 1000;
+/** Runs come every six hours and are out after five at the latest. Older than this, the point service is stuck. */
+const MAX_RUN_AGE_MS = 18 * HOUR_MS;
+const SHORTEST_FORECAST_HOURS = 48;
+
+function perHundred(value) {
+  return value === null ? null : value / 100;
+}
+
+/** The limits behind the mirror's icons, read off 243 of them at nine places. */
+function iconName(clouds, rain, snow) {
+  const sum = rain[0] + rain[1];
+  if (sum >= 0.2) {
+    const strength = sum >= 4 ? 'heavy' : sum >= 2 ? 'medium' : 'light';
+    return `wi_cloud_${(snow[0] + snow[1]) / sum >= 0.8 ? 'snow' : 'rain'}_${strength}`;
+  }
+  const cover = Math.max(...clouds);
+  if (cover > 0.9) return 'wi_cloud';
+  return cover >= 0.3 ? 'wi_day_cloud' : 'wi_day';
+}
+
+/**
+ * ČHMÚ's own answer in the shape of the mirror, which the rest of the app and the benchmark's history are built on.
+ * ČHMÚ stamps rain with the end of its hour and the mirror an hour later still, so rain moves down by one.
+ */
+function inShapeOfMirror(answer, now) {
+  const hours = answer?.data;
+  if (!Array.isArray(hours) || hours.length <= SHORTEST_FORECAST_HOURS) throw new Error('Unexpected answer of the ČHMÚ point service.');
+  const start = Date.parse(hours[0].validityTime);
+  const isHourly = hours.every((hour, index) => Date.parse(hour.validityTime) === start + index * HOUR_MS);
+  if (!isHourly || !hours.every((hour) => Number.isFinite(hour.t2m))) throw new Error('Unexpected answer of the ČHMÚ point service.');
+  if (now - start > MAX_RUN_AGE_MS) throw new Error('The ČHMÚ point service holds an old run.');
+
+  const column = (name) => hours.map((hour) => hour[name] ?? null);
+  const rain = [null, ...column('prec')];
+  const snow = [null, ...column('snow')];
+  const clouds = column('cloudsTot').map(perHundred);
+  const pairs = Array.from({ length: Math.floor(hours.length / 2) }, (_, pair) => [2 * pair, 2 * pair + 1]);
+  return {
+    forecastTimeIso: new Date(start).toISOString(),
+    forecastLength: hours.length - 1,
+    weatherIconNames: pairs.map((pair) => iconName(pair.map((i) => clouds[i]), pair.map((i) => rain[i]), pair.map((i) => snow[i]))),
+    parameterValues: {
+      TEMPERATURE: column('t2m'),
+      HUMIDITY: column('rh2m').map(perHundred),
+      PRESSURE: column('mslp').map((hectopascals) => (hectopascals === null ? null : hectopascals * 100)),
+      CLOUDS_TOTAL: clouds,
+      PRECIPITATION_TOTAL: rain,
+      PRECIPITATION_SNOW: snow,
+      WIND_SPEED: column('windSpeed'),
+      WIND_DIRECTION: column('windDirection'),
+      // Gusts under 10 m/s come as 0, which means "not given".
+      WIND_GUST_SPEED: column('windGustSpeed').map((gust) => gust || null),
+    },
+  };
+}
+
+/** ČHMÚ's point forecast from its 1 km model, 72 hours ahead. It feeds ČHMÚ's own pages and is not documented. */
+async function fetchPointService(lat, lon) {
+  const response = await fetch(`${POINT_SERVICE_URL}?${new URLSearchParams({ x: lon, y: lat })}`, {
+    signal: AbortSignal.timeout(POINT_SERVICE_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`ČHMÚ point service: ${response.status}`);
+  return inShapeOfMirror(await response.json(), Date.now());
+}
 
 /**
  * This mirror says where the wind blows to. ČHMÚ's own files, and everybody else, say where it comes from: the two were
@@ -16,6 +84,15 @@ function windFromTheRightSide(data) {
   return { ...data, parameterValues: { ...values, ...turned } };
 }
 
+/** The same model from a private mirror: 54 hours, and radar instead of the model up to the present. */
+async function fetchMirror(lat, lon) {
+  // The upstream answers Node's default fetch User-Agent with a 401 HTML page.
+  const response = await fetch(`${MIRROR_URL}?${new URLSearchParams({ latitude: lat, longitude: lon })}`, {
+    headers: { 'User-Agent': USER_AGENT },
+  });
+  return { status: response.status, body: windFromTheRightSide(await response.json()) };
+}
+
 export default async function handler(req, res) {
   const { lat, lon } = req.query;
 
@@ -24,20 +101,13 @@ export default async function handler(req, res) {
     return;
   }
 
-  const params = new URLSearchParams({ latitude: lat, longitude: lon });
-
   try {
-    // The upstream answers Node's default fetch User-Agent with a 401 HTML page.
-    const response = await fetch(`${ALADIN_URL}?${params}`, { headers: { 'User-Agent': USER_AGENT } });
-    const data = await response.json();
-
-    if (!response.ok) {
-      res.status(response.status).json(data);
-      return;
-    }
-
-    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
-    res.status(200).json(windFromTheRightSide(data));
+    const { status, body } = await fetchPointService(lat, lon).then(
+      (answer) => ({ status: 200, body: answer }),
+      () => fetchMirror(lat, lon),
+    );
+    if (status === 200) res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+    res.status(status).json(body);
   } catch (error) {
     res.status(502).json({ error: 'Aladin is unavailable.', detail: error.message });
   }
