@@ -121,6 +121,17 @@ function availability(db: BenchmarkDb, station: string | null, field: BenchmarkF
   return new Map(rows.map((row) => [row.source, row]))
 }
 
+/**
+ * First snapshot whose consensus was made the present way. That way came in the same version as the fix of the misread
+ * sources, so their marker ends the old one. Null when the file has nothing older, or nothing newer yet.
+ */
+function consensusChangedAt(db: BenchmarkDb) {
+  const lastOfOld = misreadUntil(db)
+  if (!lastOfOld) return null
+  const { first } = db.prepare('SELECT MIN(issued) AS first FROM snapshot WHERE issued > ?').get(lastOfOld) as { first: number | null }
+  return first
+}
+
 function collectionStatus(db: BenchmarkDb) {
   const span = db.prepare('SELECT MIN(issued) AS first, MAX(issued) AS last, COUNT(DISTINCT issued) AS snapshots FROM snapshot').get() as {
     first: number | null
@@ -135,6 +146,7 @@ function collectionStatus(db: BenchmarkDb) {
     snapshots: span.snapshots,
     livePairs: live.pairs,
     archivePairs: archive.pairs,
+    consensusChangedAt: consensusChangedAt(db),
     lastRun: getMeta(db, 'last_run'),
     lastErrors: JSON.parse(getMeta(db, 'last_errors') ?? '[]') as string[],
   }

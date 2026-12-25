@@ -143,6 +143,24 @@ describe('results of misread sources', () => {
     expect(inDataset('live').find((row) => row.source === 'icon_d2')?.n).toBe(105)
   })
 
+  it('mark the first snapshot of the new consensus, and only next to older ones', () => {
+    const changedAt = () => (benchmarkReport(db, { dataset: 'live', field: 'rain', station: null, month: null }) as any).status.consensusChangedAt
+    reopen()
+    storeForecast('icon_d2', ISSUED - 6 * HOUR)
+    // A file that this version began has one consensus only.
+    expect(changedAt()).toBeNull()
+
+    db.prepare('DELETE FROM meta').run()
+    collectWithOldCode(SLOT, OLD_RESULTS)
+    storeForecast('icon_d2', ISSUED)
+    reopen()
+    expect(changedAt()).toBeNull()
+    storeForecast('icon_d2', ISSUED + 6 * HOUR)
+    storeForecast('icon_d2', ISSUED + 12 * HOUR)
+    reopen()
+    expect(changedAt()).toBe(ISSUED + 6 * HOUR)
+  })
+
   it('appear in no report, and their days earn the new results no rank', () => {
     const day = 24 * HOUR
     for (let back = 20; back > 0; back -= 1) storeForecast('aladin', ISSUED - back * day)

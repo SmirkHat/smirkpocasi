@@ -1,0 +1,36 @@
+import { renderToString } from 'react-dom/server'
+import { expect, it, vi } from 'vitest'
+import BenchmarkPage from './BenchmarkPage'
+
+const answer = vi.hoisted(() => ({ consensusChangedAt: null as number | null }))
+// The page opens on temperature and on all months.
+vi.mock('../hooks/useBenchmark', () => ({
+  useBenchmark: ({ dataset, field, station, month }) => ({
+    data: {
+      enabled: true,
+      filter: { dataset, field, station, month },
+      status: { firstSnapshot: 1_793_000_000, lastSnapshot: 1_798_000_000, snapshots: 9, livePairs: 9, archivePairs: 0, lastRun: null, lastErrors: [], consensusChangedAt: answer.consensusChangedAt },
+      stations: [], months: [], buckets: [], groups: [{ id: 'short', label: 'Do 24 h' }], sources: [], unavailable: [],
+    },
+    loading: false,
+    error: null,
+  }),
+  useBenchmarkTarget: () => ({ data: null, loading: false, error: null }),
+}))
+vi.mock('@tanstack/react-router', () => ({
+  Link: ({ children }) => children,
+  ClientOnly: ({ fallback }) => fallback,
+  useNavigate: () => () => undefined,
+  useRouterState: () => '/',
+  useLocation: () => ({ pathname: '/benchmark' }),
+}))
+
+function page(changedAt: number | null) {
+  answer.consensusChangedAt = changedAt
+  return renderToString(<BenchmarkPage />).replace(/<[^>]*>/g, '').replace(/\u00a0/g, ' ')
+}
+
+it('says since when the consensus is another one, by the date in the data', () => {
+  expect(page(Date.parse('2026-12-27T23:20:00Z') / 1000)).toContain('Od 28. 12. 2026 počítáme konsenzus přesněji, a tak proti němu ostatní zdroje vycházejí hůř než dřív')
+  expect(page(null)).not.toContain('počítáme konsenzus přesněji')
+})

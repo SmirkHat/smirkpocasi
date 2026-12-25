@@ -135,6 +135,12 @@ export function formatDay(value, timeZone = undefined) {
   return dayFormat(date, timeZone);
 }
 
+const fullDateFormat = reusableFormat({ day: 'numeric', month: 'numeric', year: 'numeric' });
+
+export function formatFullDate(date: Date, timeZone?: string) {
+  return fullDateFormat(date, timeZone);
+}
+
 const hourFormat = reusableFormat({ hour: '2-digit', hourCycle: 'h23' });
 
 export function hourOfDay(date: Date, timeZone?: string) {

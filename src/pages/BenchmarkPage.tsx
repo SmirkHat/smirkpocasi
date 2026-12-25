@@ -27,8 +27,8 @@ import {
 } from '../utils/benchmarkFormat'
 import type { Highlight } from '../utils/benchmarkFormat'
 import { benchmarkSummary, hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
-import { formatDateTime } from '../utils/formatters'
-import { pragueDayKey } from '../utils/hourlyForecast'
+import { formatDateTime, formatFullDate } from '../utils/formatters'
+import { DEFAULT_TIME_ZONE, pragueDayKey } from '../utils/hourlyForecast'
 import { parsePragueTime } from '../utils/weatherMath'
 
 // Until live numbers can be ranked, the archive with months behind it is the better first view.
@@ -75,6 +75,19 @@ function StoppedAlert({ lastSnapshot }: { lastSnapshot: number | null }) {
       <AlertTitle>Sběr se zastavil</AlertTitle>
       <AlertDescription>Poslední snímek je starší než 12 hodin, nová data nepřibývají.</AlertDescription>
     </Alert>
+  )
+}
+
+/** The day the consensus got more accurate. Everybody else is measured against it, so they seem to have got worse. */
+function ConsensusChange({ changedAt, field, month }: { changedAt: number | null; field: BenchmarkField; month: string }) {
+  // Its wind is the same as before.
+  if (!changedAt || field === 'wind') return null
+  const date = new Date(changedAt * 1000)
+  if (month && month < pragueDayKey(date).slice(0, 7)) return null
+  return (
+    <p className="mb-4 max-w-3xl text-sm text-pretty text-muted-foreground">
+      Od {formatFullDate(date, DEFAULT_TIME_ZONE)} počítáme konsenzus přesněji, a tak proti němu ostatní zdroje vycházejí hůř než dřív, i když se nezměnily.
+    </p>
   )
 }
 
@@ -438,6 +451,8 @@ export default function BenchmarkPage() {
               k dispozici jsou.
             </p>
           ) : null}
+
+          {dataset === 'live' ? <ConsensusChange changedAt={report.status.consensusChangedAt} field={field} month={month} /> : null}
 
           {report.sources.length === 0 ? (
             <Empty className="mb-4">

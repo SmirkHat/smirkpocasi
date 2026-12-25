@@ -60,7 +60,9 @@ The first start of the version with these changes moves two sets of live results
 
 Forecasts of both that were stored before the start and verified after it join the old dataset too. The days for the 14-day rule count from the start. If the previous version runs in between, the next start of this one repeats the move, and the few right results collected before that go with the old ones.
 
-**The two consensus lines continue, but not with the same method.** Since the same version ICON-D2 weighs more for temperature and rain, an averaged hour below 0.1 mm counts as dry, and every source's rain is filed under the hour it falls in. Results before and after come from two different calculations and share one total for December 2026. Compare them by month, and use January 2027 as the first month of the new one. For the same reason "Proti konsenzu" of the two sources above is only fair from January on.
+**The two consensus lines continue, but not with the same method.** Since the same version ICON-D2 weighs more for temperature and rain, an averaged hour below 0.1 mm counts as dry, and every source's rain is filed under the hour it falls in. Results before and after come from two different calculations and share one total for December 2026. Compare them by month, and use January 2027 as the first month of the new one.
+
+That also moves "Proti konsenzu" of **every** source, because the open consensus is its base. From the same answers the new consensus scores 0.57 instead of 0.51 ETS for rain, and its error falls from 0.33 to 0.29 mm, so the others look about 15 % worse at rain from that day on without having changed; it is only fair again from January 2027 on. Temperature moves a little in the same way, wind not at all. The page says so with the date of the first snapshot of the new kind, which it takes from the data (`status.consensusChangedAt`): the first one after `misread_until`, the mark that the first start of the new version leaves in `meta`. A file without older snapshots has no such date and shows nothing.
 
 ## Terms
 
