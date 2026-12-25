@@ -5,6 +5,7 @@ import { nextRequest } from '../src/utils/nextRequest'
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
 const warningsHandler = vi.hoisted(() => vi.fn())
+const yesterday = vi.hoisted(() => vi.fn())
 const radar = vi.hoisted(() => vi.fn())
 const fallen = vi.hoisted(() => vi.fn())
 const written = vi.hoisted(() => vi.fn())
@@ -24,6 +25,8 @@ vi.mock('../src/server/mountains', () => ({ mountainFiles: async () => null, mou
 vi.mock('../src/server/writtenForecast', () => ({ writtenForecastAt: written }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
+vi.mock('../src/server/benchmark/collector', () => ({ benchmarkDatabase: () => ({ db: {} }) }))
+vi.mock('../src/server/benchmark/yesterday', () => ({ yesterdayCheck: yesterday }))
 vi.mock('./warnings', () => ({ default: warningsHandler }))
 vi.mock('./hydro', () => ({ floodForecastNearby: river }))
 
@@ -298,6 +301,37 @@ describe('/api/home with a side source that stays broken', () => {
     await call(handler, PRAHA)
     await settle()
     expect((await call(handler, PRAHA)).body.warningsMissing).toBe(false)
+  })
+
+  it('sends coming warnings only to pages that say when they start', async () => {
+    build.mockResolvedValue(consensus(10))
+    const hours = (count: number) => new Date(START + count * 3600 * SECOND).toISOString()
+    const inForce = { event: 'Silný vítr', onset: hours(-1), expires: hours(5) }
+    const coming = { event: 'Silná ledovka', onset: hours(40), expires: hours(50) }
+    const noStart = { event: 'Smogová situace', onset: null, expires: hours(5) }
+    weather.mockResolvedValue({ warnings: [coming, inForce, noStart] })
+    const handler = await freshHandler()
+    const events = async (view: string) => (await call(handler, PRAHA, view)).body.warnings.map(({ event }) => event)
+
+    expect(await events('compact')).toEqual(['Silná ledovka', 'Silný vítr', 'Smogová situace'])
+    expect(await events('full')).toEqual(['Silná ledovka', 'Silný vítr', 'Smogová situace'])
+    expect(await events('')).toEqual(['Silný vítr', 'Smogová situace'])
+  })
+
+  it('looks for the station of yesterday with the altitude of the place', async () => {
+    build.mockResolvedValue(consensus(10))
+    yesterday.mockReturnValue({ station: 'Ostrava Mošnov' })
+    vi.stubEnv('BENCHMARK_DATA_DIR', '/data')
+    try {
+      const handler = await freshHandler()
+      weather.mockResolvedValue({ elevation: 300 })
+      expect((await call(handler, PRAHA)).body.yesterday).toEqual({ station: 'Ostrava Mošnov' })
+      weather.mockResolvedValue({})
+      await call(handler, ...LONDON)
+      expect(yesterday.mock.calls.map(([, place]) => place.elevation)).toEqual([300, null])
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('does not ask for ČHMÚ warnings where they cannot apply', async () => {

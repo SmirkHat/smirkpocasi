@@ -66,7 +66,7 @@ const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
 const OBSERVATION_MAX_AGE_MINUTES = 90;
 /** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
 const OBSERVATION_MAX_AHEAD_MINUTES = 5;
-const OBSERVATION_MAX_DISTANCE_KM = 50;
+export const OBSERVATION_MAX_DISTANCE_KM = 50;
 /**
  * How far a reading reaches, and how much the models count next to it. Fitted on 98 hidden ČHMÚ stations in four
  * fortnights, then checked on 123 others in five other fortnights.
@@ -74,6 +74,12 @@ const OBSERVATION_MAX_DISTANCE_KM = 50;
 const STATION_REACH_KM = 15;
 const STATION_REACH_METERS = 125;
 const MODEL_WEIGHT = 0.3;
+
+/** How far apart a station and a place are in what they measure: the way there and the climb count together. */
+export function stationSeparation(distanceKm: number, climb: number) {
+  return distanceKm / STATION_REACH_KM + Math.abs(climb) / STATION_REACH_METERS;
+}
+
 /** Departures from the models. Real inversions reach 4 °C, a sensor in the sun or a bad feed goes well past 6 °C. */
 const MAX_DEPARTURE = 6;
 /**
@@ -453,7 +459,7 @@ function blendObservations(consensus, sources, settled, now) {
       const departure = value + correction - modelValue;
       if (Math.abs(departure) > MAX_DEPARTURE) return [];
       const trust = STATION_TRUST[station.id] ?? 1;
-      const weight = trust * Math.exp(-station.distanceKm / STATION_REACH_KM - Math.abs(climb) / STATION_REACH_METERS);
+      const weight = trust * Math.exp(-stationSeparation(station.distanceKm, climb));
       return [{ source: station, value, departure, weight }];
     }));
     if (!entries.length) continue;

@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { isFromYesterday, yesterdaySentence } from '../../utils/yesterdayCheck'
-import { SOURCE_CONSENSUS_OPEN } from './config'
+import { SOURCE_CONSENSUS_OPEN, STATIONS } from './config'
 import { openBenchmarkDb, saveForecastRows, saveObservations } from './store'
 import type { BenchmarkDb } from './store'
 import { yesterdayCheck } from './yesterday'
 
 const RUZYNE = '11518'
-const PRAHA = { lat: 50.0755, lon: 14.4378 }
+const PRAHA = { lat: 50.0755, lon: 14.4378, elevation: 251 }
 const HOUR = 3600
 /** 24 December, midnight in Prague. */
 const MIDNIGHT = Date.parse('2026-12-23T23:00:00Z') / 1000
@@ -17,15 +17,15 @@ const EVENING_BEFORE = at(-3) + 1200
 
 let db: BenchmarkDb
 
-function saveForecast(issued: number, { temperature = 6, rain = 0 }: { temperature?: number; rain?: number | null } = {}) {
+function saveForecast(issued: number, { temperature = 6, rain = 0, station = RUZYNE }: { temperature?: number; rain?: number | null; station?: string } = {}) {
   const rows = Array.from({ length: 24 }, (_, hour) => ({ valid: at(hour), temperature: hour === 14 ? temperature : 3, wind: 5, rain }))
-  saveForecastRows(db, RUZYNE, SOURCE_CONSENSUS_OPEN, issued, rows)
+  saveForecastRows(db, station, SOURCE_CONSENSUS_OPEN, issued, rows)
 }
 
-function saveMeasured({ temperature = 7, wetHours = [] as number[], coldest = 5 } = {}) {
+function saveMeasured({ temperature = 7, wetHours = [] as number[], coldest = 5, station = RUZYNE } = {}) {
   saveObservations(
     db,
-    RUZYNE,
+    station,
     new Map(Array.from({ length: 24 }, (_, hour) => [at(hour), { temperature: hour === 14 ? temperature : coldest, wind: 4, rain: wetHours.includes(hour) ? 1.7 : 0 }])),
   )
 }
@@ -85,12 +85,27 @@ describe('yesterday against its forecast', () => {
     expect(sentence()).toBe('Praha Ruzyně: Včera ve 14:00 mělo být 6° a bylo 7°.')
   })
 
+  it('takes a station at a similar altitude, not the closest one on a mountain top', () => {
+    for (const { id } of STATIONS) {
+      saveForecast(EVENING_BEFORE, { station: id })
+      saveMeasured({ station: id })
+    }
+    const stationFor = (lat: number, lon: number, elevation: number | null) => yesterdayCheck(db, { lat, lon, elevation }, NOW)?.station ?? null
+
+    expect(stationFor(49.685, 18.35, 300)).toBe('Ostrava Mošnov') // Frýdek-Místek, 17 km from Lysá hora
+    expect(stationFor(49.26, 13.9, 393)).toBeNull() // Strakonice, below Churáňov
+    expect(stationFor(50.561, 15.913, 414)).toBeNull() // Trutnov, below Pec pod Sněžkou
+    expect(stationFor(50.69, 15.73, 830)).toBe('Pec pod Sněžkou')
+    expect(stationFor(49.55, 18.45, 1300)).toBe('Lysá hora')
+    expect(stationFor(50.0755, 14.4378, null)).toBeNull()
+  })
+
   it('is silent without a snapshot from that evening, without the measurement and far from every station', () => {
     saveForecast(EVENING_BEFORE - 24 * HOUR)
     saveMeasured()
     expect(sentence()).toBeNull()
     saveForecast(EVENING_BEFORE)
-    expect(sentence({ lat: 52.52, lon: 13.4 })).toBeNull()
+    expect(sentence({ lat: 52.52, lon: 13.4, elevation: 38 })).toBeNull()
     expect(sentence(PRAHA, NOW + 24 * HOUR * 1000)).toBeNull()
 
     db = openBenchmarkDb(':memory:')
