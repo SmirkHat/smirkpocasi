@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { formatHydroName } from './formatters'
 import type { RiverStation } from './riverStations'
 import {
   LEVEL_MARKS,
@@ -188,14 +189,19 @@ describe('the colour of the flood state', () => {
   }
   const onCard = (name: string) => (luminance(token(name)) + 0.05) / (luminance(token('card')) + 0.05)
 
-  it('sets danger apart from the two levels before it', () => {
+  it('differs for every level', () => {
     const classes = [0, 1, 2, 3].map((floodLevel) => floodStateClass({ floodLevel, spa1: 100, spaPct: 50 } as RiverStation))
-    expect(classes).toEqual(['text-muted-foreground', 'font-medium text-warning-foreground', 'font-medium text-warning-foreground', 'font-medium text-destructive-foreground'])
+    expect(classes).toEqual(['text-muted-foreground', 'font-medium text-level-1', 'font-medium text-level-2', 'font-medium text-destructive-foreground'])
   })
 
   it('stays readable on the card (WCAG AA for small text)', () => {
-    for (const name of ['destructive-foreground', 'warning-foreground', 'muted-foreground']) expect(onCard(name)).toBeGreaterThan(4.5)
+    for (const name of ['destructive-foreground', 'level-1', 'level-2', 'muted-foreground']) expect(onCard(name)).toBeGreaterThan(4.5)
     // The red of the bar would not be enough for the words.
-    expect(onCard('destructive')).toBeLessThan(4.5)
+    expect(onCard('level-3')).toBeLessThan(4.5)
+    expect(onCard('level-3')).toBeGreaterThan(3)
   })
+})
+
+it('writes names of stations with a dash and leaves joined names alone', () => {
+  expect(['Praha - Nusle', 'Praha-Libeň', 'BONN - RHEIN'].map(formatHydroName)).toEqual(['Praha – Nusle', 'Praha-Libeň', 'Bonn – Rhein'])
 })

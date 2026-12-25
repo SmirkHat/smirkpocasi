@@ -218,9 +218,9 @@ export function formatFlow(value) {
   return formatDecimal(n, 4);
 }
 
-/** Title-case ALL-CAPS station names (e.g. PEGELONLINE); leave mixed case alone. */
+/** Title-case ALL-CAPS station names (e.g. PEGELONLINE); leave mixed case alone. "Praha - Nusle" gets a real dash. */
 export function formatHydroName(value) {
-  const text = String(value ?? '').trim();
+  const text = String(value ?? '').trim().replaceAll(' - ', ' – ');
   if (!text) return '';
 
   const letters = text.replace(/[^\p{L}]/gu, '');

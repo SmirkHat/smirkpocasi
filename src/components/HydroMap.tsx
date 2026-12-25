@@ -61,7 +61,8 @@ function markerStyle(station, theme, selected) {
 function StateLegend({ theme }) {
   const states = [
     { label: 'pod povodňovým stupněm', color: floodFill(0, theme) },
-    { label: '1. a 2. stupeň', color: floodFill(1, theme) },
+    { label: '1. stupeň', color: floodFill(1, theme) },
+    { label: '2. stupeň', color: floodFill(2, theme) },
     { label: '3. stupeň', color: floodFill(3, theme) },
     { label: 'stupeň neznámý', color: floodFill(null, theme) },
   ]

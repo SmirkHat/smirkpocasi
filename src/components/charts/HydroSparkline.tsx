@@ -8,7 +8,7 @@ const HEIGHT = 36;
 const FORECAST_HEIGHT = 64;
 const TOP = 2;
 const DASH = '5 4';
-const COLORS = { destructive: 'var(--destructive)', warning: 'var(--warning)', info: 'var(--info)' };
+const COLORS = { levels: ['var(--level-1)', 'var(--level-2)', 'var(--level-3)'], info: 'var(--info)' };
 
 type LevelPoint = { t?: string; v: number };
 

@@ -32,11 +32,22 @@
   font-weight: 100 900;
 }
 
+/* The degree and minus signs of the big temperature, drawn lighter than the digits. The weight is one point of
+   the same variable file, so nothing more is downloaded and the text stays plain. */
+@font-face {
+  font-family: "Geist Signs";
+  src: url("./assets/fonts/Geist-Variable.woff2") format("woff2");
+  font-display: swap;
+  font-weight: 350;
+  unicode-range: U+B0, U+2212;
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: "Geist", sans-serif;
   --font-heading: "Geist", sans-serif;
+  --font-temperature: "Geist Signs", "Geist", sans-serif;
   --font-mono: "Geist Mono", monospace;
   --color-app: var(--app-bg);
   --color-background: var(--background);
@@ -62,6 +73,9 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-level-1: var(--level-1);
+  --color-level-2: var(--level-2);
+  --color-level-3: var(--level-3);
   --animate-skeleton: skeleton 2s ease-in-out infinite;
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -189,6 +203,11 @@
   --success-foreground: #86efac;
   --warning: #f59e0b;
   --warning-foreground: #fde68a;
+  /* The three steps of danger, for weather warnings as well as for floods. Told apart with a colour vision
+     deficiency too, and never the only sign: the step always stands next to them in words. */
+  --level-1: #fde047;
+  --level-2: #fb923c;
+  --level-3: #e5303a;
   --font-heading: var(--font-sans);
   --font-mono: "Geist Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
@@ -443,6 +462,45 @@ input {
   animation: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* A temperature that has changed comes from below when it got warmer and from above when it got colder. */
+@keyframes temperature-change {
+  from {
+    opacity: 0;
+    translate: 0 calc(var(--change) * 0.4em);
+  }
+}
+
+.anim-temperature {
+  animation: temperature-change 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Opens downwards. Clipped only while it moves, because tooltips of the charts reach out of the panel. */
+@keyframes unfold {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+@keyframes clip-while-unfolding {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
+.anim-unfold {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+  animation: unfold 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.anim-unfold > * {
+  min-height: 0;
+  animation: clip-while-unfolding 0.24s;
+}
+
 /* Place-photo aurora: color wash + grain. Static on purpose: the drift it once had moved no pixel by
    more than 3/255, but made the phone compose the whole page anew 60 times a second. */
 .place-aurora {
@@ -493,6 +551,9 @@ input {
 
 @media (prefers-reduced-motion: reduce) {
   .anim-rise,
+  .anim-temperature,
+  .anim-unfold,
+  .anim-unfold > *,
   .animate-skeleton,
   .animate-pulse {
     animation: none;

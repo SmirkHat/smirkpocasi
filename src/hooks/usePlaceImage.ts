@@ -81,6 +81,7 @@ function requestImage(key, location) {
   return pendingImages.get(key);
 }
 
+/** The photo of the place, null when it has none and undefined until that is known. */
 export function usePlaceImage(location) {
   const key = cacheKey(location);
   const [loaded, setLoaded] = useState<{ key: string; image: any } | null>(null);
@@ -108,5 +109,5 @@ export function usePlaceImage(location) {
 
   // Decided while rendering: the previous place's photo must not survive even one frame.
   if (loaded?.key === key) return loaded.image;
-  return known ?? null;
+  return known;
 }

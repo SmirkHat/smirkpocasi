@@ -4,6 +4,7 @@ import { HiArrowsPointingOut } from 'react-icons/hi2'
 import { ClientOnly, Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { AppPage } from '../components/AppChrome'
 import CurrentDetails, { CurrentDetailsSkeleton } from '../components/CurrentDetails'
 import { DataUpdateFooter } from '../components/DataUpdateFooter'
@@ -47,7 +48,7 @@ import { temperatureChange } from '../utils/temperatureChange'
 import { weekendChoice } from '../utils/weekendChoice'
 import { riverLine } from '../utils/riverForecast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
-import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
+import { getWeatherInfo, isCalmWeather, isNightHour } from '../utils/weatherCodes'
 import { snowLine } from '../utils/snowLine'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
@@ -96,7 +97,8 @@ function RadarPreviewCard({ location, children }: { location: { lat?: number; lo
   const [ref, near] = useNearViewport()
 
   return (
-    <Card ref={ref}>
+    // Beside a week with an opened day it follows the page instead of leaving a hole under itself.
+    <Card ref={ref} className="lg:sticky lg:top-18">
       <CardHeader className="px-4 sm:px-6">
         <CardTitle render={<h2 />}>Radar</CardTitle>
         <CardAction>
@@ -211,7 +213,12 @@ export default function HomePage() {
   const { label, Icon } = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
-  const info = { label: currentWeatherLabel(label, weatherCode, outlook), Icon }
+  const info = {
+    label: currentWeatherLabel(label, weatherCode, outlook),
+    // No smirk without knowing that no warning is in force.
+    calm: !home.warnings?.length && !home.warningsMissing && isCalmWeather(weatherCode),
+    Icon,
+  }
 
   useEffect(() => {
     if (!showPageSkeleton) whenIdle(() => loadRadarMap().catch(() => {}))
@@ -226,6 +233,8 @@ export default function HomePage() {
             location={readyLocation}
             image={placeImage}
             credit={photoCredit(placeImage)}
+            now={now}
+            clear={weatherCode != null && weatherCode <= 2}
             state={showPageSkeleton ? 'loading' : nothingLoaded ? 'failed' : 'ready'}
             staleSince={home.offline ? home.updatedAt : null}
             current={
@@ -262,7 +271,7 @@ export default function HomePage() {
     >
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         {nothingLoaded ? null : (
-          <section className="lg:col-span-7" aria-label="Předpověď na týden">
+          <section className="lg:col-span-7 lg:self-stretch lg:*:h-full" aria-label="Předpověď na týden">
             {showDetailsSkeleton ? (
               <ForecastExplorerSkeleton />
             ) : (
@@ -282,7 +291,7 @@ export default function HomePage() {
           </section>
         )}
 
-        <section className="lg:col-span-5" aria-label="Radar">
+        <section className={cn('lg:self-stretch', nothingLoaded ? 'lg:col-span-6' : 'lg:col-span-5')} aria-label="Radar">
           <RadarPreviewCard location={mapAllowed ? readyLocation : null}>
             <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && (outlook.nowMmPerHour !== null || outlook.maybeNow !== null)} timeZone={timeZone} />
           </RadarPreviewCard>
@@ -310,7 +319,7 @@ export default function HomePage() {
           </section>
         )}
 
-        <section className="lg:col-span-5 lg:self-stretch" aria-label="Voda">
+        <section className={cn('lg:self-stretch', nothingLoaded ? 'lg:col-span-6' : 'lg:col-span-5')} aria-label="Voda">
           <WhenNearViewport>
             <VodaPreview location={readyLocation} now={now} />
           </WhenNearViewport>

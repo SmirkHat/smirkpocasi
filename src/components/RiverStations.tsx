@@ -41,8 +41,7 @@ function trendText({ trend, history }: RiverStation) {
 }
 
 function stateColor(station: RiverStation) {
-  if (Number(station.floodLevel) >= 3) return 'bg-destructive'
-  if (isFlooded(station)) return 'bg-warning'
+  if (isFlooded(station)) return ['bg-level-1', 'bg-level-2', 'bg-level-3'][Math.min(3, Number(station.floodLevel)) - 1]
   return hasKnownFloodLevel(station) ? 'bg-info' : 'bg-muted-foreground'
 }
 
@@ -120,7 +119,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
           <span className="min-w-0 font-medium">{formatHydroName(station.name)}</span>
           <span className="flex shrink-0 items-center gap-2 text-lg font-semibold tabular-nums">
             {stationValue(station)}
-            <HiChevronDown className={cn('size-4 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
+            <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
           </span>
         </span>
         <span className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
@@ -131,7 +130,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
         {forecast ? <span className={cn('mt-2 block text-sm', expectedFloodLevel(station) && 'font-medium')}>{forecast}</span> : null}
       </button>
       {open ? (
-        <div id={panelId}>
+        <div id={panelId} className="anim-unfold">
           <StationDetail station={station} now={now} />
         </div>
       ) : null}

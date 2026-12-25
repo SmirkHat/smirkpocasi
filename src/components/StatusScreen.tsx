@@ -1,34 +1,21 @@
-import type { ReactNode } from 'react'
+import type { ComponentType, ReactNode } from 'react'
 import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CloudOff, CloudSun, Home, MapPinOff, RefreshCw } from 'lucide-react'
+import { Home, Radar, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { claimAutomaticRecovery } from '@/lib/recovery'
 import { cn } from '@/lib/utils'
 import { hardRecoverApp, isStaleChunkError } from '../utils/hardRecover'
 import { AppPage } from './AppChrome'
+import { icons, type WeatherIconProps } from './WeatherIcons'
 
 type StatusKind = 'not-found' | 'error' | 'crash'
 
-const kindMeta: Record<
-  StatusKind,
-  { code: string; Icon: typeof CloudOff; accent: string }
-> = {
-  'not-found': {
-    code: '404',
-    Icon: MapPinOff,
-    accent: 'text-info',
-  },
-  error: {
-    code: 'Chyba',
-    Icon: CloudOff,
-    accent: 'text-warning',
-  },
-  crash: {
-    code: 'Pád',
-    Icon: CloudOff,
-    accent: 'text-destructive',
-  },
+/** The cloud of the logo in the weather that fits. It smirks only where nothing went wrong. */
+const PICTURES: Record<StatusKind, { Icon: ComponentType<WeatherIconProps>; face?: boolean }> = {
+  'not-found': { Icon: icons.fog, face: true },
+  error: { Icon: icons.rainLight },
+  crash: { Icon: icons.storm },
 }
 
 export function StatusScreen({
@@ -48,65 +35,26 @@ export function StatusScreen({
   secondary?: ReactNode
   className?: string
 }) {
-  const meta = kindMeta[kind]
-  const Icon = meta.Icon
+  const { Icon, face } = PICTURES[kind]
 
   return (
     <div
       className={cn(
-        'relative mx-auto flex min-h-[min(70dvh,36rem)] w-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center sm:py-16',
+        'anim-rise mx-auto flex min-h-[min(70dvh,36rem)] w-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center sm:py-16',
         className,
       )}
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-1/2 -z-0 mx-auto h-56 w-56 -translate-y-1/2 rounded-full bg-primary/15 blur-3xl"
-      />
-
-      <p
-        className={cn(
-          'anim-rise font-mono text-[clamp(4.5rem,18vw,7.5rem)] font-bold leading-none tracking-tighter text-muted-foreground/25',
-        )}
-      >
-        {meta.code}
-      </p>
-
-      <div
-        className={cn(
-          'anim-rise relative -mt-6 flex size-14 items-center justify-center rounded-2xl border border-border/60 bg-card/60 shadow-xs backdrop-blur-xl',
-          meta.accent,
-        )}
-        style={{ animationDelay: '40ms' }}
-      >
-        <Icon className="size-7" aria-hidden="true" strokeWidth={1.75} />
-      </div>
-
-      <h1
-        className="anim-rise mt-5 text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
-        style={{ animationDelay: '80ms' }}
-      >
-        {title}
-      </h1>
-      <p
-        className="anim-rise mt-2 max-w-md text-sm leading-relaxed text-muted-foreground sm:text-base"
-        style={{ animationDelay: '120ms' }}
-      >
-        {description}
-      </p>
+      <Icon face={face} className="size-40 sm:size-48" aria-hidden="true" />
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl">{title}</h1>
+      <p className="mt-2 max-w-md text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">{description}</p>
 
       {detail ? (
-        <pre
-          className="anim-rise mt-4 max-h-28 w-full overflow-auto rounded-xl border border-border/60 bg-muted/40 px-3 py-2 text-left font-mono text-[0.6875rem] leading-relaxed text-muted-foreground"
-          style={{ animationDelay: '160ms' }}
-        >
+        <pre className="mt-4 max-h-28 w-full overflow-auto rounded-xl border border-border/60 bg-muted/40 px-3 py-2 text-left font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">
           {detail}
         </pre>
       ) : null}
 
-      <div
-        className="anim-rise mt-7 flex flex-wrap items-center justify-center gap-2"
-        style={{ animationDelay: '200ms' }}
-      >
+      <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
         {primary}
         {secondary}
       </div>
@@ -133,7 +81,7 @@ export function NotFoundScreen() {
         }
         secondary={
           <Button render={<Link to="/radar" />} variant="outline">
-            <CloudSun aria-hidden="true" />
+            <Radar aria-hidden="true" />
             Radar
           </Button>
         }

@@ -12,6 +12,7 @@ import {
   type HourlyPoint,
 } from '../utils/hourlyForecast';
 import { againstNormal } from '../utils/againstNormal';
+import { rainAxisTop } from '../utils/chartScale';
 import { dayOutlook, dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
 import { MIN_SHOWN_MM, fallenText } from '../utils/fallenRain';
 import { hasWetAmount } from '../utils/rainOutlook';
@@ -29,6 +30,7 @@ import {
   formatWind,
   formatWindDirection,
 } from '../utils/formatters';
+import { temperatureColor, temperatureStops } from '../utils/temperatureColor';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { wordsForDay, type WrittenForecast } from '../utils/writtenForecast';
 import { ChartTooltip } from './charts/ChartTooltip';
@@ -111,27 +113,35 @@ function RainCell({ probability, amount }: { probability: number | null; amount:
   );
 }
 
+function temperatureGradient(min: number | null, max: number | null) {
+  if (min == null || max == null) return undefined;
+  return `linear-gradient(90deg, ${temperatureStops(min, max).map(({ offset, color }) => `${color} ${offset * 100}%`).join(', ')})`;
+}
+
 function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin: number; weekSpan: number }) {
   const start = Number.isFinite(day.tempMin) ? (day.tempMin! - weekMin) / weekSpan : 0;
   const end = Number.isFinite(day.tempMax) ? (day.tempMax! - weekMin) / weekSpan : 1;
   const width = Math.min(1 - start, Math.max(0.08, end - start));
 
   return (
-    <span className="flex min-w-0 items-center justify-between gap-2 tabular-nums">
-      <span className="w-9 shrink-0 text-right text-base text-muted-foreground">
+    // Beside the bar on wide screens, above it on a phone, where the bar needs the whole width to be readable.
+    <span className="flex min-w-0 flex-wrap items-center justify-between gap-y-1.5 pl-2 tabular-nums sm:flex-nowrap sm:gap-x-3 sm:pl-0">
+      <span className="text-base leading-tight text-muted-foreground sm:w-9 sm:text-right">
         <span className="sr-only">nejníž </span>
         {formatDegrees(day.tempMin)}
       </span>
-      <span className="relative hidden h-1.5 min-w-6 flex-1 overflow-hidden rounded-full bg-foreground/10 min-[375px]:block" aria-hidden="true">
-        {/* One gradient spans the whole week and each day shows its slice, so the colour means a temperature. */}
+      <span className="order-last h-1.5 w-full rounded-full bg-foreground/10 sm:order-none sm:w-auto sm:flex-1" aria-hidden="true">
         <span
-          className="absolute inset-0 bg-[linear-gradient(90deg,var(--info),var(--primary))]"
-          style={{ clipPath: `inset(0 ${(1 - start - width) * 100}% 0 ${start * 100}% round 999px)` }}
+          className="block h-full rounded-full"
+          style={{ marginLeft: `${start * 100}%`, width: `${width * 100}%`, backgroundImage: temperatureGradient(day.tempMin, day.tempMax) }}
         />
       </span>
-      <span className="w-9 shrink-0 text-base leading-tight font-semibold">
-        <span className="sr-only">, nejvýš </span>
-        {formatDegrees(day.tempMax)}
+      {/* On a phone the error stands before the maximum: a third line would make the rows of the week uneven. */}
+      <span className="flex flex-row-reverse items-baseline gap-1.5 text-base leading-tight font-semibold sm:block sm:w-9">
+        <span>
+          <span className="sr-only">, nejvýš </span>
+          {formatDegrees(day.tempMax)}
+        </span>
         {day.tempMaxError == null ? null : (
           <span className="block text-xs font-normal text-muted-foreground">
             <span aria-hidden="true">±{day.tempMaxError}°</span>
@@ -183,10 +193,14 @@ function DayRow({
           <info.Icon className="size-8 text-foreground/90" aria-hidden="true" />
           <RainCell probability={outlook.probability} amount={outlook.amount} />
           <TemperatureRange day={outlook} weekMin={weekMin} weekSpan={weekSpan} />
-          <HiChevronDown className={cn('size-4 text-muted-foreground sm:size-5', open && 'rotate-180')} aria-hidden="true" />
+          <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none sm:size-5', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </h3>
-      {open ? <div id={panelId} className="pt-1 pb-4">{children}</div> : null}
+      {open ? (
+        <div id={panelId} className="anim-unfold">
+          <div className="pt-1 pb-4">{children}</div>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -327,12 +341,12 @@ function WindArrow({ degrees }: { degrees: number | null | undefined }) {
   );
 }
 
-function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: string, text: (row: ChartRow) => string | null) {
+function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: (row: ChartRow) => string | undefined, text: (row: ChartRow) => string | null) {
   return function HourTooltip(index: number) {
     const row = rows[index];
     if (showCalculations) return <ForecastCalculationTooltip row={row} sourceNames={sourceNames} tab={tab} />;
     const formatted = text(row);
-    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color }]} formatter={() => formatted} />;
+    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color: color(row) }]} formatter={() => formatted} />;
   };
 }
 
@@ -348,11 +362,11 @@ function TempChart(props: ChartProps) {
       showLabel={isEvery3h}
       values={rows.map((row) => row.temperature)}
       formatTick={formatDegrees}
-      color="var(--primary)"
+      color={temperatureColor}
       mark={{ type: 'line', width: 2.5, filled: true, dotStroke: 'var(--card)' }}
       // The first label would sit on the axis numbers.
       valueLabels={rows.map((row, index) => (index ? formatDegrees(row.temperature) : ''))}
-      tooltip={hourTooltip(props, 'temp', 'var(--primary)', (row) =>
+      tooltip={hourTooltip(props, 'temp', (row) => (row.temperature == null ? undefined : temperatureColor(row.temperature)), (row) =>
         row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
       )}
       interactiveTooltip={showCalculations}
@@ -373,13 +387,13 @@ function PrecipChart(props: ChartProps) {
       nowIndex={nowIndex}
       showLabel={isEvery3h}
       values={rows.map((row) => row.precipMm)}
-      max={Math.max(MIN_PRECIP_SCALE_MM, Math.ceil(peak * 1.15))}
+      max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
       formatTick={(value) => formatDecimal(value, 1, { trim: true })}
       color="var(--info)"
       mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 1 }}
       valueLabels={rows.map((row) => row.precipLabel)}
       valueLabelGap={6}
-      tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) =>
+      tooltip={hourTooltip(props, 'precip', () => 'var(--info)', (row) =>
         row.isMeasured
           ? `Spadlo: ${formatPrecipitation(row.precipMm)}`
           : `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
@@ -403,9 +417,10 @@ function WindChart(props: ChartProps) {
         showLabel={isEvery3h}
         values={rows.map((row) => row.windSpeed)}
         formatTick={(value) => `${Math.round(value)}`}
-        color="var(--chart-2)"
-        mark={{ type: 'line', width: 2.25, dotStroke: '#fff' }}
-        tooltip={hourTooltip(props, 'wind', 'var(--chart-2)', (row) =>
+        // Colours stand for temperature and rain, so wind has none.
+        color="var(--foreground)"
+        mark={{ type: 'line', width: 2.25, dotStroke: 'var(--card)' }}
+        tooltip={hourTooltip(props, 'wind', () => 'var(--foreground)', (row) =>
           row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
         )}
         interactiveTooltip={showCalculations}

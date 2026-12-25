@@ -9,13 +9,13 @@ import { warningStart } from '../utils/warningStart';
  * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
  */
 const LEVELS = {
-  Extreme: { name: 'extrémní stupeň nebezpečí', text: 'text-red-500', border: 'border-red-500/60' },
-  Severe: { name: 'vysoký stupeň nebezpečí', text: 'text-orange-500', border: 'border-orange-500/60' },
-  Moderate: { name: 'nízký stupeň nebezpečí', text: 'text-yellow-400', border: 'border-yellow-400/50' },
+  Extreme: { name: 'extrémní stupeň nebezpečí', text: 'text-level-3', box: 'border-level-3/70 bg-level-3/12' },
+  Severe: { name: 'vysoký stupeň nebezpečí', text: 'text-level-2', box: 'border-level-2/60 bg-level-2/10' },
+  Moderate: { name: 'nízký stupeň nebezpečí', text: 'text-level-1', box: 'border-level-1/40 bg-level-1/7' },
 };
 const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
 /** Notices below the lowest level have none. */
-const NO_LEVEL = { name: null, text: 'text-muted-foreground', border: 'border-border' };
+const NO_LEVEL = { name: null, text: 'text-muted-foreground', box: 'border-border bg-card' };
 
 function warningLevel(warning) {
   return LEVELS[warning.severity] ?? NO_LEVEL;
@@ -46,10 +46,15 @@ function warningName(warning) {
   return warning.headline || warning.event;
 }
 
+/** A date never breaks in the middle. */
+function dateInText(value) {
+  return formatDateTime(value).replaceAll(' ', '\u00a0');
+}
+
 function validity(warning) {
   return [
-    warning.onset ? `od ${formatDateTime(warning.onset)}` : null,
-    warning.expires ? `do ${formatDateTime(warning.expires)}` : null,
+    warning.onset ? `od ${dateInText(warning.onset)}` : null,
+    warning.expires ? `do ${dateInText(warning.expires)}` : null,
   ]
     .filter(Boolean)
     .join(' ');
@@ -122,7 +127,7 @@ export default function WarningBanner({ warnings, attribution, now, isMissing = 
 
   return (
     <section aria-label="Výstrahy ČHMÚ" className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8">
-      <div className={cn('rounded-xl border bg-card', level.border)}>
+      <div className={cn('rounded-xl border', level.box)}>
         <button
           type="button"
           aria-expanded={open}
@@ -137,16 +142,18 @@ export default function WarningBanner({ warnings, attribution, now, isMissing = 
             {[level.name, sorted.length === 1 ? validity(worst) : null].filter(Boolean).join(', ')}
           </span>
           </span>
-          <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground', open && 'rotate-180')} aria-hidden="true" />
+          <HiChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-200 motion-reduce:transition-none', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open ? (
-          <div id={panelId} className="px-3.5 pb-3">
-            <ul className="flex flex-col gap-3">
-              {sorted.map((warning) => (
-                <WarningDetail key={warning.id} warning={warning} />
-              ))}
-            </ul>
-            {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
+          <div id={panelId} className="anim-unfold">
+            <div className="px-3.5 pb-3">
+              <ul className="flex flex-col gap-3">
+                {sorted.map((warning) => (
+                  <WarningDetail key={warning.id} warning={warning} />
+                ))}
+              </ul>
+              {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
+            </div>
           </div>
         ) : null}
       </div>

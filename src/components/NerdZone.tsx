@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { HiArrowTopRightOnSquare, HiBeaker, HiChevronDown, HiChevronUp } from 'react-icons/hi2';
-import { WiThermometer } from 'react-icons/wi';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -28,6 +27,7 @@ import {
 import { sourceFailure } from '../utils/sourceFailure';
 import { getWeatherInfo } from '../utils/weatherCodes';
 import { pragueMinutesInZone } from '../utils/weatherMath';
+import { icons } from './WeatherIcons';
 
 const observationSourceIds = new Set([
   'opensensemap',
@@ -77,7 +77,7 @@ function getApiRows(consensus) {
       return {
         ...source,
         condition: source.status === 'ok' ? weatherInfo?.label || '—' : '—',
-        ConditionIcon: weatherInfo?.Icon || WiThermometer,
+        ConditionIcon: weatherInfo?.Icon || icons.unknown,
         included: source.included ?? includedIds.has(source.id),
         role: source.type || (observationSourceIds.has(source.id) ? 'Pozorování' : 'Model/API'),
         symbol: source.symbolCode || source.iconName || (source.weatherCode == null ? null : `WMO ${source.weatherCode}`)
