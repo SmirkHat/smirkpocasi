@@ -1,3 +1,4 @@
+import { OPEN_METEO_TIMEOUT_MS, openMeteoSlot } from '../src/server/openMeteoLimit';
 import { REQUESTED_FORECAST_DAYS, hoursFromTheirStart } from '../src/utils/forecastSeries';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
@@ -22,8 +23,11 @@ export default async function handler(req, res) {
   });
 
   try {
-    const response = await fetch(`${OPEN_METEO_URL}?${params}`);
-    const data = await response.json();
+    // Urgent: only this answer knows the time zone, and the page waits less long for it than for the models.
+    const { response, data } = await openMeteoSlot(async () => {
+      const response = await fetch(`${OPEN_METEO_URL}?${params}`, { signal: AbortSignal.timeout(OPEN_METEO_TIMEOUT_MS) });
+      return { response, data: await response.json() };
+    }, true);
 
     if (!response.ok) {
       res.status(response.status).json(data);

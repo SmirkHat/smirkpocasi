@@ -25,7 +25,7 @@ import { fetchBrightsky } from '../api/brightsky'
 import { fetchOpenSenseMap } from '../api/opensensemap'
 import { PROVIDERS } from '../config/providers'
 import { buildResult, locationInCoverage, OBSERVATION_SOURCE_IDS } from '../utils/consensusCore'
-import { createParallelLimit } from './parallelLimit'
+import { OPEN_METEO_TIMEOUT_MS, openMeteoSlot } from './openMeteoLimit'
 import { numberOrNull } from '../utils/weatherMath'
 import type { LegacyHandler } from './adaptVercelHandler'
 import { runLegacyJson } from './runLegacyHandler'
@@ -132,10 +132,6 @@ const ENSEMBLE_MEAN_FIELDS = [
 
 type Normalizer = (data: unknown) => unknown
 
-// Open-Meteo answers 429 to bursts: 3-4 refusals per load with every model at once, about one at six parallel,
-// none at four. Refused models fell out of the consensus and the failure stayed cached for 45 s.
-const openMeteoSlot = createParallelLimit(4)
-
 const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Normalizer; query?: Record<string, string> }> = {
   chmi: { handler: handlerChmi, normalize: normalizeCHMI },
   aviation: { handler: handlerAviation, normalize: normalizeAviation },
@@ -187,8 +183,7 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, label: str
 }
 
 async function requestOpenMeteoJson(url: string) {
-  // Without its own timeout a hung request would keep its slot long after the provider's budget ran out.
-  const response = await fetch(url, { signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS) })
+  const response = await fetch(url, { signal: AbortSignal.timeout(OPEN_METEO_TIMEOUT_MS) })
   const data = await response.json().catch(() => null)
   if (!response.ok || !data || data.error) {
     throw new Error(data?.reason || data?.error || 'Open-Meteo request failed.')

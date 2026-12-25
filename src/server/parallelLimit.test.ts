@@ -23,6 +23,17 @@ describe('createParallelLimit', () => {
     expect(results).toEqual(Array.from({ length: 20 }, (_, index) => index))
   })
 
+  it('lets an urgent task go before the ones that wait already', async () => {
+    const limited = createParallelLimit(1)
+    const order: string[] = []
+    const run = (name: string, isUrgent?: boolean) => limited(async () => {
+      await tick()
+      order.push(name)
+    }, isUrgent)
+    await Promise.all([run('running'), run('first'), run('second'), run('urgent', true), run('urgent too', true)])
+    expect(order).toEqual(['running', 'urgent', 'urgent too', 'first', 'second'])
+  })
+
   it('frees the slot when a task fails', async () => {
     const limited = createParallelLimit(1)
     await expect(limited(() => Promise.reject(new Error('upstream')))).rejects.toThrow('upstream')
