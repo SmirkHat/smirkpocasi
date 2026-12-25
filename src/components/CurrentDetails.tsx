@@ -51,7 +51,7 @@ function europeanAqiLabel(aqi) {
 function measuredRain(currentRain) {
   if (!(Number(currentRain?.observedMm60) > 0)) return null;
   // Scaled up from a ten-minute gauge reading: a rate, not what fell over the last hour.
-  return `právě naměřeno ${formatDecimal(currentRain.observedMm60)} mm/h`;
+  return `právě naměřeno ${formatDecimal(currentRain.observedMm60)}\u00a0mm/h`;
 }
 
 /** The total is a forecast. Models may know nothing of the rain that the radar and a gauge see, and "0,0 mm" would deny it. */

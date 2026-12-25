@@ -41,10 +41,15 @@ function warningName(warning) {
   return warning.headline || warning.event;
 }
 
+/** A date never breaks in the middle. */
+function dateInText(value) {
+  return formatDateTime(value).replaceAll(' ', '\u00a0');
+}
+
 function validity(warning) {
   return [
-    warning.onset ? `od ${formatDateTime(warning.onset)}` : null,
-    warning.expires ? `do ${formatDateTime(warning.expires)}` : null,
+    warning.onset ? `od ${dateInText(warning.onset)}` : null,
+    warning.expires ? `do ${dateInText(warning.expires)}` : null,
   ]
     .filter(Boolean)
     .join(' ');

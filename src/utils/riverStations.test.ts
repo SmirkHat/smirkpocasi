@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { formatHydroName } from './formatters'
 import type { RiverStation } from './riverStations'
 import {
   LEVEL_MARKS,
@@ -173,4 +174,8 @@ describe('the colour of the flood state', () => {
     expect(onCard('level-3')).toBeLessThan(4.5)
     expect(onCard('level-3')).toBeGreaterThan(3)
   })
+})
+
+it('writes names of stations with a dash and leaves joined names alone', () => {
+  expect(['Praha - Nusle', 'Praha-Libeň', 'BONN - RHEIN'].map(formatHydroName)).toEqual(['Praha – Nusle', 'Praha-Libeň', 'Bonn – Rhein'])
 })

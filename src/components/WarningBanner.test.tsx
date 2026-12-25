@@ -25,3 +25,8 @@ describe('WarningBanner without an answer from ČHMÚ', () => {
     expect(banner({ warnings: [wind], isMissing: true }).text).not.toContain('nepodařilo')
   })
 })
+
+it('keeps each date of a warning on one line', () => {
+  const { text } = banner({ warnings: [{ ...wind, onset: '2026-12-24T18:00:00Z', expires: '2026-12-25T12:00:00Z' } as typeof wind] })
+  expect(text).toMatch(/od 24\.\u00a012\.\u00a0\d+:00 do 25\.\u00a012\.\u00a0\d+:00/)
+})
