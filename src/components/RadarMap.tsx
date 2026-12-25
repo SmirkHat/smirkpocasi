@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HiPause, HiPlay } from 'react-icons/hi2';
+import { HiBolt, HiPause, HiPlay } from 'react-icons/hi2';
 import { MapPin } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet';
@@ -7,14 +7,18 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { LIGHTNING_KEY, LIGHTNING_PICTURE_MS } from '../config/lightning';
 import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer';
 import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES, RADAR_SOURCE_PURPOSES } from '../config/radar';
 import { knownTimeZone } from '../hooks/useHomeBundle';
+import { useLightning } from '../hooks/useLightning';
 import { useNow } from '../hooks/useNow';
 import { useRadarEstimate, useRadarFrames, useRadarPlayback } from '../hooks/useRadar';
 import { useUiStore } from '../store/uiStore';
 import { formatPlaceName, formatTime } from '../utils/formatters';
 import { locationInChmiRadarCoverage } from '../utils/geo';
+import { coverageOf, distanceWords, flashesAt, isInLightningArea, latestFlashNear } from '../utils/lightning';
+import { createLightningPainter } from '../utils/lightningPainter';
 import { frameAgeLabel, isForecast } from '../utils/radarFrames';
 import { createRadarPainter } from '../utils/radarPainter';
 import { useChartTheme } from './charts/chartTheme';
@@ -60,6 +64,21 @@ function RadarPicture({ frames, index, preload, lat, lon, now, onProgress }) {
     show();
     // `now` makes the map ask again for pictures that failed a while ago.
   }, [frames, index, now, onProgress, painter, preload]);
+
+  return null;
+}
+
+function LightningPicture({ flashes }) {
+  const map = useMap();
+  const [painter, setPainter] = useState(null);
+
+  useEffect(() => {
+    const created = createLightningPainter(map);
+    setPainter(created);
+    return () => created.remove();
+  }, [map]);
+
+  useEffect(() => painter?.show(flashes), [flashes, painter]);
 
   return null;
 }
@@ -135,6 +154,14 @@ function rememberedSource() {
   }
 }
 
+function rememberedLightning() {
+  try {
+    return localStorage.getItem(LIGHTNING_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
 function CreditLink({ href, title = undefined, children }) {
   return (
     <a className="py-1 underline underline-offset-2" href={href} rel="noreferrer" target="_blank" title={title}>
@@ -175,7 +202,45 @@ function legendGradient(stops, fromDbz, toDbz) {
 const RAIN_GRADIENT = legendGradient(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, 0, 64);
 const SNOW_GRADIENT = legendGradient(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops, 0, 45);
 
-function RadarLegend({ source, snow, className = undefined }) {
+/** In the words of EUMETSAT's data policy, on a line of its own: next to the other credits it would take five. */
+function LightningCredit({ newestMs }) {
+  return (
+    <p lang="en" className="self-start rounded-md bg-background/85 px-1.5 text-xs leading-tight text-muted-foreground">
+      <CreditLink href="https://user.eumetsat.int/data-access/eumetview">
+        Contains modified EUMETSAT Meteosat data {new Date(newestMs).getUTCFullYear()}
+      </CreditLink>
+      , <CreditLink href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</CreditLink>
+    </p>
+  );
+}
+
+function lightningWords(lightning, timeMs, timeZone) {
+  const coverage = coverageOf(lightning, timeMs);
+  if (coverage === 'none') return 'blesky jen hodinu zpět';
+  if (coverage === 'part') return 'blesky: část snímků chybí';
+  return `blesky z družice do ${formatTime(new Date(lightning.newestMs + LIGHTNING_PICTURE_MS), timeZone)}`;
+}
+
+/** Only while there is something to show or to say: most days of the year have no lightning. */
+function LightningLegend({ lightning, isMissing, isOn, onToggle, timeMs, timeZone }) {
+  if (isOn && isMissing) return <span>blesky teď nejsou k dispozici</span>;
+  if (isOn && !lightning?.pictures.length) return null;
+  return (
+    <button
+      type="button"
+      aria-pressed={isOn}
+      title={isOn ? 'Skrýt blesky' : 'Zobrazit blesky'}
+      // As wide as its longest text: another line in the credits would move the slider away from under the thumb.
+      className="flex min-h-6 min-w-44 items-center justify-end gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={onToggle}
+    >
+      <HiBolt aria-hidden="true" className={cn('size-3.5', isOn && 'text-white')} />
+      {isOn ? lightningWords(lightning, timeMs, timeZone) : 'zobrazit blesky'}
+    </button>
+  );
+}
+
+function RadarLegend({ source, snow, className = undefined, children = null }) {
   return (
     <div className={cn('flex items-end justify-between gap-2 text-xs text-muted-foreground', className)}>
       <RadarAttribution source={source} />
@@ -203,6 +268,7 @@ function RadarLegend({ source, snow, className = undefined }) {
             mimo dosah
           </span>
         )}
+        {children}
       </div>
     </div>
   );
@@ -241,6 +307,18 @@ export default function RadarMap({ location, fullscreen = false }) {
 
   useRadarEstimate(radar, setRadar, statuses[index] === 'ready', { lat, lon });
 
+  const [lightningOn, setLightningOn] = useState(rememberedLightning);
+  // After the radar itself: the flashes explain its picture and must not delay it.
+  const { lightning, isMissing } = useLightning(
+    fullscreen && lightningOn && isInLightningArea({ lat, lon }) && statuses.includes('ready'),
+    now,
+  );
+  const flashes = useMemo(
+    () => (lightning && activeFrame && !isForecast(activeFrame) ? flashesAt(lightning, activeFrame.timeMs) : []),
+    [activeFrame, lightning],
+  );
+  const nearFlash = lightning && latestFlashNear(lightning, { lat, lon }, clock);
+
   const latestFailed = ['failed', 'incomplete'].includes(statuses[observationIndex]);
   useEffect(() => {
     if (radar && latestFailed && navigator.onLine) giveUpOn(radar.source);
@@ -256,6 +334,15 @@ export default function RadarMap({ location, fullscreen = false }) {
       return unchanged ? current : next;
     });
   }, []);
+
+  const toggleLightning = () => {
+    setLightningOn(!lightningOn);
+    try {
+      localStorage.setItem(LIGHTNING_KEY, lightningOn ? 'off' : 'on');
+    } catch {
+      // The choice then lasts only for this visit.
+    }
+  };
 
   const showFrame = (next) => {
     setTouched(true);
@@ -342,6 +429,7 @@ export default function RadarMap({ location, fullscreen = false }) {
           now={now}
           onProgress={onProgress}
         />
+        <LightningPicture flashes={flashes} />
         <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} interactive={fullscreen} />
       </MapContainer>
 
@@ -352,6 +440,12 @@ export default function RadarMap({ location, fullscreen = false }) {
             {replaced ? (
               <p className="pb-1 text-xs text-muted-foreground" role="status">
                 {RADAR_SOURCE_PURPOSES[wanted].label} ({RADAR_SOURCE_NAMES[wanted]}) teď neodpovídá, zobrazeno je {RADAR_SOURCE_PURPOSES[source].label} ({RADAR_SOURCE_NAMES[source]}).
+              </p>
+            ) : null}
+            {nearFlash ? (
+              <p className="flex items-center gap-1.5 pb-1 text-sm">
+                <HiBolt aria-hidden="true" className="size-4 shrink-0" />
+                Blesk {distanceWords(nearFlash.km)}, kolem {formatTime(new Date(nearFlash.startMs), timeZone)} (družice)
               </p>
             ) : null}
             {statuses[index] === 'failed' || statuses[index] === 'incomplete' ? (
@@ -425,7 +519,19 @@ export default function RadarMap({ location, fullscreen = false }) {
             {failed ? 'Snímky radaru se nepodařilo načíst. Mapa teď srážky neukazuje.' : 'Načítání snímků radaru…'}
           </p>
         )}
-        {fullscreen ? <RadarLegend source={source} snow={progress.snow} className="*:bg-background/85 *:px-1.5" /> : null}
+        {fullscreen ? (
+          <RadarLegend source={source} snow={progress.snow} className="*:bg-background/85 *:px-1.5">
+            <LightningLegend
+              lightning={lightning}
+              isMissing={isMissing}
+              isOn={lightningOn}
+              onToggle={toggleLightning}
+              timeMs={activeFrame && !isForecast(activeFrame) ? activeFrame.timeMs : 0}
+              timeZone={timeZone}
+            />
+          </RadarLegend>
+        ) : null}
+        {lightning?.pictures.length ? <LightningCredit newestMs={lightning.newestMs} /> : null}
       </div>
     </div>
   );
