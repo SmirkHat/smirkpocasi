@@ -22,10 +22,11 @@ function toResponse({ body, status, headers }: Answer, ageMs: number) {
 
 /**
  * Applies a route's own `s-maxage` in this process, because no CDN does it for the API host: the same question
- * within that time costs nothing, and simultaneous ones share a single run. Only for answers that depend on
- * the URL alone, and errors are never kept.
+ * within that time costs nothing, and simultaneous ones share a single run. Errors are never kept.
+ * `questionOf` must name everything the answer depends on and nothing else: a parameter that is ignored would let
+ * anybody get past the memory with it.
  */
-export function rememberAnswers(handler: RouteHandler): RouteHandler {
+export function rememberAnswers(handler: RouteHandler, questionOf: (request: Request) => string): RouteHandler {
   const entries = new Map<string, Entry>()
 
   async function run(args: { request: Request }): Promise<Answer> {
@@ -34,14 +35,10 @@ export function rememberAnswers(handler: RouteHandler): RouteHandler {
   }
 
   return async ({ request }) => {
-    const url = new URL(request.url)
-    url.searchParams.sort()
-    // CORS headers depend on the asking site when there is an allow list.
-    const key = `${request.headers.get('Origin') ?? ''} ${url.pathname}${url.search}`
-
+    const key = questionOf(request)
     const known = entries.get(key)
     const ageMs = known ? Date.now() - known.storedAt : 0
-    if (known && ageMs < known.ttlMs) return toResponse(await known.answer, ageMs)
+    if (known && ageMs >= 0 && ageMs < known.ttlMs) return toResponse(await known.answer, ageMs)
 
     const entry: Entry = { storedAt: Date.now(), ttlMs: SHARE_UNFINISHED_MS, answer: run({ request }) }
     entries.delete(key)

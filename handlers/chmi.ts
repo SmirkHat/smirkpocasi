@@ -23,7 +23,9 @@ const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
 const MAP_STEP_MS = 10 * 60 * 1000;
 /** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
 const MAX_CLOCK_DIFFERENCE_MS = 5 * 60 * 1000;
-const MAP_TTL_MS = 4 * 60 * 1000;
+/** New readings were on the map 15 to 16.5 minutes after they were taken. */
+const MAP_DELAY_MS = 16.5 * 60 * 1000;
+const MAP_TTL_MS = 15 * 60 * 1000;
 const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
 const MIN_MAP_STATIONS = 100;
@@ -172,8 +174,17 @@ function measuredTogether({ temperature, humidity }) {
   return shared.filter((id) => temperature.get(id).time === humidity.get(id).time).length > shared.length / 2;
 }
 
+/** The time most stations share. A few always lag behind. */
+function commonTimeMs(readings: MapElement) {
+  const counts = new Map<string, number>();
+  for (const { time } of readings.values()) counts.set(time, (counts.get(time) ?? 0) + 1);
+  const [time] = [...counts].reduce((most, entry) => (entry[1] > most[1] ? entry : most));
+  return timestampMs(time);
+}
+
 export const chmiReadings = createDataset<{ temperature: MapElement; humidity: MapElement }>({
   ttlMs: MAP_TTL_MS,
+  renewsAt: ({ temperature }) => commonTimeMs(temperature) + MAP_STEP_MS + MAP_DELAY_MS,
   keepOnErrorMs: MAP_KEEP_MS,
   load: async (previous, signal) => {
     const pendingHumidity = loadMapElement('H', signal).catch((): MapElement => new Map());

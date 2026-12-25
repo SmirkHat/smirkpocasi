@@ -1,4 +1,4 @@
-import { CHMI_RADAR_SOURCE_COLORS } from '../config/rainviewer'
+import { CHMI_RADAR_ALOFT_COLORS, CHMI_RADAR_NO_DATA_COLOR, CHMI_RADAR_SOURCE_COLORS } from '../config/rainviewer'
 import { CHMI_RADAR_BOUNDS } from '../utils/geo'
 import { decodePalettePng } from './radarImage'
 
@@ -9,30 +9,24 @@ const IMAGE = { width: 680, height: 460 }
 export const MAP = { left: 0, top: 82, width: 598, height: 378 }
 
 export const UNKNOWN = 255
-const NO_DATA_GREY = 196
 /** ČHMÚ paints reflectivity in classes of 4 dBZ: level 1 starts at 4 dBZ, level 2 at 8. */
 export const CLASS_WIDTH_DBZ = 4
 /** Echo that does not reach the ground keeps its level, raised by this. */
 export const ALOFT = 16
-/** Its colours are paler. Read off 252 pairs of pictures with and without the marking, for levels 1 to 11. */
-const ALOFT_COLORS = [
-  [139, 110, 168], [154, 141, 186], [177, 177, 208], [152, 175, 193], [137, 184, 137], [150, 192, 150], [171, 199, 162],
-  [190, 200, 164], [201, 201, 166], [208, 199, 177], [208, 193, 177], [208, 188, 177], [208, 177, 177], [184, 137, 137],
-]
-
 
 function colorIndex(colors: number[][], [red, green, blue]: Uint8Array) {
   return colors.findIndex(([r, g, b]) => r === red && g === green && b === blue)
 }
 
 const LEVEL_COLORS = CHMI_RADAR_SOURCE_COLORS.map(([, ...rgb]) => rgb)
+const ALOFT_COLORS = CHMI_RADAR_ALOFT_COLORS.map(([, ...rgb]) => rgb)
 
 function paletteLevels(palette: Uint8Array) {
   const levels = new Uint8Array(256)
   const found = new Set<number>()
   for (let index = 0; index * 3 < palette.length; index += 1) {
     const color = palette.subarray(index * 3, index * 3 + 3)
-    if (color.every((channel) => channel === NO_DATA_GREY)) levels[index] = UNKNOWN
+    if (colorIndex([CHMI_RADAR_NO_DATA_COLOR], color) === 0) levels[index] = UNKNOWN
     const aloft = colorIndex(ALOFT_COLORS, color)
     if (aloft >= 0) levels[index] = ALOFT + aloft + 1
     const level = colorIndex(LEVEL_COLORS, color)
@@ -47,12 +41,11 @@ function paletteLevels(palette: Uint8Array) {
 
 /** Cuts the map out of a ČHMÚ picture and turns its colours into echo levels. */
 export function readRadarMap(file: Uint8Array) {
-  const { width, height, palette, pixels } = decodePalettePng(file)
-  if (width !== IMAGE.width || height !== IMAGE.height) throw new Error('ČHMÚ changed the size of its radar picture.')
+  const { palette, pixels } = decodePalettePng(file, IMAGE)
   const levels = paletteLevels(palette)
   const map = new Uint8Array(MAP.width * MAP.height)
   for (let row = 0; row < MAP.height; row += 1) {
-    const source = (row + MAP.top) * width + MAP.left
+    const source = (row + MAP.top) * IMAGE.width + MAP.left
     for (let col = 0; col < MAP.width; col += 1) map[row * MAP.width + col] = levels[pixels[source + col]]
   }
   return map
@@ -73,9 +66,12 @@ export function mapPoint(lat: number, lon: number): Point {
   return { col: Math.floor(x * IMAGE.width) - MAP.left, row: Math.floor(y * IMAGE.height) - MAP.top }
 }
 
-export function isMeasured(map: Uint8Array, { col, row }: Point) {
-  const inside = col >= 0 && col < MAP.width && row >= 0 && row < MAP.height
-  return inside && map[row * MAP.width + col] !== UNKNOWN
+export function isOnMap({ col, row }: Point) {
+  return col >= 0 && col < MAP.width && row >= 0 && row < MAP.height
+}
+
+export function isMeasured(map: Uint8Array, point: Point) {
+  return isOnMap(point) && map[point.row * MAP.width + point.col] !== UNKNOWN
 }
 
 /** Mean of `value` over the measured pixels within `radiusKm` (a square). */

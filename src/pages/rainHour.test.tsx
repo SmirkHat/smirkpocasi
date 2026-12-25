@@ -26,8 +26,8 @@ vi.mock('@tanstack/react-router', () => ({
   useLocation: () => ({ pathname: '/' }),
 }))
 
-/** 10:20 in Praha. */
-const NOW = MIDNIGHT + (10 * 60 + 20) * 60_000
+/** 10:20:30 in Praha: the radar picture of 10:20 is out. */
+const NOW = MIDNIGHT + (10 * 60 + 20.5) * 60_000
 const RAIN_MM = 2
 
 async function answerWithRainAt(rainHour: number, world: Partial<World> = {}) {

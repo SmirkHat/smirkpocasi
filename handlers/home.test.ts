@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { onFakeClock } from '../src/server/fakeClock.testing'
+import { nextRequest } from '../src/utils/nextRequest'
 
 const build = vi.hoisted(() => vi.fn())
 const weather = vi.hoisted(() => vi.fn())
@@ -137,6 +138,14 @@ describe('/api/home memory cache', () => {
     expect((await call(handler, 49.77)).headers['X-Home-Cache']).toBe('HIT')
   })
 
+  it('still sends the Aladin rain strip to installed apps, which ask without a view', async () => {
+    const aladin = { nowCasting: { nowIdx: 0, moments: [{ rainAmountMillimetersPerHour: 1.5 }] } }
+    build.mockResolvedValue({ ...consensus(10), aladin })
+    const handler = await freshHandler()
+    expect((await call(handler, 49.78, '')).body.consensus.aladin).toEqual(aladin)
+    expect((await call(handler, 49.78, 'compact')).body.consensus).not.toHaveProperty('aladin')
+  })
+
   it('starts one refresh however many clients ask for the older bundle', async () => {
     build.mockResolvedValue(consensus(10))
     const handler = await freshHandler()
@@ -190,25 +199,13 @@ describe('/api/home memory cache', () => {
     expect(answer.body.weather).toBeUndefined()
   })
 
-  it('shows the consensus as provisional when only the Open-Meteo baseline is down', async () => {
+  it('shows the consensus of the other models when only the Open-Meteo baseline is down', async () => {
     build.mockResolvedValue(consensus(10))
     weather.mockRejectedValue(new Error('Open-Meteo 429'))
     const handler = await freshHandler()
     const answer = await call(handler, 49.9)
     expect(answer.status).toBe(200)
-    expect(answer.headers['X-Home-Cache']).toBe('PARTIAL')
-    expect(answer.headers['Cache-Control']).toBe('no-store')
     expect(answer.body).toMatchObject({ weather: null, consensus: { consensus: { temperature: 10 } } })
-  })
-
-  it('treats missing warnings as an incomplete answer, not as a quiet day', async () => {
-    build.mockResolvedValue(consensus(10))
-    weather.mockImplementation(async (handler) => {
-      if (handler === warningsHandler) throw new Error('CAP fetch 502')
-      return {}
-    })
-    const handler = await freshHandler()
-    expect((await call(handler, 49.97)).headers['X-Home-Cache']).toBe('PARTIAL')
   })
 
   it('fails when neither the baseline nor any model has a temperature', async () => {
@@ -216,6 +213,56 @@ describe('/api/home memory cache', () => {
     weather.mockRejectedValue(new Error('Open-Meteo 429'))
     const handler = await freshHandler()
     expect((await call(handler, 49.95)).status).toBe(502)
+  })
+})
+
+describe('/api/home with a side source that stays broken', () => {
+  const PRAHA = 50.07
+  const LONDON = [51.507, 'compact', -0.128] as const
+  const warningsDown = () =>
+    weather.mockImplementation(async (handler) => {
+      if (handler === warningsHandler) throw new Error('CAP fetch 503')
+      return { timezone: 'Europe/London' }
+    })
+
+  it('remembers its page for 45 s, then shows it while a new one is built', async () => {
+    build.mockResolvedValue(consensus(10))
+    warningsDown()
+    const handler = await freshHandler()
+    const states = []
+    for (const second of [0, 20, 40, 60]) {
+      goTo(second * SECOND)
+      const { headers } = await call(handler, PRAHA)
+      states.push(`${headers['X-Home-Cache']} ${headers['Cache-Control']}`)
+      await settle()
+    }
+    expect(states).toEqual(['MISS public, s-maxage=45', 'HIT public, s-maxage=25', 'HIT public, s-maxage=5', 'STALE no-store'])
+    expect(build).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells the page that warnings are missing, so silence does not read as a quiet day', async () => {
+    build.mockResolvedValue(consensus(10))
+    warningsDown()
+    const handler = await freshHandler()
+    const { body } = await call(handler, PRAHA, 'compact')
+    expect(body).toMatchObject({ warnings: [], warningsMissing: true, partial: false })
+    expect(nextRequest(body, false)).toMatchObject({ afterMs: 60 * SECOND })
+
+    weather.mockResolvedValue({ warnings: [] })
+    goTo(61 * SECOND)
+    await call(handler, PRAHA)
+    await settle()
+    expect((await call(handler, PRAHA)).body.warningsMissing).toBe(false)
+  })
+
+  it('does not ask for ČHMÚ warnings where they cannot apply', async () => {
+    build.mockResolvedValue(consensus(10))
+    warningsDown()
+    const handler = await freshHandler()
+    const answer = await call(handler, ...LONDON)
+    expect(weather.mock.calls.some(([asked]) => asked === warningsHandler)).toBe(false)
+    expect(answer.headers['Cache-Control']).toBe('public, s-maxage=90, stale-while-revalidate=210')
+    expect(answer.body).toMatchObject({ warnings: [], warningsMissing: false })
   })
 })
 

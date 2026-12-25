@@ -16,7 +16,7 @@ export function readTar(archive: Uint8Array) {
     if (!name) break
     const size = Number.parseInt(text(at + 124, at + 136), 8) || 0
     const start = at + TAR_BLOCK
-    if (start + size > archive.length) throw new Error('Damaged tar.')
+    if (size < 0 || start + size > archive.length) throw new Error('Damaged tar.')
     if (size > 0) files.set(name.split('/').at(-1)!, archive.subarray(start, start + size))
     at = start + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK
   }
@@ -55,12 +55,13 @@ function unfilter(raw: Uint8Array, width: number, height: number) {
   return pixels
 }
 
-/** Decodes a non-interlaced PNG with an 8-bit palette, the only kind ČHMÚ publishes. Returns palette indexes. */
-export function decodePalettePng(file: Uint8Array) {
+/**
+ * Decodes a non-interlaced PNG with an 8-bit palette, the only kind ČHMÚ publishes. Returns palette indexes.
+ * The size has to be known: a megabyte of PNG can unpack to a gigabyte.
+ */
+export function decodePalettePng(file: Uint8Array, { width, height }: { width: number; height: number }) {
   const bytes = Buffer.from(file.buffer, file.byteOffset, file.byteLength)
   const data: Buffer[] = []
-  let width = 0
-  let height = 0
   let palette: Uint8Array = new Uint8Array()
   let at = 8
   while (at + 8 <= bytes.length) {
@@ -68,15 +69,15 @@ export function decodePalettePng(file: Uint8Array) {
     const type = bytes.toString('latin1', at + 4, at + 8)
     const body = bytes.subarray(at + 8, at + 8 + length)
     if (type === 'IHDR') {
-      width = body.readUInt32BE(0)
-      height = body.readUInt32BE(4)
+      if (body.readUInt32BE(0) !== width || body.readUInt32BE(4) !== height) throw new Error('Unexpected size of PNG.')
       if (body[8] !== 8 || body[9] !== 3 || body[12] !== 0) throw new Error('Unexpected kind of PNG.')
     }
     if (type === 'PLTE') palette = body
     if (type === 'IDAT') data.push(body)
     at += length + 12
   }
-  const raw = inflateSync(Buffer.concat(data))
-  if (!width || raw.length !== (width + 1) * height) throw new Error('Damaged PNG.')
-  return { width, height, palette, pixels: unfilter(raw, width, height) }
+  const size = (width + 1) * height
+  const raw = inflateSync(Buffer.concat(data), { maxOutputLength: size })
+  if (raw.length !== size) throw new Error('Damaged PNG.')
+  return { palette, pixels: unfilter(raw, width, height) }
 }

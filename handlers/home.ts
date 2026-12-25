@@ -14,8 +14,8 @@ import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
 const STALE_TTL_MS = 5 * 60_000
-// As long as a failed source is remembered. Any longer, and the page would miss ČHMÚ after it has recovered.
-const WITHOUT_STATIONS_TTL_MS = 45_000
+// As long as a failed source is remembered. Any longer, and the page would miss it after it has recovered.
+const WITHOUT_SOURCE_TTL_MS = 45_000
 const MAX_CACHED_BUNDLES = 100
 // These answer quickly when healthy; a stuck upstream must not hold the whole page.
 const OPTIONAL_BUDGET_MS = 1500
@@ -38,19 +38,24 @@ function cacheKey(lat, lon) {
   return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
-function freshFor(payload) {
-  return payload.stationsMissing ? WITHOUT_STATIONS_TTL_MS : MEMORY_TTL_MS
+function lacksSource(payload) {
+  return payload.stationsMissing || payload.sideSourceFailed
 }
 
+function freshFor(payload) {
+  return lacksSource(payload) ? WITHOUT_SOURCE_TTL_MS : MEMORY_TTL_MS
+}
+
+/** Without ČHMÚ the current temperature is worse, so that bundle is not shown again even for a moment. */
 function usableFor(payload) {
-  return payload.stationsMissing ? WITHOUT_STATIONS_TTL_MS : STALE_TTL_MS
+  return payload.stationsMissing ? WITHOUT_SOURCE_TTL_MS : STALE_TTL_MS
 }
 
 /** What is left of the bundle's own five minutes, so no cache in between can stretch them. */
 function sharedCacheControl(ageMs, payload) {
   const freshSeconds = Math.floor((freshFor(payload) - ageMs) / 1000)
   if (freshSeconds < 1) return 'no-store'
-  if (payload.stationsMissing) return `public, s-maxage=${freshSeconds}`
+  if (lacksSource(payload)) return `public, s-maxage=${freshSeconds}`
   return `public, s-maxage=${freshSeconds}, stale-while-revalidate=${(STALE_TTL_MS - MEMORY_TTL_MS) / 1000}`
 }
 
@@ -214,20 +219,27 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
   const startedAt = Date.now()
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
-  let optionalMissing = false
-  const optional = <T,>(promise: Promise<T>, label: string): Promise<T | null> =>
-    withTimeout(promise, patient ? UPSTREAM_TIMEOUT_MS : OPTIONAL_BUDGET_MS, label).catch(() => {
-      optionalMissing = true
+  let sideSourceLate = false
+  let sideSourceFailed = false
+  // Asking again helps only for a late source. A failed one is remembered for 45 s and would fail again.
+  const optional = <T,>(promise: Promise<T>, label: string): Promise<T | null> => {
+    const answer = promise.catch(() => {
+      sideSourceFailed = true
       return null
     })
+    return withTimeout(answer, patient ? UPSTREAM_TIMEOUT_MS : OPTIONAL_BUDGET_MS, label).catch(() => {
+      if (patient) sideSourceFailed = true
+      else sideSourceLate = true
+      return null
+    })
+  }
+  const isCzech = inCzechia(lat, lon)
 
   const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
-    optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings'),
+    isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, { patient }),
-    inCzechia(lat, lon)
-      ? optional(chmiAirQuality(query), 'ČHMÚ AQI')
-      : Promise.resolve(null),
+    isCzech ? optional(chmiAirQuality(query), 'ČHMÚ AQI') : null,
     optional(camsAirQuality(location), 'CAMS AQI'),
     optional(openWeatherMapPollution(location, query), 'OWM pollution'),
     // Without it the page reads rain from the hourly forecast, so a radar outage does not make the bundle partial.
@@ -243,10 +255,12 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
     weather,
     warnings: warnings?.warnings || [],
     warningsAttribution: warnings?.attribution || null,
+    warningsMissing: isCzech && !warnings,
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
     consensus,
     radarRain,
-    partial: optionalMissing || consensus.partial,
+    partial: sideSourceLate || consensus.partial,
+    sideSourceFailed,
     stationsMissing: consensus.stationsMissing,
     requestLat: lat,
     requestLon: lon,

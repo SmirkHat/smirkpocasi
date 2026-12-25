@@ -5,6 +5,7 @@ const SHARE_PENDING_MS = 3 * 1000
 const NEWER_COPY_WAIT_MS = 300
 const RETRY_AFTER_FAILURE_MS = 45 * 1000
 const REFRESH_AHEAD_SHARE = 0.6
+const ASK_FOR_LATE_FILE_MS = 60 * 1000
 
 type Download<T> = { startedAt: number; promise: Promise<T> }
 
@@ -22,20 +23,29 @@ function after(ms: number) {
  * A nationwide file kept in memory for every place. Concurrent requests share one download, and one that
  * takes longer than a page may wait still lands here for the next visitor.
  * `keepOnErrorMs` is how old the last good copy may get while its source is down or slow.
+ * `renewsAt` is for files that come out on a schedule: the time when there should be something newer. Nobody asks
+ * before it, and `ttlMs` is then only the longest time to go without asking.
  */
 export function createDataset<T>(options: {
   ttlMs: number | ((value: T) => number)
+  renewsAt?: (value: T) => number
   keepOnErrorMs?: number
   /** Must reject anything but a complete file: whatever it returns replaces the last good copy. */
   load: (previous: T | null, signal: AbortSignal) => Promise<T>
 }) {
-  const { ttlMs, keepOnErrorMs = 0, load } = options
+  const { ttlMs, renewsAt, keepOnErrorMs = 0, load } = options
   let copy: { value: T; startedAt: number; loadedAt: number } | null = null
   let failure: { at: number; error: unknown } | null = null
   let pending: Download<T> | null = null
 
-  function lifetime(value: T) {
-    return typeof ttlMs === 'function' ? ttlMs(value) : ttlMs
+  /** `share` is the part of the lifetime after which a visitor may be spared the wait. A schedule leaves no room for it. */
+  function isCurrent({ value, loadedAt }: { value: T; loadedAt: number }, share = 1) {
+    const lifetimeMs = typeof ttlMs === 'function' ? ttlMs(value) : ttlMs
+    if (!renewsAt) return isWithin(loadedAt, lifetimeMs * share)
+    const untilRenewalMs = renewsAt(value) - loadedAt
+    // A late file is asked for every minute at first. One that is an hour late has probably stopped.
+    const waitMs = untilRenewalMs > 0 ? untilRenewalMs : -untilRenewalMs / 2
+    return isWithin(loadedAt, Math.min(lifetimeMs, Math.max(ASK_FOR_LATE_FILE_MS, waitMs)))
   }
 
   async function download(startedAt: number): Promise<T> {
@@ -73,7 +83,7 @@ export function createDataset<T>(options: {
   }
 
   async function current(): Promise<T> {
-    if (copy && isWithin(copy.loadedAt, lifetime(copy.value))) return copy.value
+    if (copy && isCurrent(copy)) return copy.value
     const known = copy && isWithin(copy.loadedAt, keepOnErrorMs) ? copy.value : null
     const failed = recentFailure()
     if (failed) {
@@ -86,7 +96,7 @@ export function createDataset<T>(options: {
 
   /** Called on a schedule, so that a visitor never waits for the download. */
   function refreshAhead() {
-    if (copy && isWithin(copy.loadedAt, lifetime(copy.value) * REFRESH_AHEAD_SHARE)) return
+    if (copy && isCurrent(copy, REFRESH_AHEAD_SHARE)) return
     if (recentFailure()) return
     void refresh().catch(() => undefined)
   }

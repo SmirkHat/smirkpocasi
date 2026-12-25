@@ -4,7 +4,7 @@
 
 ## Data
 
-ČHMÚ open data, [CC BY 4.0](https://www.chmi.cz/vylou%C4%8Den%C3%AD-odpov%C4%9Bdnosti), so ČHMÚ must be credited next to the values. Every five minutes it publishes the MAX_Z picture (35 kB) and an archive with its extrapolation for 10 to 60 minutes (190 kB). The extrapolation only moves echo; it does not grow or decay it. `src/server/radarRain.ts` downloads both once for all visitors.
+ČHMÚ open data, [CC BY 4.0](https://www.chmi.cz/vylou%C4%8Den%C3%AD-odpov%C4%9Bdnosti), so ČHMÚ must be credited next to the values. Every five minutes it publishes the MAX_Z picture (35 kB) and an archive with its extrapolation for 10 to 60 minutes (150 to 190 kB). The extrapolation only moves echo; it does not grow or decay it. `src/server/radarFiles.ts` downloads each file once, for all visitors and for the radar page, 10 seconds after its time at the earliest. On 25 December 2026 pictures came out 5 seconds after it and archives after 5 or 65.
 
 The "nowcast" in Aladin's own answer is the same radar extrapolation, not the model: all 174 wet values in nine answers were radar classes converted to mm/h.
 

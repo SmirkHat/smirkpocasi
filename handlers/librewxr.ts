@@ -11,7 +11,7 @@ async function loadCatalog() {
   return { host, generated, radar };
 }
 
-export const libreWxrCatalog = createDataset({
+const libreWxrCatalog = createDataset({
   // New frames arrive every 10 minutes, so a minute of caching costs little freshness and spares the free public instance.
   ttlMs: 60 * 1000,
   // A longer outage should move the client to another radar instead of an ageing frame list.

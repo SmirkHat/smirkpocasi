@@ -133,4 +133,43 @@ describe('createDataset', () => {
     vi.advanceTimersByTime(MINUTE)
     expect(await data.current()).toBe('whole')
   })
+
+  describe('with a schedule', () => {
+    const START = 1_800_000_000_000
+    const every = (minutes: number) => (value: number) => value + minutes * MINUTE
+
+    it('asks when something newer should be out, and not before', async () => {
+      const load = vi.fn(async () => Date.now())
+      const data = createDataset({ ttlMs: 60 * MINUTE, renewsAt: every(10), load })
+      await data.current()
+      vi.advanceTimersByTime(10 * MINUTE - 1)
+      data.refreshAhead()
+      await data.current()
+      expect(load).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(1)
+      expect(await data.current()).toBe(START + 10 * MINUTE)
+    })
+
+    it.each([
+      ['once a minute', 10, 5],
+      ['rarely when it is an hour late', 70, 1],
+    ])('asks for a late file %s', async (_name, age, calls) => {
+      const load = vi.fn(async () => START - age * MINUTE)
+      const data = createDataset({ ttlMs: 60 * MINUTE, renewsAt: every(10), load })
+      for (let step = 0; step < 10; step += 1) {
+        data.refreshAhead()
+        await vi.advanceTimersByTimeAsync(30 * SECOND)
+      }
+      expect(load).toHaveBeenCalledTimes(calls)
+    })
+
+    it('does not wait for ever when a value names a time far ahead', async () => {
+      const load = vi.fn(async () => START + 24 * 60 * MINUTE)
+      const data = createDataset({ ttlMs: 15 * MINUTE, renewsAt: every(10), load })
+      await data.current()
+      vi.advanceTimersByTime(15 * MINUTE)
+      await data.current()
+      expect(load).toHaveBeenCalledTimes(2)
+    })
+  })
 })
