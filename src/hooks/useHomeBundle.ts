@@ -55,7 +55,7 @@ function rememberBundle(key, bundle) {
 }
 
 function needsRevalidation(bundle, location, withSources) {
-  if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing) return true
+  if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing || bundle.warningsMissing) return true
   if (withSources && bundle.forecast) return true
   return !isSameCell(bundle, location) || bundleAge(bundle) >= SKIP_REVALIDATE_MS
 }
@@ -181,7 +181,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
       if (document.visibilityState !== 'visible') return
       const { bundle, error } = visibleRef.current
       const stale = bundleAge(bundle) >= REFRESH_INTERVAL_MS
-      if (!stale && !error && !bundle?.stationsMissing) return
+      if (!stale && !error && !bundle?.stationsMissing && !bundle?.warningsMissing) return
       if (stale) setState({ key, bundle: null, loading: true, error: null })
       void load(locationRef.current)
     }
