@@ -64,7 +64,7 @@ function HeroPhoto({ image, credit }) {
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.1)_0%,rgb(0_0_0/0.3)_35%,rgb(0_0_0/0.72)_75%,var(--card)_100%)] transition-opacity duration-300',
+          'pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.1)_0%,rgb(0_0_0/0.45)_35%,rgb(0_0_0/0.72)_75%,var(--card)_100%)] transition-opacity duration-300',
           loaded ? 'opacity-100' : 'opacity-0',
         )}
       />
