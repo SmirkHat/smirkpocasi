@@ -1,7 +1,8 @@
 import weatherHandler from './weather'
 import warningsHandler from './warnings'
 import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
-import { parseCoordinates } from './coordinates'
+import { inCzechia, parseCoordinates, usesPragueTime } from './coordinates'
+import { locateVisitor } from './geo'
 import { floodForecastNearby } from './hydro'
 import { fetchAQI } from '../src/api/aqi'
 import { openMeteoCurrentUntil } from '../src/api/normalizers/openmeteo'
@@ -10,6 +11,8 @@ import { normalizeOpenWeatherMapPollution } from '../src/api/normalizers/openwea
 import { normalMaximaAt } from '../src/server/climateNormals'
 import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersServer'
 import { fallenRainAt } from '../src/server/fallenRain'
+import { rememberElevation } from '../src/server/placeElevation'
+import { weatherArrival, weatherAtHand } from '../src/server/quickHome'
 import { radarRainAhead } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
@@ -38,6 +41,15 @@ const FOLLOW_UP_AFTER_MS = 2000
 const UNANNOUNCED_WAIT_MS = 3000
 // Longer than any build may take, so a build past this belongs to a host that slept in the meantime.
 const SHARE_UNFINISHED_MS = 20_000
+/**
+ * A quick answer is there to be on the page before anything else, so it waits only on a server that has just started, and
+ * no longer than anybody notices.
+ */
+const QUICK_WAIT_MS = 200
+/** The lookup of an address took 90 to 220 ms. A late one is not lost: `/api/geo` finds it finished. */
+const LOCATE_WAIT_MS = 600
+/** Short, because the page asks for the whole answer at the same time, and the next visitor should get that one. */
+const QUICK_SHARED_S = 30
 const cache = new Map()
 const inFlight = new Map()
 const completions = new Map()
@@ -96,18 +108,6 @@ async function yesterdayNear(place) {
     console.error('[home] yesterday', error instanceof Error ? error.message : error)
     return null
   }
-}
-
-function inCzechia(lat, lon) {
-  return lat >= 48.3 && lat <= 51.2 && lon >= 11.8 && lon <= 19.1
-}
-
-/**
- * Where Prague time is the local time for certain: Germany, Austria, Czechia, Slovakia and Poland.
- * The borders are drawn inside it, because a wrong guess dates the whole forecast wrong.
- */
-function usesPragueTime(lat, lon) {
-  return lat >= 47.7 && lat <= 54 && lon >= 6.5 && lon <= 22.1
 }
 
 function idwMean(stations, key, power = 2) {
@@ -298,6 +298,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
   if (!weather && !Number.isFinite(consensus.consensus?.temperature)) throw new Error('Weather unavailable')
   // Only that answer knows the time zone, and without it the hours abroad would be labelled with Prague time.
   if (!weather && !usesPragueTime(lat, lon)) throw new Error('Time zone unavailable')
+  rememberElevation(location, weather?.elevation)
 
   return {
     weather,
@@ -421,10 +422,92 @@ async function findBundle(key, lat, lon, mayWait) {
   return { state: 'PARTIAL', cacheControl: 'no-store', payload }
 }
 
+/** A new answer can be old as well, when it had to be built from what an outage left in memory. */
+function holdsOldData(payload) {
+  return ageOf(Date.parse(payload.updatedAt)) >= STALE_TTL_MS
+}
+
+function pause(ms: number) {
+  return new Promise<null>((resolve) => setTimeout(resolve, ms, null))
+}
+
+/** In the shape of the compact view, from what the server knows about the whole country. Null when that is not enough. */
+function quickBundle(lat, lon) {
+  const startedAt = Date.now()
+  // Elsewhere only Open-Meteo knows the clock of the place.
+  const known = usesPragueTime(lat, lon) ? weatherAtHand({ lat, lon }, startedAt) : null
+  if (!known) return null
+  const { warnings, airQuality, consensus, stationsMissing, ...rest } = known
+  return {
+    ...compactHomeBundle({
+      ...rest,
+      consensus: { ...consensus, partial: true, stationsMissing },
+      warnings: warnings?.warnings ?? [],
+      warningsAttribution: warnings?.attribution ?? null,
+      warningsMissing: inCzechia(lat, lon) && !warnings,
+      aqi: airQuality && aggregateAqi(airQuality, null, null),
+      yesterday: null,
+      river: null,
+      partial: true,
+      sideSourceFailed: false,
+      stationsMissing,
+      requestLat: lat,
+      requestLon: lon,
+      updatedAt: new Date(dataTime(startedAt, consensus, known.weather)).toISOString(),
+    }),
+    quick: true,
+  }
+}
+
+const NOTHING_AT_HAND = { quick: true, weather: null, consensus: null, forecast: null }
+
+/** The complete bundle when somebody has asked for the place lately, or else what is in memory for every place. */
+async function findQuickAnswer({ lat, lon }) {
+  const cached = cache.get(cacheKey(lat, lon))
+  const cacheAge = cached ? ageOf(cached.at) : Number.POSITIVE_INFINITY
+  if (cached && cacheAge < usableFor(cached.payload)) {
+    const freshSeconds = Math.floor((freshFor(cached.payload) - cacheAge) / 1000)
+    const isStale = freshSeconds < 1 || holdsOldData(cached.payload)
+    const body = { ...compactView(cached.payload), quick: false, ...(isStale && { stale: true }) }
+    return { state: isStale ? 'STALE' : 'HIT', sharedSeconds: isStale ? 0 : Math.min(QUICK_SHARED_S, freshSeconds), body }
+  }
+
+  let bundle = quickBundle(lat, lon)
+  if ((!bundle || bundle.stationsMissing) && usesPragueTime(lat, lon)) {
+    // Built also when it comes too late for this answer: that starts the downloads of everything else.
+    const arrived = weatherArrival({ lat, lon }).then(() => quickBundle(lat, lon))
+    bundle = (await Promise.race([arrived, pause(QUICK_WAIT_MS)])) ?? quickBundle(lat, lon)
+  }
+  if (!bundle) return { state: 'EMPTY', sharedSeconds: 0, body: { ...NOTHING_AT_HAND, requestLat: lat, requestLon: lon } }
+  const isStale = holdsOldData(bundle)
+  return { state: 'QUICK', sharedSeconds: isStale ? 0 : QUICK_SHARED_S, body: isStale ? { ...bundle, stale: true } : bundle }
+}
+
+/** Rounded like in the address the page asks for next, so that both answers are about the same place. */
+function pagePlace({ lat, lon }) {
+  return { lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)) }
+}
+
+/** Without coordinates the visitor is located first, which saves a first visit one of its two requests in a row. */
+async function answerQuickly(req, res) {
+  const isLocated = req.query.lat === undefined && req.query.lon === undefined
+  const asked = parseCoordinates(req.query)
+  if (!isLocated && !asked) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
+
+  const found = isLocated ? await Promise.race([locateVisitor(req), pause(LOCATE_WAIT_MS)]) : null
+  const place = found ? pagePlace(found) : asked
+  const { state, sharedSeconds, body } = place ? await findQuickAnswer(place) : { state: 'EMPTY', sharedSeconds: 0, body: NOTHING_AT_HAND }
+  const cacheControl = sharedSeconds ? `public, s-maxage=${sharedSeconds}` : 'no-store'
+  res.setHeader('Cache-Control', isLocated ? 'private, no-store' : cacheControl)
+  res.setHeader('X-Home-Cache', state)
+  return res.status(200).json(found ? { ...body, place: found } : body)
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
   if (req.method === 'OPTIONS') return res.status(204).end()
+  if (req.query.view === 'quick') return answerQuickly(req, res)
 
   const place = parseCoordinates(req.query)
   if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
@@ -433,8 +516,7 @@ export default async function handler(req, res) {
   try {
     const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon, req.query.wait === '1')
     const body = await showAs(req.query.view, payload, { lat, lon })
-    // A new answer can be old as well, when it had to be built from what an outage left in memory.
-    const isStale = state === 'STALE' || ageOf(Date.parse(payload.updatedAt)) >= STALE_TTL_MS
+    const isStale = state === 'STALE' || holdsOldData(payload)
     res.setHeader('Cache-Control', isStale ? 'no-store' : cacheControl)
     res.setHeader('X-Home-Cache', state)
     return res.status(200).json(isStale ? { ...body, stale: true } : body)

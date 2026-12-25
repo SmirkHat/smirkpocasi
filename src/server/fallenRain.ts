@@ -93,12 +93,20 @@ function mmAt(map: Uint8Array | null, point: Point) {
   return map && isMeasured(map, point) ? (LEVEL_MM[map[point.row * MAP.width + point.col]] ?? null) : null
 }
 
-/** What fell at a place in Czechia or close to it. Null where or when there is no measurement, which is not the same as dry. */
-export async function fallenRainAt(lat: number, lon: number): Promise<FallenRain | null> {
-  const lastHours = await withoutLongWait(lastHoursOfRain.current())
+function fallenIn(lastHours: LastHours | null, lat: number, lon: number): FallenRain | null {
   if (!lastHours || Date.now() - lastHours.until > MAX_AGE_MS) return null
   const point = mapPoint(lat, lon)
   const hourlyMm = lastHours.maps.map((map) => mmAt(map, point))
   if (hourlyMm.every((mm) => mm === null)) return null
   return { until: new Date(lastHours.until).toISOString(), hourlyMm }
+}
+
+/** What fell at a place in Czechia or close to it. Null where or when there is no measurement, which is not the same as dry. */
+export async function fallenRainAt(lat: number, lon: number): Promise<FallenRain | null> {
+  return fallenIn(await withoutLongWait(lastHoursOfRain.current()), lat, lon)
+}
+
+/** The same from the sums in memory. Nobody waits for a download here. */
+export function fallenRainAtHand(lat: number, lon: number) {
+  return fallenIn(lastHoursOfRain.atHand(), lat, lon)
 }

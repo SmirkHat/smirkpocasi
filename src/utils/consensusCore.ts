@@ -425,8 +425,8 @@ function modelWarmingSince(settled, sources, time, now) {
  * Chance of rain right now, on the same scale as the one on the page, which belongs to the whole hour. With that one the
  * sentence changed at the full hour under an unchanged radar picture, in 15 % of the visits with rain over the place.
  */
-function rainChanceNow(settled, consensusSources, now) {
-  const answers = new Map(PROVIDERS.filter((provider) => provider.enabled).map(({ id }, index) => [id, settled[index]?.value?.raw]));
+function rainChanceNow(providers, settled, consensusSources, now) {
+  const answers = new Map(providers.map(({ id }, index) => [id, settled[index]?.value?.raw]));
   const entries = numericEntriesForField(consensusSources, 'precipitationProbability').map((entry) => ({
     ...entry,
     value: openMeteoRainChanceAt(answers.get(entry.source.id), now) ?? entry.value,
@@ -545,8 +545,15 @@ export function newestDownloadAt(sources): number | null {
   return times.length ? Math.max(...times) : null;
 }
 
-export function buildResult(settled, now = Date.now(), radar: RadarRain | null = null) {
-  const enabledProviders = PROVIDERS.filter((provider) => provider.enabled);
+type Provider = Partial<(typeof PROVIDERS)[number]> & { id: string; name: string };
+
+/** `settled` holds an answer for each of the `enabledProviders`, in their order. */
+export function buildResult(
+  settled,
+  now = Date.now(),
+  radar: RadarRain | null = null,
+  enabledProviders: Provider[] = PROVIDERS.filter((provider) => provider.enabled),
+) {
   let aladin = null;
   const forecastSeries = [];
   const sources = settled.map((result, index) => {
@@ -633,7 +640,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
     radar,
     temperature: consensus.temperature,
     expectedCode: consensus.weatherCode,
-    chance: rainChanceNow(settled, consensusSources, now),
+    chance: rainChanceNow(enabledProviders, settled, consensusSources, now),
   });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {

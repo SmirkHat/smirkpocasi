@@ -1,3 +1,4 @@
+import { mosmixFile, runOf } from './mosmix.testing'
 import { palettePng, tar } from './radarPicture.testing'
 
 const MINUTE = 60_000
@@ -29,6 +30,8 @@ export type World = {
   wetRadar?: boolean
   /** Radar picture and forecast with an hour of rain that reaches Praha in so many minutes; negative when it came before. */
   rainArrivesIn?: number
+  /** DWD's station forecasts, with these values instead of a quiet day. */
+  mosmix?: Parameters<typeof mosmixFile>[1]
 }
 
 /** Rain, its chance and its code are stamped with the end of their hour. */
@@ -177,6 +180,7 @@ export function upstreams(world: World) {
     if (url.pathname.includes('/climate/now/metadata/meta1')) return chmiFile([...NEAR, ...FAR])
     if (url.pathname.includes('/climate/now/metadata/meta2')) return chmiFile([...NEAR, ...FAR].map(([wsi]) => ['10M', wsi, 'T']))
     if (url.pathname.includes('/climate/now/data/')) return world.chmiOpenData?.() ?? down()
+    if (world.mosmix && url.hostname === 'opendata.dwd.de') return new Response(new Uint8Array(mosmixFile(runOf(url.pathname, Date.now()), world.mosmix)))
     if (picture && url.pathname.includes('/maxz/')) return new Response(picture)
     if (radar && url.pathname.includes(`z_max3d.${radar.stamp}.`)) return new Response(new Uint8Array(radar.picture))
     if (radar && url.pathname.includes(`fct_z_max.${radar.stamp}.`)) return new Response(new Uint8Array(radar.forecast))

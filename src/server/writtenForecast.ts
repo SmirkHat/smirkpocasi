@@ -109,16 +109,8 @@ function mountainOfficeAt(lat: number, lon: number) {
   return MOUNTAIN_AREAS.find(reaches)?.office ?? null
 }
 
-/**
- * What ČHMÚ's meteorologists wrote for the region or mountain range of a place, in the order of time. Only the first
- * visitor of a fresh server has to wait for it, everybody else gets the copy in memory.
- */
-export async function writtenForecastAt(lat: number, lon: number, maxWaitMs: number): Promise<WrittenForecast[]> {
-  const district = orpCodeAt(lat, lon)
-  if (district === null) return []
-  const entries = await withTimeout(writtenForecasts.current(), maxWaitMs, 'ČHMÚ words').catch(() => null)
+function wordsFor(entries: Entries | null, district: number, lat: number, lon: number) {
   if (!entries) return []
-
   const now = Date.now()
   // Every text ends with the day it is about, however young it is.
   const written = (office: string | null, kinds: string[], maxAgeMs: number) =>
@@ -130,4 +122,20 @@ export async function writtenForecastAt(lat: number, lon: number, maxWaitMs: num
   const isReplaced = ({ from, to }: WrittenForecast) => mountains.some((day) => day.from <= from && to <= day.to)
   const region = written(OFFICES[Math.floor(district / 100)], REGION_KINDS, REGION_MAX_AGE_MS).filter((words) => !isReplaced(words))
   return [...region, ...mountains].sort((a, b) => Date.parse(a.from) - Date.parse(b.from))
+}
+
+/**
+ * What ČHMÚ's meteorologists wrote for the region or mountain range of a place, in the order of time. Only the first
+ * visitor of a fresh server has to wait for it, everybody else gets the copy in memory.
+ */
+export async function writtenForecastAt(lat: number, lon: number, maxWaitMs: number): Promise<WrittenForecast[]> {
+  const district = orpCodeAt(lat, lon)
+  if (district === null) return []
+  return wordsFor(await withTimeout(writtenForecasts.current(), maxWaitMs, 'ČHMÚ words').catch(() => null), district, lat, lon)
+}
+
+/** The same from the words in memory. Nobody waits for a download here. */
+export function writtenForecastAtHand(lat: number, lon: number): WrittenForecast[] {
+  const district = orpCodeAt(lat, lon)
+  return district === null ? [] : wordsFor(writtenForecasts.atHand(), district, lat, lon)
 }

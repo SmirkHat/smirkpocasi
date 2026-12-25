@@ -64,14 +64,7 @@ function isYoung(picture: RadarPicture) {
   return Date.now() - picture.observedAt <= MAX_PICTURE_AGE_MS
 }
 
-/**
- * Whether the newest ČHMÚ radar picture shows rain at the place. Null when the place is outside the picture or
- * there is no usable one, which is not the same as dry.
- */
-export async function radarRainNow(lat: number, lon: number): Promise<{ observedAt: string; raining: boolean } | null> {
-  const point = mapPoint(lat, lon)
-  if (!isOnMap(point)) return null
-  const picture = await withoutLongWait(radarPicture.current())
+function rainOn(picture: RadarPicture | null, point: Point) {
   if (!picture || !isYoung(picture)) return null
   if (!isMeasured(picture.map, point)) return null
   const reachesGround = (level: number) => (level >= RAIN_LEVEL && level < ALOFT ? 1 : 0)
@@ -79,6 +72,21 @@ export async function radarRainNow(lat: number, lon: number): Promise<{ observed
     observedAt: new Date(picture.observedAt).toISOString(),
     raining: meanAround(picture.map, point, RAIN_RADIUS_KM, reachesGround) >= RAIN_SHARE,
   }
+}
+
+/**
+ * Whether the newest ČHMÚ radar picture shows rain at the place. Null when the place is outside the picture or
+ * there is no usable one, which is not the same as dry.
+ */
+export async function radarRainNow(lat: number, lon: number): Promise<{ observedAt: string; raining: boolean } | null> {
+  const point = mapPoint(lat, lon)
+  return isOnMap(point) ? rainOn(await withoutLongWait(radarPicture.current()), point) : null
+}
+
+/** The same from the picture in memory. Nobody waits for a download here. */
+export function radarRainNowAtHand(lat: number, lon: number) {
+  const point = mapPoint(lat, lon)
+  return isOnMap(point) ? rainOn(radarPicture.atHand(), point) : null
 }
 
 const HAIL_DBZ = 54
@@ -129,11 +137,19 @@ function echoAhead({ picture, maps }: RadarForecast, point: Point): RadarRain {
   return { observedAt: new Date(picture.observedAt).toISOString(), steps }
 }
 
+function rainAheadIn(forecast: RadarForecast | null, point: Point) {
+  if (!forecast || !isYoung(forecast.picture)) return null
+  return isMeasured(forecast.picture.map, point) ? echoAhead(forecast, point) : null
+}
+
 /** Radar's half of the rain nowcast for a place; `rainNowcast` adds the hourly forecast. Null as in `radarRainNow`. */
 export async function radarRainAhead(lat: number, lon: number): Promise<RadarRain | null> {
   const point = mapPoint(lat, lon)
-  if (!isOnMap(point)) return null
-  const forecast = await withoutLongWait(radarForecast.current())
-  if (!forecast || !isYoung(forecast.picture)) return null
-  return isMeasured(forecast.picture.map, point) ? echoAhead(forecast, point) : null
+  return isOnMap(point) ? rainAheadIn(await withoutLongWait(radarForecast.current()), point) : null
+}
+
+/** The same from the pictures in memory. Nobody waits for a download here. */
+export function radarRainAheadAtHand(lat: number, lon: number) {
+  const point = mapPoint(lat, lon)
+  return isOnMap(point) ? rainAheadIn(radarForecast.atHand(), point) : null
 }

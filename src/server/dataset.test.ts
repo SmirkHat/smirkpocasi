@@ -65,6 +65,32 @@ describe('createDataset', () => {
     await expect(data.current()).rejects.toThrow('down')
   })
 
+  it('hands out at once what it has, and only starts the download that is due', async () => {
+    const load = vi.fn().mockResolvedValueOnce('a').mockImplementation(never)
+    const data = createDataset({ ttlMs: 10 * MINUTE, keepOnErrorMs: 60 * MINUTE, load })
+    expect(data.atHand()).toBeNull()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(data.atHand()).toBe('a')
+    vi.advanceTimersByTime(5 * MINUTE)
+    expect(data.atHand()).toBe('a')
+    expect(load).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(20 * MINUTE)
+    expect(data.atHand()).toBe('a')
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('hands out nothing older than `current` would, and leaves a failing source alone for a while', async () => {
+    const load = vi.fn().mockResolvedValueOnce('a').mockRejectedValue(new Error('down'))
+    const data = createDataset({ ttlMs: 10 * MINUTE, keepOnErrorMs: 60 * MINUTE, load })
+    await data.current()
+    await vi.advanceTimersByTimeAsync(61 * MINUTE)
+    for (let request = 0; request < 5; request += 1) {
+      expect(data.atHand()).toBeNull()
+      await vi.advanceTimersByTimeAsync(SECOND)
+    }
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it('does not reuse an old copy by default', async () => {
     const load = vi.fn().mockResolvedValueOnce('a').mockRejectedValue(new Error('down'))
     const data = createDataset({ ttlMs: MINUTE, load })
