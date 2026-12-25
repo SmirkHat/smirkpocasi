@@ -9,8 +9,12 @@ const MAX_WET_HOURS_FOR_PART = 8;
 /** Less would be written as "0,0 mm". */
 const MIN_SHOWN_MM = 0.05;
 const MM_WORTH_A_WORD = 1;
-/** Closer than this the number is good enough to plan with, and a range next to every day would only add noise. */
-const NOTABLE_ERROR = 3;
+/**
+ * Closer than this the number is good enough to plan with. From 3 °C on the range stood on 94 % of the last rows of a
+ * year and said nothing about the week. One limit for all rows, because with a lower one for the nearer days a later
+ * day that is less certain had no mark in 34 % of weeks and looked safer.
+ */
+const NOTABLE_ERROR = 4;
 
 export type DayOutlook = {
   /** Part of the day is over, so everything here describes only what is left of it. */

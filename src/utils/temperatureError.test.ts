@@ -65,4 +65,12 @@ describe('how far off the maximum may be', () => {
       expect(days.map((day) => dayOutlook(day, now, TIME_ZONE).tempMaxError)).toEqual([null, null, null, null, 5, null, null])
     }
   })
+
+  it('takes 4 °C to be shown, on every day alike', () => {
+    const { days } = mergeBundleForecast(bundle(() => 20))
+    const now = Date.parse('2026-05-11T06:00:00Z')
+    const shown = (tempMaxError: number) => days.map((day) => dayOutlook({ ...day, tempMaxError }, now, TIME_ZONE).tempMaxError)
+    expect(shown(3.4)).toEqual([null, null, null, null, null, null, null])
+    expect(shown(3.5)).toEqual([null, 4, 4, 4, 4, 4, 4])
+  })
 })
