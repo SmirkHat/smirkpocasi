@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { earlyHomeAnswer, homeUrl, takePrefetched } from '@/lib/headPrefetch'
+import { earlyHomeAnswer, homeUrl, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
 import {
   HOME_CACHE_KEY,
   INSTANT_MAX_AGE_MS,
@@ -10,10 +10,12 @@ import {
   pickBundle,
   withClientMeta,
 } from '../utils/homeBundles'
+import { useWeatherStore } from '../store/weatherStore'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
+import { readShowFieldSources } from './useShowFieldSources'
 
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
@@ -69,6 +71,18 @@ function needsRevalidation(bundle, location, withSources) {
   if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing || bundle.warningsMissing) return true
   if (withSources && bundle.forecast) return true
   return !isSameCell(bundle, location) || bundleAge(bundle) >= SKIP_REVALIDATE_MS
+}
+
+/**
+ * To be called right before a place is set. Rendering the page for it takes a phone some hundred milliseconds, and the
+ * request need not wait for them. Only a choice that is made is worth it: each place costs about 30 calls to providers.
+ */
+export function loadChosenPlace(location) {
+  // The other pages do not show the weather, and choosing the same place again changes nothing.
+  if (window.location.pathname !== '/' || locationKey(location) === locationKey(useWeatherStore.getState().location)) return
+  const withSources = readShowFieldSources()
+  const known = readKnownBundle(location, INSTANT_MAX_AGE_MS)
+  if (needsRevalidation(known, location, withSources)) prefetchHome(homeUrl(location, withSources))
 }
 
 const emptyConsensus = () => ({

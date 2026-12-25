@@ -52,6 +52,14 @@ export function takePrefetched(kind: keyof PrefetchSlots, url: string): Promise<
   return prefetched.response
 }
 
+/** The same head start for a place picked in the page: `useHomeBundle` finds the request when it asks for this address. */
+export function prefetchHome(url: string) {
+  const response = fetch(url)
+  // Whoever takes the request handles its failure; nobody may take it.
+  response.catch(() => {})
+  ;(window.__prefetch ??= {}).home = { url, response, at: Date.now() }
+}
+
 /** The weather the head script has read before React started, or null. The request itself still waits to be taken. */
 export function earlyHomeAnswer(url: string) {
   const prefetched = typeof window === 'undefined' ? null : window.__prefetch?.home
