@@ -116,8 +116,26 @@ function hourFormatter(timeZone: string) {
   return formatter;
 }
 
+/** The same few hundred hours are asked about with every render, and formatting one is slow. */
+const fullHourKeys = new Map<string, string>();
+const MAX_FULL_HOUR_KEYS = 5000;
+
 /** `YYYY-MM-DDTHH` on the wall clock of the given zone. */
 function hourKey(date: Date, timeZone: string) {
+  const isFullHour = date.getTime() % (60 * 60 * 1000) === 0;
+  const id = `${timeZone}|${date.getTime()}`;
+  const known = isFullHour ? fullHourKeys.get(id) : undefined;
+  if (known) return known;
+
+  const key = formatHourKey(date, timeZone);
+  if (isFullHour) {
+    if (fullHourKeys.size >= MAX_FULL_HOUR_KEYS) fullHourKeys.clear();
+    fullHourKeys.set(id, key);
+  }
+  return key;
+}
+
+function formatHourKey(date: Date, timeZone: string) {
   const parts = hourFormatter(timeZone).formatToParts(date);
   const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || '00';
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}`;
