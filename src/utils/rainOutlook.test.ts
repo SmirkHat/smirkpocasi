@@ -65,7 +65,8 @@ describe('hourWeatherCode', () => {
   })
 
   it('leaves every other code alone', () => {
-    expect(hourWeatherCode({ ...hour, precipMm: 1, precipProb: 80, weatherCode: 63 })).toBe(63)
+    expect(hourWeatherCode({ ...hour, precipMm: 4, precipProb: 80, weatherCode: 63 })).toBe(63)
+    expect(hourWeatherCode({ ...hour, precipMm: 4, precipProb: 80, weatherCode: 66 })).toBe(66)
     expect(hourWeatherCode({ ...hour, precipMm: 0, precipProb: 5, weatherCode: 1 })).toBe(1)
     expect(hourWeatherCode({ ...hour, precipMm: 0.05, precipProb: 25, weatherCode: 95 })).toBe(95)
     expect(hourWeatherCode({ ...hour, precipMm: null, precipProb: null, weatherCode: 51 })).toBe(51)
@@ -255,7 +256,7 @@ describe('the icon next to the sentence', () => {
     const outlook = rainOutlook({ steps, currentRain: state ? { state } : null, now: NOW })
     return { text: outlook!.text, code: currentWeatherCode({ code, temperature, rainState: state, outlook }) }
   }
-  const saysItRains = (sentence: string) => /^(Nejspíš )?(prší|sněží|padá)/iu.test(sentence)
+  const saysItRains = (sentence: string) => /^(Nejspíš )?(prší|mrholí|sněží|padá)/iu.test(sentence)
 
   it('is dry while the sentence only announces rain', () => {
     // Praha on 25 December 2026 at 1:18: drizzle in the icon, "Kolem 1:20 začne nejspíš pršet" under it.

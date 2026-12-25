@@ -129,21 +129,21 @@ describe('the icon, the words and the amount of a day', () => {
   })
 
   it('leaves the icon dry after a wet night and says when it rained', () => {
-    const night = rainyFrom(1, [[1, 80, 61], [2, 90, 63], [1, 70, 61]])
-    expect(whole(night)).toMatchObject({ weatherCode: 3, briefRainCode: 63, rainPart: 'v noci', amount: 4 })
+    const night = rainyFrom(1, [[1, 80, 61], [3, 90, 63], [1, 70, 61]])
+    expect(whole(night)).toMatchObject({ weatherCode: 3, briefRainCode: 63, rainPart: 'v noci', amount: 5 })
     // Once that is over, nothing about it is left in the row.
     expect(dayOutlook(night, at(8), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: null, rainPart: null, amount: null })
   })
 
   it('judges a day that has begun by the hours still ahead', () => {
     const evening = rainyFrom(8, [[3, 90, 61], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0, 5, 3], [0.4, 40, 61]])
-    expect(dayOutlook(evening, at(7), ZONE).weatherCode).toBe(61)
+    expect(dayOutlook(evening, at(7), ZONE).weatherCode).toBe(63)
     expect(dayOutlook(evening, at(12), ZONE)).toMatchObject({ weatherCode: 3, briefRainCode: 61, rainPart: 'večer', amount: 0.4 })
   })
 
   it('names a wet day after what most of the water falls as', () => {
-    // České Budějovice on 25 December 2026: 7.6 of 11 mm as rain before dawn, then drizzle.
-    const day = rainyFrom(0, [...Array(6).fill([1.27, 90, 61]), ...Array(3).fill([0.4, 60, 51]), ...Array(2).fill([1.05, 60, 53])])
+    // České Budějovice on 25 December 2026: most of 11 mm as rain before dawn, then drizzle.
+    const day = rainyFrom(0, [...Array(6).fill([1.27, 90, 61]), ...Array(3).fill([0.4, 60, 51]), ...Array(2).fill([0.45, 60, 53])])
     expect(whole(day).weatherCode).toBe(61)
     expect(dayOutlook(day, at(8), ZONE).weatherCode).toBe(53)
   })

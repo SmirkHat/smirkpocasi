@@ -28,6 +28,8 @@ const NOTABLE_PROBABILITY = 15;
 /** WMO intensity limits for rain. */
 const LIGHT_MM_PER_HOUR = 2.5;
 const HEAVY_MM_PER_HOUR = 7.6;
+/** Drizzle of this intensity is heavy drizzle to the WMO. What falls harder is rain, whatever code a model sends. */
+const DRIZZLE_BELOW_MM_PER_HOUR = 0.5;
 /** Rain that pauses for no longer than this is still one spell. */
 const MAX_PAUSE_MS = HOUR_MS;
 const MIN_MM_FOR_OWN_SENTENCE = 3;
@@ -38,9 +40,13 @@ const FIRST_PRECIPITATION_CODE = 51;
 const FIRST_STORM_CODE = 95;
 const SNOW_CODES = new Set([71, 73, 75, 77, 85, 86]);
 const FREEZING_CODES = new Set([56, 57, 66, 67]);
+const DRIZZLE_CODES = new Set([51, 53, 55]);
+/** Light, moderate and heavy. */
+const RAIN_CODES = [61, 63, 65];
+const SHOWER_CODES = [80, 81, 82];
 const COLD_ENOUGH_FOR_SNOW = 2;
 
-type PrecipKind = 'rain' | 'snow' | 'mixed' | 'freezing' | 'storm';
+type PrecipKind = 'drizzle' | 'rain' | 'snow' | 'mixed' | 'freezing' | 'storm';
 
 /**
  * Precipitation over one stretch of time, from any source: ten-minute steps of a nowcast and the hours
@@ -146,6 +152,17 @@ export function isWetCode(code: number | null | undefined): code is number {
 }
 
 /**
+ * Models agree on the millimetres far better than on the word: the same 1.8 mm an hour came as drizzle and as rain. So
+ * the amount chooses the word, with the same limits for an hour, a day and the sentence.
+ */
+function withIntensity(code: number, mmPerHour: number) {
+  const level = mmPerHour < LIGHT_MM_PER_HOUR ? 0 : mmPerHour < HEAVY_MM_PER_HOUR ? 1 : 2;
+  if (DRIZZLE_CODES.has(code)) return mmPerHour < DRIZZLE_BELOW_MM_PER_HOUR ? code : RAIN_CODES[level];
+  if (RAIN_CODES.includes(code)) return RAIN_CODES[level];
+  return SHOWER_CODES.includes(code) ? SHOWER_CODES[level] : code;
+}
+
+/**
  * Weather code for an icon that stands next to the rain text and bars. The consensus code is a separate vote:
  * it can stay "cloudy" while the models split over the amount, or say "drizzle" over an unmeasurable trace.
  */
@@ -156,8 +173,7 @@ export function hourWeatherCode(hour: HourAmount & Pick<HourlyPoint, 'temperatur
     const light = hour.precipMm! < LIGHT_MM_PER_HOUR;
     const frost = hour.temperature != null && hour.temperature <= 0;
     if (frost && !(code != null && (SNOW_CODES.has(code) || FREEZING_CODES.has(code) || code >= FIRST_STORM_CODE))) return light ? 71 : 73;
-    if (saysPrecipitation) return code;
-    return light ? 61 : 63;
+    return withIntensity(saysPrecipitation ? code : RAIN_CODES[0], hour.precipMm!);
   }
   const trace = saysPrecipitation && code < FIRST_STORM_CODE && hour.precipMm != null;
   return trace ? OVERCAST_CODE : code;
@@ -236,13 +252,15 @@ function stepKind(step: RainStep): PrecipKind {
   if (SNOW_CODES.has(code)) return 'snow';
   if (step.temperature == null) return 'rain';
   if (step.temperature <= 0) return 'snow';
-  return code < FIRST_PRECIPITATION_CODE && step.temperature <= COLD_ENOUGH_FOR_SNOW ? 'mixed' : 'rain';
+  if (code < FIRST_PRECIPITATION_CODE && step.temperature <= COLD_ENOUGH_FOR_SNOW) return 'mixed';
+  return DRIZZLE_CODES.has(code) && mmPerHour(step) < DRIZZLE_BELOW_MM_PER_HOUR ? 'drizzle' : 'rain';
 }
 
 function spellKind(steps: RainStep[]): PrecipKind {
   const kinds = new Set(steps.map(stepKind));
   if (kinds.has('storm')) return 'storm';
   if (kinds.has('freezing')) return 'freezing';
+  if (kinds.has('rain')) kinds.delete('drizzle');
   return kinds.size === 1 ? [...kinds][0] : 'mixed';
 }
 
@@ -251,6 +269,7 @@ function spellNoun(spell: Spell) {
   if (kind === 'storm') return 'bouřky';
   if (kind === 'freezing') return 'mrznoucí déšť';
   if (kind === 'mixed') return 'déšť se sněhem';
+  if (kind === 'drizzle') return 'mrholení';
   const snow = kind === 'snow';
   if (spell.peakMmPerHour < LIGHT_MM_PER_HOUR) return snow ? 'slabé sněžení' : 'slabý déšť';
   if (spell.peakMmPerHour >= HEAVY_MM_PER_HOUR) return snow ? 'silné sněžení' : 'silný déšť';
@@ -258,6 +277,7 @@ function spellNoun(spell: Spell) {
 }
 
 const NOW_VERBS: Record<PrecipKind, string> = {
+  drizzle: 'mrholí',
   rain: 'prší',
   snow: 'sněží',
   mixed: 'prší se sněhem',
@@ -266,6 +286,7 @@ const NOW_VERBS: Record<PrecipKind, string> = {
 };
 
 const START_VERBS: Record<PrecipKind, string> = {
+  drizzle: 'mrholit',
   rain: 'pršet',
   snow: 'sněžit',
   mixed: 'pršet se sněhem',
@@ -373,7 +394,7 @@ export function rainOutlook({
   /** In time order and without overlaps; see `joinRainSteps`. */
   steps: RainStep[];
   /** What the nearest gauges measure. A dry gauge beats a forecast of rain for this moment, and a wet one beats a dry forecast. */
-  currentRain?: { state?: string } | null;
+  currentRain?: { state?: string; observedMm60?: number | null } | null;
   now: number;
   timeZone?: string;
 }): RainOutlook | null {
@@ -389,8 +410,10 @@ export function rainOutlook({
     (currentRain?.state !== 'not-raining' && stepsSayItRains(steps));
 
   if (raining) {
-    const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[stepKind(steps[0])]}`);
-    const rainingNow = { wet: true, unsure: false, nowMmPerHour: mmPerHour(steps[0]) };
+    const nowMmPerHour = Math.max(mmPerHour(steps[0]), currentRain?.observedMm60 ?? 0);
+    const kind = stepKind({ ...steps[0], mm: nowMmPerHour, minutes: 60 });
+    const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[kind]}`);
+    const rainingNow = { wet: true, unsure: false, nowMmPerHour };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
     if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
     if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, ...rainingNow };
@@ -427,8 +450,9 @@ export function currentWeatherCode({ code, temperature, rainState, outlook }: {
   rainState?: string;
   outlook: RainOutlook | null;
 }) {
+  if (code == null || !outlook) return code;
   const isMeasured = rainState != null && rainState !== 'unknown';
-  if (code == null || !outlook || isMeasured) return code;
+  if (isMeasured) return outlook.nowMmPerHour === null ? code : withIntensity(code, outlook.nowMmPerHour);
   const hour = { weatherCode: code, temperature: temperature ?? null, precipMm: outlook.nowMmPerHour ?? 0, precipProb: null };
   return hourWeatherCode(hour, outlook.nowMmPerHour !== null);
 }
