@@ -90,7 +90,7 @@ function Weather({ location }: { location: any }) {
   const hasAnswer = stage === 'ready' || isOffline
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `home` is made anew from the same parts with every render
   const view = useMemo(() => homeView(home, { latitude: Number(location.lat), now, isOutdated }), [home.updatedAt, home.clientMeta, location.lat, now, isOutdated])
-  useSkyColors(view.colors)
+  useSkyColors(view.colors, stage === 'failed')
 
   const { consensus } = home
   const values = consensus.consensus
@@ -99,10 +99,12 @@ function Weather({ location }: { location: any }) {
   const hasDetails = !view.isBlank && stage !== 'older'
   const hasFailed = stage === 'failed'
 
-  // A tap on the page drawn before React has waited for the same button to work.
+  // The page drawn before React had the same buttons. The focus stays where it was, and a tap that came too soon is done.
   useEffect(() => {
-    if (window.__earlyTap) document.querySelector<HTMLElement>(window.__earlyTap)?.click()
-    window.__earlyTap = undefined
+    const { focus, tap } = window.__early ?? {}
+    if (focus) document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true })
+    if (tap) document.querySelector<HTMLElement>(tap)?.click()
+    window.__early = undefined
   }, [])
   useEffect(() => {
     if (hasAnswer) whenIdle(() => loadRadarMap().catch(() => {}))
@@ -139,7 +141,7 @@ function Weather({ location }: { location: any }) {
                 footer={<YesterdayLine check={home.yesterday} now={now} />}
                 seriesNames={view.sourceNames}
                 sourceMeta={consensus.sources}
-                showCalculations={showFieldSources && !home.forecast}
+                showCalculations={showFieldSources && hasAnswer && !home.forecast}
               />
             </section>
             <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Aktuální podmínky">

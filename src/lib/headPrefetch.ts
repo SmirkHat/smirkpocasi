@@ -58,7 +58,7 @@ export function headPrefetchScript() {
 const slots=window.__prefetch??={};
 const read=(key)=>{try{return JSON.parse(localStorage.getItem(key))}catch{return null}};
 const start=(kind,url)=>{if(slots[kind]!==undefined)return;const response=fetch(url);response.catch(()=>{});slots[kind]={url,response,at:Date.now()}};
-const home=${JSON.stringify(apiUrl('/api/home'))};
+const home=${JSON.stringify(apiUrl('/api/home'))},geo=${JSON.stringify(apiUrl('/api/geo'))};
 const at=(l)=>home+'?lat='+(+l.lat).toFixed(3)+'&lon='+(+l.lon).toFixed(3);
 const keep=(kind)=>{const slot=slots[kind];return slot?.response.then(async(r)=>{
 if(!r.ok)return;
@@ -98,14 +98,13 @@ const permission=navigator.permissions?.query({name:'geolocation'}).catch(()=>nu
 Promise.resolve(permission).then((status)=>{
 if(status?.state==='granted')return;
 start('first',home+'?view=quick');
-return keep('first')?.then((body)=>{
+const located=keep('first')?.then((body)=>{
 const l=body?.place;
-if(!l)return void(slots.first=undefined);
-slots.geo={url:${JSON.stringify(apiUrl('/api/geo'))},response:Promise.resolve(new Response(JSON.stringify(l))),at:Date.now()};
-if(l.accuracy!=='ip'||!isFinite(l.lat)||!isFinite(l.lon))return;
-slots.first.url=at(l)+'&view=quick';
-place(l);
-window.__drawEarly?.()})
+if(!l||!isFinite(l.lat)||!isFinite(l.lon)){slots.first=undefined;return fetch(geo)}
+if(l.accuracy==='ip'){slots.first&&(slots.first.url=at(l)+'&view=quick');place(l);window.__drawEarly?.()}
+return new Response(JSON.stringify(l))});
+located?.catch(()=>{});
+if(located)slots.geo={url:geo,response:located,at:Date.now()}
 }).catch(()=>{});
 }catch{}})()`
 }

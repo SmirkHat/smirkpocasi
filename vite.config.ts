@@ -7,7 +7,7 @@ import viteReact from '@vitejs/plugin-react'
 import viteTsConfigPaths from 'vite-tsconfig-paths'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
-import { pageHead } from './pageHeadPlugin'
+import { pageHead, pageSourceHash } from './pageHeadPlugin'
 
 /** The page needs GPS and nothing else from the device, and no other site has a reason to frame it. */
 const SECURITY_HEADERS = {
@@ -66,8 +66,8 @@ export default defineConfig({
         manifestTransforms: [
           (entries) => {
             // The pages render the same skeleton for everyone, so the app opens without waiting for the
-            // server, and offline too. They change with every build because they link its files.
-            const revision = createHash('sha256').update(JSON.stringify(entries)).digest('hex').slice(0, 16)
+            // server, and offline too. They link the files of the build and hold its styles and its first script.
+            const revision = createHash('sha256').update(JSON.stringify(entries)).update(pageSourceHash()).digest('hex').slice(0, 16)
             const pages = ['/', '/radar', '/hydro', '/benchmark'].map((url) => ({ url, revision, size: 0 }))
             return { manifest: [...entries, ...pages], warnings: [] }
           },

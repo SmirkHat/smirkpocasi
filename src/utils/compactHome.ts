@@ -42,7 +42,8 @@ export function encodeForecast(days: ForecastDay[]): CompactForecast {
   }
 }
 
-function noCalculations(): HourlyCalculations {
+/** For hours whose inputs are not here: in the compact answer, and before any answer. */
+export function noCalculations(): HourlyCalculations {
   const empty = (method: 'robust-mean' | 'weighted-mean' | 'circular-mean') => ({ method, result: null, inputs: [] })
   return {
     temperature: empty('robust-mean'),

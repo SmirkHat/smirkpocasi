@@ -1,3 +1,4 @@
+import { noCalculations } from './compactHome'
 import { FORECAST_DAYS } from './forecastSeries'
 import { dayKey, type ForecastDay, type HourlyPoint } from './hourlyForecast'
 
@@ -31,8 +32,4 @@ export function blankDays(now: number, timeZone: string): ForecastDay[] {
   return [...days]
     .slice(0, FORECAST_DAYS)
     .map(([key, hours]) => ({ key, date: hours[0].time, tempMin: null, tempMax: null, precipSum: null, weatherCode: null, hours }))
-}
-
-function noCalculations(): never {
-  throw new Error('An hour without data has no calculation.')
 }

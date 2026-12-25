@@ -65,7 +65,7 @@ describe('head prefetch with a saved place', () => {
     expect(await runScript({ storage: saved, pathname: '/benchmark' })).toEqual([])
     expect(await runScript({ pathname: '/hydro' })).toEqual([])
     // A broken place is no place, as on a first visit.
-    expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual(['/api/home?view=quick'])
+    expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual(['/api/home?view=quick', '/api/geo'])
   })
 })
 
@@ -124,6 +124,14 @@ describe('head prefetch on a first visit', () => {
 
   it('spends nothing when GPS is about to answer', async () => {
     expect(await runScript({ geo, permission: 'granted' })).toEqual([])
+  })
+
+  it('has the app wait for that place instead of asking for it again', async () => {
+    void runScript({ geo })
+    await Promise.resolve()
+    await Promise.resolve()
+    const response = await takePrefetched('geo', '/api/geo')
+    expect(await response!.json()).toEqual(geo)
   })
 
   it('leaves the estimate and the first answer for the app', async () => {

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin, type Rollup } from 'vite'
@@ -12,6 +14,19 @@ const STYLES = atRoot('./src/styles.css')
 async function fontImports() {
   const styles = await readFile(STYLES, 'utf8')
   return [...styles.matchAll(/url\("\.\/([^"]+)"\)/g)].map(([, file]) => `import '${atRoot(`./src/${file}`)}'`).join('\n')
+}
+
+/**
+ * Changes with everything the HTML is made of. The list of the browser's files does not: the styles and the script of
+ * the first screen are only in the page, so a page that is kept for offline use would never learn of a fix in them.
+ */
+export function pageSourceHash() {
+  const hash = createHash('sha256')
+  const files = fs.readdirSync(atRoot('./src'), { recursive: true, encoding: 'utf8' }).filter((file) => /\.(css|tsx?|woff2)$/.test(file) && !/\.test\./.test(file))
+  for (const file of [...files.map((name) => `./src/${name.replaceAll('\\', '/')}`).sort(), './pageHeadPlugin.ts', './package-lock.json']) {
+    hash.update(file).update(fs.readFileSync(atRoot(file)))
+  }
+  return hash.digest('hex')
 }
 
 /** The components of the first screen with a tiny stand-in for React, as one plain script. */

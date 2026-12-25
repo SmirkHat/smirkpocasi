@@ -1,5 +1,6 @@
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { blankDays } from '../utils/blankDays'
 import type { ForecastDay, HourlyPoint } from '../utils/hourlyForecast'
 import { temperatureColor } from '../utils/temperatureColor'
 import ForecastExplorer from './ForecastExplorer'
@@ -32,6 +33,12 @@ function row(precipMm: number, precipProb: number) {
 it('says that the chance in the row of a day belongs to one hour', () => {
   expect(row(2, 53)).toContain('šance na srážky v jedné hodině až 53 %, srážky 2 mm')
   expect(row(0, 38)).toMatch(/šance na srážky v jedné hodině až 38 %(?!, srážky)/)
+})
+
+it('opens a day of which nothing is known yet, also with the sources shown', () => {
+  const days = blankDays(MIDNIGHT, 'Europe/Prague')
+  expect(days).toHaveLength(7)
+  for (const hour of days[0].hours) expect(hour.calculations().temperature.inputs).toEqual([])
 })
 
 const HOUR = 3_600_000

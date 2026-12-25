@@ -1,6 +1,7 @@
+import fs from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { pageHead } from '../../pageHeadPlugin'
+import { pageHead, pageSourceHash } from '../../pageHeadPlugin'
 import { firstAnswerUrl, homeUrl } from '../lib/homeRequests'
 import { MIDNIGHT } from '../server/upstreams.testing'
 import { HOME_CACHE_KEY, withClientMeta } from '../utils/homeBundles'
@@ -72,7 +73,7 @@ function answerAt(url: string, body: object | undefined) {
 /** Runs the script in a page that knows this much, and returns what it wrote and what React writes from the same. */
 function draw({ place = PRAHA, full, first, stored }: Known) {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-  const root = { innerHTML: '', addEventListener: () => undefined }
+  const root = { innerHTML: '', addEventListener: () => undefined, isConnected: true, contains: () => false }
   const colors: Record<string, string> = {}
   const window: any = {
     __earlyPlace: place,
@@ -125,4 +126,16 @@ describe('the page drawn before React', () => {
     for (const known of ['Praha', 'Načítá se předpověď', '11:00', '14:00', 'Dnes', 'Zítra', 'ne 27. 12.']) expect(html).toContain(known)
     expect(html).not.toMatch(/NaN|undefined|Neznámé počasí/)
   })
+})
+
+it('gives pages kept for offline use a new version when only the styles or this script change', () => {
+  expect(pageSourceHash()).toMatch(/^[0-9a-f]{64}$/)
+  expect(pageSourceHash()).toBe(pageSourceHash())
+  const read = fs.readFileSync
+  for (const file of ['styles.css', 'early/earlyState.ts']) {
+    const spy = vi.spyOn(fs, 'readFileSync').mockImplementation(((path: string, ...rest: []) => (String(path).endsWith(`/src/${file}`) ? 'changed' : read(path, ...rest))) as typeof read)
+    const changed = pageSourceHash()
+    spy.mockRestore()
+    expect(changed, file).not.toBe(pageSourceHash())
+  }
 })

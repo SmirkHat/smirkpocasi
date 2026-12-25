@@ -12,6 +12,8 @@ const RETIRED_KEYS = [
   'smirkpocasi:last-weather',
   'smirkpocasi:librewxr-frames-v1',
   'smirkpocasi:librewxr-frames-v2',
+  'smirkpocasi:palettes',
+  'smirkpocasi:place-theme',
   'smirkpocasi:rainviewer-frames-v7',
 ]
 

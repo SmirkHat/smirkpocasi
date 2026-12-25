@@ -11,7 +11,7 @@ const ICONS: Record<QuietLine['kind'], LucideIcon> = {
   snow: Snowflake,
   season: Thermometer,
 }
-const LINE_CLASS = 'flex items-center gap-2.5 leading-snug text-pretty text-foreground/90'
+const LINE_CLASS = 'flex items-center gap-2.5 leading-snug text-pretty'
 
 function Details({ rows = [], text, quote, credit }: QuietDetails) {
   return (

@@ -11,7 +11,8 @@ const NIGHT_INK_LIGHT = 0.45
 const css = (rgb: Rgb) => `rgb(${rgb.map(Math.round).join(' ')})`
 
 /** The variables a page is coloured with. They are the only colours that follow the weather. */
-export type SkyColors = Record<'--sky' | '--sky-ink' | '--primary' | '--ring', string>
+export const SKY_COLOR_NAMES = ['--sky', '--sky-ink', '--primary', '--ring'] as const
+export type SkyColors = Record<(typeof SKY_COLOR_NAMES)[number], string>
 
 /**
  * One flat colour for the whole top of the page: its hue is the temperature, bright by day and dark by night. The same

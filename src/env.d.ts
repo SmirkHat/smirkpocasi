@@ -33,8 +33,8 @@ interface Window {
   __earlyPlace?: any
   /** Draws the page from what is known so far, until React takes over, see src/early/main.tsx. */
   __drawEarly?: () => void
-  /** Selector of the button somebody tapped before React was there to answer. */
-  __earlyTap?: string
+  /** Selectors of what somebody focused and tapped before React was there to answer. */
+  __early?: { focus?: string; tap?: string }
 }
 
 /** Both come from pageHeadPlugin.ts and are empty in the browser. */

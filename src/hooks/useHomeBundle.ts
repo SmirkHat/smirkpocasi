@@ -104,13 +104,15 @@ async function fetchFirstAnswer(location, signal) {
 
 /**
  * What the server can say about a place at once, from the data it holds for the whole country. It bridges the seconds
- * in which the full answer collects twenty sources, and stays when that one fails.
+ * in which the full answer collects twenty sources, and stays when that one fails. It ages like any other answer, and
+ * a page that wakes up after hours asks for a new one.
  */
 function useFirstAnswer(location, key: string | null, isWanted: boolean) {
   const [answer, setAnswer] = useState<{ key: string; bundle: any } | null>(null)
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key is the position the answer is for
   const early = useMemo(() => (key ? readEarlyBundle(firstAnswerUrl(location), 'first') : null), [key])
-  const isMissing = !early && answer?.key !== key
+  const known = answer?.key === key ? answer.bundle : early
+  const isMissing = !known || bundleAge(known) >= INSTANT_MAX_AGE_MS
 
   useEffect(() => {
     if (!key || !isWanted || !isMissing) return undefined
@@ -125,7 +127,7 @@ function useFirstAnswer(location, key: string | null, isWanted: boolean) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   }, [key, isWanted, isMissing])
 
-  return early ?? (answer?.key === key ? answer.bundle : null)
+  return known
 }
 
 /**
@@ -251,18 +253,21 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const { bundle, loading, error } = visible
   const isWaiting = loading && !bundle
   const older = useMemo(() => (isWaiting && key ? readKnownBundle(locationRef.current, OLDER_MAX_AGE_MS) : null), [isWaiting, key])
-  const first = useFirstAnswer(location, key, isWaiting && !older)
-  const shown = bundle ?? older ?? first
+  const first = useFirstAnswer(location, key, !bundle && !older)
+  const standIn = older ?? (first && bundleAge(first) < OLDER_MAX_AGE_MS ? first : null)
+  const shown = bundle ?? standIn
   const fields = useMemo(() => homeFields(shown), [shown])
-  // Within five minutes the page calls data current, so one failed request more says nothing about them.
-  const isOffline = Boolean(error && bundle) && bundleAge(bundle) >= INSTANT_MAX_AGE_MS
+  const stage = stageOf({ bundle, standIn, isWaiting, hasFailed: Boolean(error) })
 
-  return { ...fields, stage: stageOf({ bundle, older, first, isWaiting, isOffline }), error, refresh }
+  return { ...fields, stage, error, refresh }
 }
 
-function stageOf({ bundle, older, first, isWaiting, isOffline }): HomeStage {
-  if (bundle) return isOffline ? 'offline' : 'ready'
-  if (older) return 'older'
-  if (first) return isWaiting ? stageOfFirst(first) : 'rough'
-  return isWaiting ? 'blank' : 'failed'
+/** Within five minutes the page calls data current, so one failed request more says nothing about them. */
+export function stageOf({ bundle, standIn, isWaiting, hasFailed }): HomeStage {
+  const isCurrent = (answer) => bundleAge(answer) < INSTANT_MAX_AGE_MS
+  if (bundle) return hasFailed && !isCurrent(bundle) ? 'offline' : 'ready'
+  if (!standIn) return isWaiting ? 'blank' : 'failed'
+  if (!isCurrent(standIn)) return isWaiting ? 'older' : 'offline'
+  const stage = stageOfFirst(standIn)
+  return stage === 'first' && !isWaiting ? 'rough' : stage
 }
