@@ -124,9 +124,15 @@ function TemperatureRange({ day, weekMin, weekSpan }: { day: DayOutlook; weekMin
           style={{ clipPath: `inset(0 ${(1 - start - width) * 100}% 0 ${start * 100}% round 999px)` }}
         />
       </span>
-      <span className="w-9 shrink-0 text-base font-semibold">
+      <span className="w-9 shrink-0 text-base leading-tight font-semibold">
         <span className="sr-only">, nejvýš </span>
         {formatDegrees(day.tempMax)}
+        {day.tempMaxError == null ? null : (
+          <span className="block text-xs font-normal text-muted-foreground">
+            <span aria-hidden="true">±{day.tempMaxError}°</span>
+            <span className="sr-only">, s chybou do {day.tempMaxError}°</span>
+          </span>
+        )}
       </span>
     </span>
   );
@@ -565,8 +571,20 @@ function rainTotalText({ total, past }: { total: number; past: number }) {
   return past >= 0.05 ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
 }
 
+/** The same numbers as in the row: 8° ±3° is "between 5° and 11°". */
+function MaximumRange({ tempMax, tempMaxError }: DayOutlook) {
+  if (tempMax == null || tempMaxError == null) return null;
+  const max = Math.round(tempMax);
+  return (
+    <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">
+      Nejvyšší teplota vyjde v 8 případech z 10 mezi {formatDegrees(max - tempMaxError)} a {formatDegrees(max + tempMaxError)}.
+    </p>
+  );
+}
+
 function DayDetail({
   day,
+  outlook,
   label,
   now,
   timeZone,
@@ -577,6 +595,7 @@ function DayDetail({
   sourceUrls,
 }: {
   day: ForecastDay;
+  outlook: DayOutlook;
   label: string;
   now: number;
   timeZone: string;
@@ -602,6 +621,7 @@ function DayDetail({
 
         <TabsPanel value="temp">
           <TempChart {...chart} />
+          <MaximumRange {...outlook} />
         </TabsPanel>
         <TabsPanel value="precip">
           <PrecipChart {...chart} />
@@ -694,6 +714,7 @@ export default function ForecastExplorer({
               >
                 <DayDetail
                   day={day}
+                  outlook={outlook}
                   label={label}
                   now={now}
                   timeZone={timeZone}

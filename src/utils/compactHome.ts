@@ -1,16 +1,19 @@
 import {
+  DEFAULT_TIME_ZONE,
   buildMergedForecastDays,
+  dayKey,
   type ForecastDay,
   type HourlyCalculations,
   type HourlyPoint,
 } from './hourlyForecast'
+import { withTemperatureErrors } from './temperatureError'
 
 const HOUR_FIELDS = ['temperature', 'precipMm', 'precipProb', 'windSpeed', 'windDirection', 'weatherCode'] as const
 const DECIMALS = 1e6
 
 type HourField = (typeof HOUR_FIELDS)[number]
 export type CompactForecast = {
-  days: Array<Pick<ForecastDay, 'key' | 'tempMin' | 'tempMax' | 'precipSum' | 'weatherCode'> & { time: number; hours: number }>
+  days: Array<Pick<ForecastDay, 'key' | 'tempMin' | 'tempMax' | 'tempMaxError' | 'precipSum' | 'weatherCode'> & { time: number; hours: number }>
   hours: { time: number[] } & Record<HourField, (number | null)[]>
 }
 
@@ -27,6 +30,7 @@ export function encodeForecast(days: ForecastDay[]): CompactForecast {
       time: day.date.getTime(),
       tempMin: shorten(day.tempMin),
       tempMax: shorten(day.tempMax),
+      tempMaxError: shorten(day.tempMaxError ?? null),
       precipSum: shorten(day.precipSum),
       weatherCode: day.weatherCode,
       hours: day.hours.length,
@@ -78,14 +82,17 @@ export function decodeForecast({ days, hours }: CompactForecast): ForecastDay[] 
 export function mergeBundleForecast({ weather, consensus }) {
   const temperature = consensus?.consensus?.temperature ?? null
   const shift = consensus?.observationBlend?.temperature?.shift ?? 0
-  return buildMergedForecastDays({
+  const timeZone = weather?.timezone ?? DEFAULT_TIME_ZONE
+  const { days, ...merged } = buildMergedForecastDays({
     hourly: weather?.hourly,
     daily: weather?.daily,
     utcOffsetSeconds: weather?.utc_offset_seconds,
-    timeZone: weather?.timezone,
+    timeZone,
     forecastSeries: consensus?.forecastSeries,
     current: temperature !== null || shift ? { temperature, shift, at: consensus.updatedAt } : undefined,
   })
+  const today = dayKey(new Date(consensus?.updatedAt ?? Date.now()), timeZone)
+  return { ...merged, days: withTemperatureErrors(days, consensus?.forecastSeries, today) }
 }
 
 /**
