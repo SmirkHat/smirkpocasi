@@ -2,12 +2,10 @@ import { Badge } from '@/components/ui/badge'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { cn } from '@/lib/utils'
 import type { BenchmarkField } from '../server/benchmark/config'
-import type { BenchmarkSource, BenchmarkStats } from '../hooks/useBenchmark'
+import type { BenchmarkSource } from '../hooks/useBenchmark'
 import {
   BASELINE_SOURCE,
   FIELD_META,
-  MIN_DAYS_FOR_RANK,
-  MIN_PAIRS_FOR_RANK,
   REFERENCE_SOURCE,
   SERIES_COLORS,
   formatCount,
@@ -18,27 +16,7 @@ import {
   formatSignedPercent,
 } from '../utils/benchmarkFormat'
 import type { Highlight } from '../utils/benchmarkFormat'
-
-function enoughData(source: BenchmarkSource, stats: BenchmarkStats) {
-  return stats.n >= MIN_PAIRS_FOR_RANK && (source.days === null || source.days >= MIN_DAYS_FOR_RANK)
-}
-
-function sortKey(field: BenchmarkField, stats: BenchmarkStats) {
-  if (field === 'rain') return -(stats.ets ?? -Infinity)
-  return stats.vsReference ?? stats.mae ?? Infinity
-}
-
-/** Sources without enough data go last, whatever their numbers happen to say so far. */
-export function rankedSources(sources: BenchmarkSource[], field: BenchmarkField, group: string) {
-  return [...sources]
-    .filter((source) => source.groups[group].n > 0)
-    .sort((a, b) => {
-      const enoughA = enoughData(a, a.groups[group])
-      const enoughB = enoughData(b, b.groups[group])
-      if (enoughA !== enoughB) return enoughA ? -1 : 1
-      return sortKey(field, a.groups[group]) - sortKey(field, b.groups[group])
-    })
-}
+import { hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
 
 function HighlightButton({ source, slot, onToggle }: { source: BenchmarkSource; slot: number | undefined; onToggle: (id: string) => void }) {
   return (
@@ -110,7 +88,7 @@ export default function BenchmarkTable({
       <TableBody>
         {ranked.map((source) => {
           const stats = source.groups[group]
-          const counted = enoughData(source, stats)
+          const counted = hasEnoughData(source, group)
           if (counted) rank += 1
           const errorCell = <TableCell className="text-right tabular-nums">{formatNumber(stats.mae, field === 'wind' ? 1 : 2)}</TableCell>
           return (
