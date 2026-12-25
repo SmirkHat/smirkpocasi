@@ -99,7 +99,8 @@ describe('compact home bundle', () => {
     const { observationBlend, ...withoutStations } = full.consensus
     const models = mergeBundleForecast({ ...full, consensus: withoutStations }).days
     const shown = decodeForecast(compact.forecast)
-    expect(temperatureAt(shown, 0) - temperatureAt(models, 0)).toBeCloseTo(1.3)
+    expect(temperatureAt(shown, 0)).toBeCloseTo(full.consensus.consensus.temperature)
+    expect(temperatureAt(shown, 1) - temperatureAt(models, 1)).toBeCloseTo(1.3 * Math.exp(-1 / 3))
     expect(temperatureAt(shown, 24)).toBeCloseTo(temperatureAt(models, 24))
   })
 

@@ -50,6 +50,8 @@ export type HourlyCalculation = {
   result: number | null;
   /** Part of `result` that comes from what stations measure right now, not from the inputs. */
   observedShift?: number;
+  /** The result is for this moment, the inputs are for the start of the hour. */
+  isCurrent?: boolean;
   inputs: HourlyCalculationInput[];
 };
 
@@ -81,8 +83,8 @@ type ForecastSeries = {
   data: any;
 };
 
-/** How far stations have just moved the current temperature away from the models, and when. */
-export type ObservedShift = { shift: number; at: string | number | Date };
+/** The current temperature, when it was valid, and how far stations moved it away from the models. */
+export type CurrentTemperature = { temperature?: number | null; shift: number; at: string | number | Date };
 
 type WeightedSourceValue = { value: number; weight: number; source: string };
 
@@ -355,22 +357,43 @@ function speedWeightedDirections(row: MutableHour) {
 const OBSERVATION_FADE_HOURS = 3;
 const OBSERVATION_REACH_HOURS = 12;
 
-function observedShiftAt(time: Date, observed?: ObservedShift) {
-  if (!observed) return 0;
-  const hoursAhead = (time.getTime() - new Date(observed.at).getTime()) / MS_PER_HOUR;
-  if (!(hoursAhead >= 0 && hoursAhead <= OBSERVATION_REACH_HOURS)) return 0;
-  return observed.shift * Math.exp(-hoursAhead / OBSERVATION_FADE_HOURS);
+function hoursFrom(moment: CurrentTemperature['at'], time: Date) {
+  return (time.getTime() - new Date(moment).getTime()) / MS_PER_HOUR;
 }
 
-function temperatureCalculation(row: MutableHour, observedShift: number): HourlyCalculation {
+function observedShiftAt(time: Date, now?: CurrentTemperature) {
+  if (!now) return 0;
+  const hoursAhead = hoursFrom(now.at, time);
+  if (!(hoursAhead > -1 && hoursAhead <= OBSERVATION_REACH_HOURS)) return 0;
+  return now.shift * Math.exp(-Math.max(0, hoursAhead) / OBSERVATION_FADE_HOURS);
+}
+
+/**
+ * The hour in progress carries the temperature the page shows as current. Its own start may be an hour old, and
+ * next to the current number it would look like a contradiction. Hours that are over stay as the models had them.
+ */
+function currentIn(row: MutableHour, now?: CurrentTemperature) {
+  if (!now || now.temperature == null) return null;
+  const hoursAhead = hoursFrom(now.at, row.time);
+  return hoursAhead > -1 && hoursAhead <= 0 ? now.temperature : null;
+}
+
+function temperatureCalculation(row: MutableHour, now?: CurrentTemperature): HourlyCalculation {
   const calculation = robustCalculation(row.temps, ROBUST_FIELD.temperature);
-  if (!observedShift || calculation.result === null) return calculation;
-  return { ...calculation, result: calculation.result + observedShift, observedShift };
+  if (calculation.result === null) return calculation;
+  const observedShift = observedShiftAt(row.time, now);
+  const current = currentIn(row, now);
+  return {
+    ...calculation,
+    result: current ?? calculation.result + observedShift,
+    ...(observedShift && { observedShift }),
+    ...(current !== null && { isCurrent: true }),
+  };
 }
 
-function hourCalculations(row: MutableHour, observedShift: number): HourlyCalculations {
+function hourCalculations(row: MutableHour, now?: CurrentTemperature): HourlyCalculations {
   return {
-    temperature: temperatureCalculation(row, observedShift),
+    temperature: temperatureCalculation(row, now),
     precipMm: robustCalculation(row.precips, ROBUST_FIELD.precipitation),
     precipProb: robustCalculation(row.precipProbs, ROBUST_FIELD.precipitationProbability),
     windSpeed: robustCalculation(row.winds, ROBUST_FIELD.windSpeed),
@@ -416,15 +439,14 @@ export function dayWeatherCode(hours: HourlyPoint[], timeZone: string) {
   return weatherCodeFor(codes, rain >= WET_DAY_MM);
 }
 
-function finalizeHour(row: MutableHour, timeZone: string, observed?: ObservedShift): HourlyPoint {
-  const observedShift = observedShiftAt(row.time, observed);
+function finalizeHour(row: MutableHour, timeZone: string, now?: CurrentTemperature): HourlyPoint {
   const modelTemperature = robustAggregate(row.temps, ROBUST_FIELD.temperature);
   const precipMm = robustAggregate(row.precips, ROBUST_FIELD.precipitation);
   return {
     key: row.time.toISOString(),
     dayKey: dayKey(row.time, timeZone),
     time: row.time,
-    temperature: modelTemperature === null ? null : modelTemperature + observedShift,
+    temperature: modelTemperature === null ? null : (currentIn(row, now) ?? modelTemperature + observedShiftAt(row.time, now)),
     precipMm,
     precipProb: robustAggregate(row.precipProbs, ROBUST_FIELD.precipitationProbability),
     windSpeed: robustAggregate(row.winds, ROBUST_FIELD.windSpeed),
@@ -435,13 +457,13 @@ function finalizeHour(row: MutableHour, timeZone: string, observed?: ObservedShi
     weatherCode: precipMm === null ? weatherCodeConsensus(row.codes) : weatherCodeFor(row.codes, precipMm >= WET_HOUR_MM),
     sources: [...row.sources],
     // Built on request: most visitors never open the calculation view.
-    calculations: () => hourCalculations(row, observedShift),
+    calculations: () => hourCalculations(row, now),
   };
 }
 
-function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE, observed?: ObservedShift): HourlyPoint[] {
+function finalizeHours(map: HourMap, timeZone = DEFAULT_TIME_ZONE, now?: CurrentTemperature): HourlyPoint[] {
   return [...map.values()]
-    .map((row) => finalizeHour(row, timeZone, observed))
+    .map((row) => finalizeHour(row, timeZone, now))
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 }
 
@@ -512,7 +534,7 @@ export function buildMergedForecastDays({
   forecastSeries = [],
   utcOffsetSeconds,
   timeZone = DEFAULT_TIME_ZONE,
-  observed,
+  current,
 }: {
   hourly?: any;
   daily?: any;
@@ -521,7 +543,7 @@ export function buildMergedForecastDays({
   utcOffsetSeconds?: number;
   /** Zone whose midnight splits the days. */
   timeZone?: string;
-  observed?: ObservedShift;
+  current?: CurrentTemperature;
 }): { days: ForecastDay[]; sourcesUsed: string[]; sourceNames: Record<string, string> } {
   const map: HourMap = new Map();
   const sourceNames: Record<string, string> = { openmeteo: 'Open-Meteo' };
@@ -537,7 +559,7 @@ export function buildMergedForecastDays({
     ingestSeries(map, series);
   }
 
-  const hours = finalizeHours(map, timeZone, observed);
+  const hours = finalizeHours(map, timeZone, current);
   const days = buildDaysFromHours(hours, timeZone, daily);
   const sourcesUsed = [...new Set(hours.flatMap((hour) => hour.sources))];
 

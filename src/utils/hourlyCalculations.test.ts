@@ -124,7 +124,7 @@ describe('what stations measure now', () => {
       data: { time: hours.map((hour) => `2026-10-30T${hour}:00`), temperature_2m: hours.map(() => 10) },
     },
   ]
-  const merged = buildMergedForecastDays({ forecastSeries, observed: { shift: 1, at } }).days[0].hours
+  const merged = buildMergedForecastDays({ forecastSeries, current: { shift: 1, at } }).days[0].hours
 
   it('fades out of the forecast within hours and never touches the past', () => {
     const [past, now, inThreeHours, tonight] = merged.map((hour) => hour.temperature as number)
@@ -138,6 +138,33 @@ describe('what stations measure now', () => {
     const calculation = merged[1].calculations().temperature
     expect(calculation.observedShift).toBeCloseTo(1)
     expect(calculation.result).toBe(merged[1].temperature)
+  })
+})
+
+describe('the hour in progress', () => {
+  // Brno on 25 December 2026 at 0:52: the hero said 3.7 °C and the strip under it 4.8, 3.7, 3.6.
+  const models = { id: 'model', name: 'model', weight: 1, kind: 'openmeteo', data: {
+    time: ['2026-12-24T23:00', '2026-12-25T00:00', '2026-12-25T01:00', '2026-12-25T02:00'],
+    temperature_2m: [5, 4.8, 4.7, 4.29],
+  } }
+  const current = { temperature: 3.7, shift: -1.01, at: '2026-12-24T23:52:00Z' }
+  const hoursWith = (now?: typeof current) =>
+    buildMergedForecastDays({ forecastSeries: [models], current: now }).days.flatMap((day) => day.hours)
+  const shown = (hours: ReturnType<typeof hoursWith>) => hours.map((hour) => hour.temperature!.toFixed(1))
+
+  it('shows the current temperature, and the hour before it stays as it was', () => {
+    expect(shown(hoursWith())).toEqual(['5.0', '4.8', '4.7', '4.3'])
+    expect(shown(hoursWith(current))).toEqual(['5.0', '3.7', '3.7', '3.6'])
+  })
+
+  it('shows it without any station as well', () => {
+    expect(shown(hoursWith({ ...current, shift: 0 }))).toEqual(['5.0', '3.7', '4.7', '4.3'])
+  })
+
+  it('says in the calculation that the number is for this moment', () => {
+    const [, now, next] = hoursWith(current).map((hour) => hour.calculations().temperature)
+    expect(now).toMatchObject({ result: 3.7, observedShift: -1.01, isCurrent: true })
+    expect(next.isCurrent).toBeUndefined()
   })
 })
 

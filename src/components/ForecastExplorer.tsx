@@ -223,6 +223,7 @@ function ForecastCalculationSection({
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
         {calculationMethodLabel[calculation.method]}
         {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
+        {calculation.isCurrent ? ', přepočteno na tuto chvíli' : null}
       </p>
       <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
         {calculation.inputs.map((input, index) => (
