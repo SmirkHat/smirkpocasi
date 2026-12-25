@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { HiCheckCircle, HiMagnifyingGlass, HiMapPin, HiStar, HiTrash, HiXMark } from 'react-icons/hi2'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -73,6 +73,7 @@ export default function LocationPickerDialog({
   const [orderBefore, setOrderBefore] = useState<WeatherLocation[] | null>(null)
   const [restored, setRestored] = useState<string | null>(null)
   const listed = orderBefore ?? favorites
+  const searchRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
@@ -155,7 +156,13 @@ export default function LocationPickerDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPopup className="max-w-3xl sm:max-w-3xl" bottomStickOnMobile>
+      <DialogPopup
+        className="max-w-3xl sm:max-w-3xl"
+        bottomStickOnMobile
+        // On a phone the keyboard would cover the saved places, which most visits are after. Not `autoFocus`: it takes the
+        // focus before the dialog notes where to give it back.
+        initialFocus={window.matchMedia('(pointer: fine)').matches ? searchRef : undefined}
+      >
         <DialogHeader className="pe-12">
           <DialogTitle>Výběr místa</DialogTitle>
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -198,8 +205,7 @@ export default function LocationPickerDialog({
                 aria-expanded={results.length > 0}
                 aria-label="Hledat město nebo adresu"
                 autoComplete="off"
-                // On a phone the keyboard would cover the saved places, which most visits are after.
-                autoFocus={window.matchMedia('(pointer: fine)').matches}
+                ref={searchRef}
                 placeholder="Hledat město, obec nebo adresu…"
                 role="combobox"
                 value={query}
