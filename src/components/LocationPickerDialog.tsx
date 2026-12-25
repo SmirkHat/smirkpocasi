@@ -19,6 +19,7 @@ import { useMeteostatHistory } from '../hooks/useMeteostatHistory'
 import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
 import { hapticLight, hapticMedium } from '../utils/haptics'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 
 const MeteostatHistoryChart = lazy(() => import('./charts/MeteostatHistoryChart'))
 
@@ -107,15 +108,14 @@ export default function LocationPickerDialog({
       setError(null)
       fetch(apiUrl(`/api/geocode?q=${encodeURIComponent(trimmedQuery)}`), { signal: controller.signal })
         .then(async (response) => {
-          const payload = await response.json().catch(() => null)
-          if (!response.ok) throw new Error(payload?.error || 'Hledání míst se nepodařilo.')
-          return payload
+          if (!response.ok) throw badAnswer(response)
+          return response.json()
         })
         .then((items) => setResults(Array.isArray(items) ? items : []))
         .catch((searchError) => {
           if (searchError.name !== 'AbortError') {
             setResults([])
-            setError(searchError.message)
+            setError(failureMessage(searchError))
           }
         })
         .finally(() => {
@@ -237,7 +237,7 @@ export default function LocationPickerDialog({
 
           {error ? (
             <Alert variant="error">
-              <AlertDescription>{error}</AlertDescription>
+              <AlertDescription>Hledání míst se nepodařilo. {error}</AlertDescription>
             </Alert>
           ) : null}
 

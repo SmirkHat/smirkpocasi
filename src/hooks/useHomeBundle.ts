@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
@@ -70,11 +71,6 @@ const emptyConsensus = () => ({
   precipitationGroups: null,
 })
 
-/** Browsers report a lost connection in English and only as "Failed to fetch". */
-function failureMessage(error) {
-  return error instanceof TypeError ? 'Server není dostupný, nejspíš chybí připojení k internetu.' : error.message
-}
-
 async function requestHome(url, signal) {
   const started = takePrefetched('home', url)
   const prefetched = started && (await untilAborted(started.catch(() => null), signal))
@@ -83,10 +79,7 @@ async function requestHome(url, signal) {
 
 async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
   const response = await requestHome(homeUrl(location, withSources, isFollowUp), signal)
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
-  }
+  if (!response.ok) throw badAnswer(response)
   const payload = await untilAborted(response.json(), signal)
   return withClientMeta(payload, response.headers)
 }

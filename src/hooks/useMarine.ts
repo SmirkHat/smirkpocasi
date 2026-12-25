@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
 const CACHE_KEY = 'smirkpocasi:last-marine-v3'
@@ -50,7 +51,7 @@ export function useMarine(location: any = null, limit = 16) {
 
     fetch(apiUrl(`/api/marine?${params}`), { signal: controller.signal })
       .then((response) => {
-        if (!response.ok) throw new Error('Teplotu moře se nepodařilo načíst.')
+        if (!response.ok) throw badAnswer(response)
         return response.json()
       })
       .then((payload) => {
@@ -60,7 +61,7 @@ export function useMarine(location: any = null, limit = 16) {
       })
       .catch((fetchError) => {
         if (fetchError.name === 'AbortError') return
-        setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: fetchError.message })
+        setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
       })
 
     return () => controller.abort()

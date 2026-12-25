@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiUrl } from '@/lib/apiBase'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import type { benchmarkReport, targetReport } from '../server/benchmark/report'
 import type { BenchmarkDataset, BenchmarkField } from '../server/benchmark/config'
 
@@ -20,13 +21,13 @@ function useApiJson<T>(path: string | null) {
     setState((previous) => ({ ...previous, loading: true, error: null }))
     fetch(apiUrl(path), { signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error(`Server odpověděl ${response.status}.`)
+        if (!response.ok) throw badAnswer(response)
         return (await response.json()) as T
       })
       .then((data) => setState({ data, loading: false, error: null }))
       .catch((error: Error) => {
         if (error.name === 'AbortError') return
-        setState({ data: null, loading: false, error: error.message })
+        setState({ data: null, loading: false, error: failureMessage(error) })
       })
     return () => controller.abort()
   }, [path])

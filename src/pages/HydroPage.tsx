@@ -59,7 +59,7 @@ function Rivers({ location, stations, loading, error, attribution }: {
       <Empty className="py-10">
         <EmptyHeader>
           <EmptyTitle>Stavy řek teď chybí</EmptyTitle>
-          <EmptyDescription>{error ?? 'V okolí není žádná měřicí stanice.'} Nové načtení proběhne při dalším otevření stránky.</EmptyDescription>
+          <EmptyDescription>{error ? `${error} Další pokus proběhne sám.` : 'V okolí není žádná měřicí stanice.'}</EmptyDescription>
         </EmptyHeader>
       </Empty>
     )

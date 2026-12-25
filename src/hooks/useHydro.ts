@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
 const CACHE_KEY = 'smirkpocasi:last-hydro-v9'
@@ -60,7 +61,7 @@ export function useHydro(limit = 20, location: any = null, query = '') {
 
       fetch(apiUrl(`/api/hydro?${params}`), { signal: controller.signal })
         .then((response) => {
-          if (!response.ok) throw new Error('Hydrologická data se nepodařilo načíst.')
+          if (!response.ok) throw badAnswer(response)
           return response.json()
         })
         .then((hydro) => {
@@ -75,7 +76,7 @@ export function useHydro(limit = 20, location: any = null, query = '') {
             key,
             data: !query ? readCache(key, OFFLINE_MAX_AGE_MS) : null,
             loading: false,
-            error: fetchError.message,
+            error: failureMessage(fetchError),
           })
         })
     }
