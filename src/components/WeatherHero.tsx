@@ -8,7 +8,7 @@ import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { NextHoursSkeleton } from './NextHours';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
-import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
+import { formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy';
 import type { RainOutlook } from '../utils/rainOutlook';
 import { HERO_IMAGE_SIZES, heroImageSources } from '../utils/wikimediaThumb';
@@ -303,14 +303,14 @@ export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources
  * component for every state of the page: a hero of its own for each would take the place name away in the moment when
  * the closing dialog gives the keyboard focus back to it.
  */
-export default function WeatherHero({ location, image, credit, state, staleSince = null, current, children }: {
+export default function WeatherHero({ location, image, credit, state, staleNote = null, current, children }: {
   /** Null until the saved place has been read. */
   location?: any
   image?: any
   credit?: string | null
   state: 'loading' | 'failed' | 'ready'
-  /** Set when the last request failed and these are saved numbers. */
-  staleSince?: string | null
+  /** Set when the last request failed: what these saved numbers are and when they were made. */
+  staleNote?: string | null
   /** Under the place name, over the photo. */
   current?: ReactNode
   children?: ReactNode
@@ -327,7 +327,7 @@ export default function WeatherHero({ location, image, credit, state, staleSince
         <div className={PHOTO_TEXT_CLASS}>
           {location ? (
             <PlaceName placeName={placeName}>
-              {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
+              {staleNote ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">{staleNote}</Badge> : null}
               {precisionLabel ? (
                 <span className="shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white/90">
                   {precisionLabel}

@@ -32,10 +32,11 @@ import { useWeatherStore } from '../store/weatherStore'
 import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
 import { firstDailyValue } from '../utils/forecast'
-import { hourOfDay } from '../utils/formatters'
+import { formatClock, hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
+import { momentOf, temperatureAt, withTemperatureAt } from '../utils/olderForecast'
 import { rainNowcast } from '../utils/rainNowcast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
@@ -58,6 +59,18 @@ function photoCredit(image) {
 function WhenNearViewport({ children }: { children: ReactNode }) {
   const [ref, near] = useNearViewport()
   return <div ref={ref} className="h-full min-h-48">{near ? children : null}</div>
+}
+
+/** What a bundle that is no longer current still says about this moment: its forecast, with the time it is from. */
+function olderForecast(bundle, days, now) {
+  if (!bundle) return null
+  const moment = momentOf(bundle, now)
+  const temperature = temperatureAt(days.flatMap((day) => day.hours), moment)
+  if (temperature === null) return null
+  return {
+    temperature,
+    days: withTemperatureAt(days, moment, temperature),
+  }
 }
 
 /** `location` stays null until the weather is on screen: the map must not slow the first numbers down. */
@@ -116,25 +129,32 @@ export default function HomePage() {
   const daily = weatherData?.daily
   const consensus = home.consensus
   const consensusValues = consensus?.consensus
-  const measured = consensusValues ? measuredNote(consensus.temperatureMeasurement) : null
-  const fieldSources = showFieldSources ? consensus?.fieldSources : null
+  // Without a connection the last answer stays, for up to twelve hours. Its forecast does describe this moment, what was
+  // measured or calculated for a moment hours ago does not.
+  const isOutdated = home.offline
+  const measured = consensusValues && !isOutdated ? measuredNote(consensus.temperatureMeasurement) : null
+  const currentRain = isOutdated ? null : consensus?.currentRain
+  const fieldSources = showFieldSources && !isOutdated ? consensus?.fieldSources : null
   const showPageSkeleton = home.loading && !home.weather
   const nothingLoaded = Boolean(home.error && !home.weather)
   // Once shown, the map stays: a refresh after a longer pause must not reset its zoom and frame.
   const [mapAllowed, setMapAllowed] = useState(false)
   if (!showPageSkeleton && !mapAllowed) setMapAllowed(true)
+  const { forecast, weather, consensus: forecastInputs, updatedAt, clientMeta } = home
+  const timeZone = weather?.timezone || DEFAULT_TIME_ZONE
+  const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
+    () =>
+      forecast ? { days: decodeForecast(forecast), sourceNames: undefined } : mergeBundleForecast({ weather, consensus: forecastInputs }),
+    [forecast, weather, forecastInputs],
+  )
+  const older = useMemo(
+    () => (isOutdated ? olderForecast({ updatedAt, clientMeta }, allDays, now) : null),
+    [isOutdated, updatedAt, clientMeta, allDays, now],
+  )
+  const modelDays = useMemo(() => daysFromToday(older?.days ?? allDays, timeZone, now), [older, allDays, timeZone, now])
   // The hero comes first, everything under it one paint later.
   const showDetailsSkeleton = !useAfterPaint(!showPageSkeleton)
 
-  const timeZone = weatherData?.timezone || DEFAULT_TIME_ZONE
-  const { days: allDays, sourceNames: forecastSourceNames } = useMemo(
-    () =>
-      home.forecast
-        ? { days: decodeForecast(home.forecast), sourceNames: undefined }
-        : mergeBundleForecast({ weather: home.weather, consensus: home.consensus }),
-    [home.forecast, home.weather, home.consensus],
-  )
-  const modelDays = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
   const nowcast = useMemo(
     () => rainNowcast(home.radarRain, modelDays.flatMap((day) => day.hours), now),
     [home.radarRain, modelDays, now],
@@ -144,22 +164,22 @@ export default function HomePage() {
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
   const outlook = useMemo(
-    () => rainOutlook({ steps, currentRain: consensus?.currentRain, now, timeZone }),
-    [steps, consensus?.currentRain, now, timeZone],
+    () => rainOutlook({ steps, currentRain, now, timeZone }),
+    [steps, currentRain, now, timeZone],
   )
 
   // The consensus keeps Prague time, the weather block the time of the place.
-  const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
-  const sunset = toLocalDayMinutes(firstDailyValue(daily, 'sunset')) ?? consensusValues?.sunset ?? null
+  const sunrise = toLocalDayMinutes(firstDailyValue(weather?.daily, 'sunrise')) ?? consensusValues?.sunrise ?? null
+  const sunset = toLocalDayMinutes(firstDailyValue(weather?.daily, 'sunset')) ?? consensusValues?.sunset ?? null
   const weatherCode = currentWeatherCode({
-    code: consensusValues?.weatherCode ?? current?.weathercode,
-    temperature: consensusValues?.temperature,
-    rainState: consensus?.currentRain?.state,
+    code: older ? upcomingHours(hours, now)[0]?.weatherCode : (consensusValues?.weatherCode ?? current?.weathercode),
+    temperature: older ? older.temperature : consensusValues?.temperature,
+    rainState: currentRain?.state,
     outlook,
   })
-  const temperature = consensusValues?.temperature ?? current?.temperature_2m
-  const apparentTemperature = consensusValues?.apparentTemperature ?? current?.apparent_temperature
-  const feelsLike = temperature == null || Math.round(apparentTemperature) === Math.round(temperature) ? null : apparentTemperature
+  const temperature = older ? older.temperature : (consensusValues?.temperature ?? current?.temperature_2m)
+  const apparentTemperature = older ? null : (consensusValues?.apparentTemperature ?? current?.apparent_temperature)
+  const feelsLike = temperature == null || apparentTemperature == null || Math.round(apparentTemperature) === Math.round(temperature) ? null : apparentTemperature
   const { label, Icon } = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
@@ -173,13 +193,13 @@ export default function HomePage() {
     <AppPage
       hero={
         <>
-          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} isMissing={home.warningsMissing} />
+          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings.filter((warning) => !(Date.parse(warning.expires) <= now))} isMissing={home.warningsMissing} />
           <WeatherHero
             location={readyLocation}
             image={placeImage}
             credit={photoCredit(placeImage)}
             state={showPageSkeleton ? 'loading' : nothingLoaded ? 'failed' : 'ready'}
-            staleSince={home.offline ? home.updatedAt : null}
+            staleNote={home.offline ? `${older ? 'Předpověď' : 'Data'} z ${formatClock(home.updatedAt)}` : null}
             current={
               showPageSkeleton ? (
                 <CurrentWeatherSkeleton isEarly={!readyLocation} />
@@ -241,9 +261,10 @@ export default function HomePage() {
               <CurrentDetailsSkeleton />
             ) : (
               <CurrentDetails
+                title={isOutdated ? `Podrobnosti z ${formatClock(home.updatedAt)}` : undefined}
                 weather={home.weather}
                 consensusValues={consensusValues}
-                currentRain={consensus?.currentRain}
+                currentRain={currentRain}
                 rainToday={dayRainTotal(days[0], now)}
                 aqi={home.aqi}
                 fieldSources={fieldSources}
