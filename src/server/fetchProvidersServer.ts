@@ -338,10 +338,13 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
   const answeredWith = (stationIds: Set<string>) => () =>
     hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null, stationIds)
+  // Five ČHMÚ thermometers carry most of the shown temperature: arriving after the first answer they moved it by more
+  // than 1 °C in one case out of ten. So even in an outage elsewhere the answer waits until ČHMÚ has answered or failed.
+  const chmi = enabled.findIndex((provider) => provider.id === 'chmi')
   const stages = [
     { afterMs: SOFT_DEADLINE_MS, ready: answeredWith(OBSERVATION_SOURCE_IDS) },
     { afterMs: PERSONAL_STATION_DEADLINE_MS, ready: answeredWith(NATIONAL_STATION_IDS) },
-    { afterMs: OUTAGE_DEADLINE_MS, ready: hasQuorum },
+    { afterMs: OUTAGE_DEADLINE_MS, ready: () => hasQuorum() && settled[chmi] !== null },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
   return { ...buildResult(settled, Date.now(), await radar), partial: settled.includes(null) }
