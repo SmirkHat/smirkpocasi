@@ -7,6 +7,16 @@ export const RADAR_SOURCE_NAMES: Record<RadarSource, string> = {
   rainviewer: 'RainViewer',
 }
 
+/**
+ * What each source is good for: LibreWXR joins the radars of the world and looks ahead, ČHMÚ is the most detailed
+ * over Czechia, RainViewer only measures and steps in when the others fail.
+ */
+export const RADAR_SOURCE_PURPOSES: Record<RadarSource, { label: string; hint: string }> = {
+  librewxr: { label: 'Svět', hint: 'Radary z celého světa i s výhledem, LibreWXR' },
+  chmi: { label: 'Česko', hint: 'Nejpodrobnější nad Českem, ČHMÚ' },
+  rainviewer: { label: 'Záložní', hint: 'Jen naměřené srážky, RainViewer' },
+}
+
 export const RADAR_CATALOG_PATHS: Record<RadarSource, string> = {
   librewxr: '/api/librewxr',
   chmi: '/api/chmi-radar?action=frames',

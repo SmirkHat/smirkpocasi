@@ -8,7 +8,7 @@ import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer';
-import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES } from '../config/radar';
+import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES, RADAR_SOURCE_PURPOSES } from '../config/radar';
 import { knownTimeZone } from '../hooks/useHomeBundle';
 import { useNow } from '../hooks/useNow';
 import { useRadarEstimate, useRadarFrames, useRadarPlayback } from '../hooks/useRadar';
@@ -112,7 +112,7 @@ function LocationMarker({ position, label, interactive }) {
 }
 
 function statusLabel(frame, status, now) {
-  if (status === 'loading') return 'načítám…';
+  if (status === 'loading') return 'načítání…';
   if (status === 'failed') return 'nenačteno';
   return frameAgeLabel(frame, now);
 }
@@ -212,7 +212,7 @@ const EVERYTHING_LOADING = { statuses: {}, snow: false };
 /** Without `fullscreen` it is a preview: a still map with a time slider, so a thumb scrolling the page is not caught by it. */
 export default function RadarMap({ location, fullscreen = false }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker);
-  const placeName = formatPlaceName(location?.name) || location?.name || 'Lokace';
+  const placeName = formatPlaceName(location?.name) || location?.name || 'Vybrané místo';
   const lat = location?.lat || 50.0755;
   const lon = location?.lon || 14.4378;
   const center = useMemo((): [number, number] => [lat, lon], [lat, lon]);
@@ -262,6 +262,50 @@ export default function RadarMap({ location, fullscreen = false }) {
     select(next);
   };
 
+  // At the bottom, next to the time: a thumb holding the phone does not reach the top of the map.
+  const choices = (
+    <div className="flex items-center justify-between gap-2">
+      <Tabs
+        value={source}
+        onValueChange={(next) => {
+          if (!available[next]) return;
+          setPlaying(false);
+          select(observationIndex);
+          setRadar(null);
+          setWanted(next);
+          rememberSource(next);
+          retry();
+        }}
+      >
+        <TabsList className="border border-border bg-background shadow-xs" aria-label="Zdroj radaru">
+          {RADAR_SOURCES.map((name) => (
+            <TabsTab
+              key={name}
+              value={name}
+              disabled={!available[name]}
+              title={available[name] ? RADAR_SOURCE_PURPOSES[name].hint : 'Radary ČHMÚ vidí jen Česko a nejbližší okolí'}
+              className="h-10 data-disabled:pointer-events-auto data-disabled:cursor-not-allowed sm:h-9"
+            >
+              {RADAR_SOURCE_PURPOSES[name].label}
+            </TabsTab>
+          ))}
+        </TabsList>
+      </Tabs>
+      <Button
+        type="button"
+        variant="secondary"
+        size="xl"
+        className="min-w-0 shrink border border-border bg-background px-3 text-base shadow-xs"
+        onClick={openLocationPicker}
+        aria-haspopup="dialog"
+        aria-label={`Změnit místo: ${placeName}`}
+      >
+        <MapPin aria-hidden="true" />
+        <span className="truncate">{placeName}</span>
+      </Button>
+    </div>
+  );
+
   const map = (
     <div className={cn('relative h-full w-full bg-[#0b0f14]', fullscreen && 'radar-fullscreen min-h-0 flex-1')}>
       <MapContainer
@@ -300,64 +344,13 @@ export default function RadarMap({ location, fullscreen = false }) {
         <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} interactive={fullscreen} />
       </MapContainer>
 
-      {fullscreen ? (
-        <div className="absolute top-3 right-3 z-5">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="max-w-[12rem] border border-border bg-background shadow-xs"
-            onClick={openLocationPicker}
-            aria-haspopup="dialog"
-            aria-label={`Změnit lokaci · ${placeName}`}
-          >
-            <MapPin aria-hidden="true" />
-            <span className="truncate">{placeName}</span>
-          </Button>
-        </div>
-      ) : null}
-
-      {fullscreen ? (
-        <div className="absolute top-3 left-3 z-5">
-          <Tabs
-            value={source}
-            onValueChange={(next) => {
-              if (!available[next]) return;
-              setPlaying(false);
-              select(observationIndex);
-              setRadar(null);
-              setWanted(next);
-              rememberSource(next);
-              retry();
-            }}
-          >
-            <TabsList
-              variant="default"
-              className="border border-border bg-background shadow-xs"
-              aria-label="Zdroj radaru"
-            >
-              {RADAR_SOURCES.map((name) => (
-                <TabsTab
-                  key={name}
-                  value={name}
-                  disabled={!available[name]}
-                  title={available[name] ? undefined : 'Radary ČHMÚ vidí jen Česko a nejbližší okolí'}
-                  className="data-disabled:pointer-events-auto data-disabled:cursor-not-allowed"
-                >
-                  {RADAR_SOURCE_NAMES[name]}
-                </TabsTab>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-      ) : null}
-
-      {activeFrame ? (
-        <div className="absolute inset-x-3 bottom-3 z-5 flex flex-col gap-2">
+      <div className="absolute inset-x-3 bottom-3 z-5 mx-auto flex max-w-3xl flex-col gap-2">
+        {fullscreen ? choices : null}
+        {activeFrame ? (
           <div className="rounded-lg border border-border bg-background px-2.5 py-2 shadow-xs">
             {replaced ? (
               <p className="pb-1 text-xs text-muted-foreground" role="status">
-                {RADAR_SOURCE_NAMES[wanted]} teď neodpovídá, tohle je radar {RADAR_SOURCE_NAMES[source]}.
+                {RADAR_SOURCE_PURPOSES[wanted].label} ({RADAR_SOURCE_NAMES[wanted]}) teď neodpovídá, zobrazeno je {RADAR_SOURCE_PURPOSES[source].label} ({RADAR_SOURCE_NAMES[source]}).
               </p>
             ) : null}
             {statuses[index] === 'failed' ? (
@@ -419,14 +412,14 @@ export default function RadarMap({ location, fullscreen = false }) {
             </div>
           </div>
 
-          {fullscreen ? <RadarLegend source={source} snow={progress.snow} className="*:bg-background/85 *:px-1.5" /> : null}
-        </div>
-      ) : (
-        // Without this an empty map reads as "no rain anywhere".
-        <p className="absolute inset-x-3 bottom-3 z-5 rounded-lg border border-border bg-background px-3 py-2 text-sm" role="status">
-          {failed ? 'Snímky radaru se nepodařilo načíst. Mapa teď srážky neukazuje.' : 'Načítám snímky radaru…'}
-        </p>
-      )}
+        ) : (
+          // Without this an empty map reads as "no rain anywhere".
+          <p className="rounded-lg border border-border bg-background px-3 py-2 text-sm" role="status">
+            {failed ? 'Snímky radaru se nepodařilo načíst. Mapa teď srážky neukazuje.' : 'Načítání snímků radaru…'}
+          </p>
+        )}
+        {fullscreen ? <RadarLegend source={source} snow={progress.snow} className="*:bg-background/85 *:px-1.5" /> : null}
+      </div>
     </div>
   );
 
