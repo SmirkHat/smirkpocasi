@@ -24,10 +24,17 @@ const models = (hour: number) => 8 - 0.4 * (hour - 10)
 const MEASURED = 6.6
 
 const MAP_ONLY = 'Teplotu upřesňuje 5 stanic z okolí, nejbližší do 1 km, poslední měření 10:30.'
+const WITHOUT_CLOSEST = 'Teplotu upřesňují 4 stanice z okolí, nejbližší 3 km, poslední měření 10:30.'
 const OPEN_DATA_ONLY = 'Teplotu upřesňuje 1 stanice z okolí, vzdálená do 1 km, poslední měření 10:20.'
 const NOTHING = 'Teplota je jen z předpovědních modelů, čerstvé měření z okolí chybí.'
 
 const freshMap = chmiMap(NOW, 22, MEASURED)
+/** The closest thermometer stands in the sun, 5 °C above the four behind it. */
+const mapWithSunnyStation = async (element: string) => {
+  const file = await freshMap(element).json()
+  if (element === 'T') file.features[0].properties.value = String(MEASURED + 5).replace('.', ',')
+  return Response.json(file)
+}
 const freshOpenData = () => chmiOpenData(NOW, 32, MEASURED)
 const html = () => new Response('<!doctype html><title>Údržba</title>', { headers: { 'Content-Type': 'text/html' } })
 const down = () => new Response('', { status: 502 })
@@ -57,6 +64,7 @@ describe('the current temperature on the page', () => {
   it.each<[string, Partial<World>, string]>([
     ['the station map works', { chmiMap: freshMap, chmiOpenData: freshOpenData }, MAP_ONLY],
     ['the map works and the open data are down', { chmiMap: freshMap, chmiOpenData: down }, MAP_ONLY],
+    ['the closest station is broken', { chmiMap: mapWithSunnyStation, chmiOpenData: freshOpenData }, WITHOUT_CLOSEST],
     ['the map is down', { chmiMap: down, chmiOpenData: freshOpenData }, OPEN_DATA_ONLY],
     ['the map answers with a web page', { chmiMap: html, chmiOpenData: freshOpenData }, OPEN_DATA_ONLY],
     ['the map answers with readings from the morning', { chmiMap: chmiMap(NOW, 300, 1), chmiOpenData: freshOpenData }, OPEN_DATA_ONLY],
