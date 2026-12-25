@@ -57,7 +57,7 @@ describe('hourWeatherCode', () => {
   it('shows rain when it is expected although the vote ended on "cloudy"', () => {
     expect(hourWeatherCode({ ...hour, precipMm: 1, precipProb: 80, weatherCode: 3 })).toBe(61)
     expect(hourWeatherCode({ ...hour, precipMm: 4, precipProb: 80, weatherCode: 3 })).toBe(63)
-    expect(hourWeatherCode({ precipMm: 1, precipProb: 80, weatherCode: 3, temperature: -2 })).toBe(71)
+    expect(hourWeatherCode({ precipMm: 1, precipProb: 80, weatherCode: 3, temperature: -2 })).toBe(73)
   })
 
   it('does not show drizzle for a trace the text calls dry', () => {
@@ -267,7 +267,7 @@ describe('the icon next to the sentence', () => {
   it('is wet when the ten minutes ahead say that it rains', () => {
     const wet = joinRainSteps(nowcast([1, 1, 1, 1, 0], 70), hours())
     expect(icon(3, wet, 'unknown')).toMatchObject({ text: 'Nejspíš prší, přestat by mělo kolem 9:00.', code: 61 })
-    expect(icon(3, wet, 'unknown', -3).code).toBe(71)
+    expect(icon(3, wet, 'unknown', -3).code).toBe(73)
   })
 
   it('leaves everything measured, and an expected storm, alone', () => {

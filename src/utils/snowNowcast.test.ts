@@ -48,7 +48,7 @@ describe('the ten-minute forecast in the cold', () => {
     expect(shown.bars).toBe(4)
     expect(shown.text).toMatch(/^Nejspíš prší, přestat by mělo kolem 17:00\./)
     // A dry radar keeps its say in the warm hour, and the cold one starts by the hourly forecast.
-    expect(page([4, 1, -1], NO_ECHO)).toMatchObject({ icon: 3, text: 'Slabé sněžení zhruba od 12:00 do 17:00.' })
+    expect(page([4, 1, -1], NO_ECHO)).toMatchObject({ icon: 3, text: 'Sněžení zhruba od 12:00 do 17:00.' })
   })
 
   it('hands over from the forecast to the radar when snow turns to rain', () => {

@@ -157,7 +157,7 @@ describe('the icon, the words and the amount of a day', () => {
   })
 
   it('draws snow in a frost, whatever code the models send', () => {
-    expect(whole(rainyFrom(10, [[1, 60, 51], [1, 60, 51]], -3)).weatherCode).toBe(71)
+    expect(whole(rainyFrom(10, [[1, 60, 51], [1, 60, 51]], -3)).weatherCode).toBe(73)
   })
 
   it('never hides millimetres that the opened day shows', () => {

@@ -25,9 +25,10 @@ const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 const RAINING_NOW_PROBABILITY = 60;
 /** From here on a dry forecast names the probability as well. */
 const NOTABLE_PROBABILITY = 15;
-/** WMO intensity limits for rain. */
-const LIGHT_MM_PER_HOUR = 2.5;
-const HEAVY_MM_PER_HOUR = 7.6;
+/** mm of water an hour. Rain as the American Meteorological Society divides it; the WMO calls it heavy from 10 mm. */
+const RAIN_LIMITS = { moderate: 2.5, heavy: 7.6 };
+/** The WMO's limits. A millimetre of water makes about a centimetre of snow, so it counts for more than in rain. */
+const SNOW_LIMITS = { moderate: 1, heavy: 5 };
 /** Drizzle of this intensity is heavy drizzle to the WMO. What falls harder is rain, whatever code a model sends. */
 const DRIZZLE_BELOW_MM_PER_HOUR = 0.5;
 /** Rain that pauses for no longer than this is still one spell. */
@@ -44,6 +45,9 @@ const DRIZZLE_CODES = new Set([51, 53, 55]);
 /** Light, moderate and heavy. */
 const RAIN_CODES = [61, 63, 65];
 const SHOWER_CODES = [80, 81, 82];
+const SNOWFALL_CODES = [71, 73, 75];
+/** There is no code for heavy snow showers of its own. */
+const SNOW_SHOWER_CODES = [85, 86, 86];
 const COLD_ENOUGH_FOR_SNOW = 2;
 
 type PrecipKind = 'drizzle' | 'rain' | 'snow' | 'mixed' | 'freezing' | 'storm';
@@ -151,15 +155,24 @@ export function isWetCode(code: number | null | undefined): code is number {
   return code != null && code >= FIRST_PRECIPITATION_CODE;
 }
 
+/** 0 light, 1 moderate, 2 heavy. */
+function intensity(mmPerHour: number, { moderate, heavy }: typeof RAIN_LIMITS) {
+  if (mmPerHour < moderate) return 0;
+  return mmPerHour < heavy ? 1 : 2;
+}
+
 /**
  * Models agree on the millimetres far better than on the word: the same 1.8 mm an hour came as drizzle and as rain. So
  * the amount chooses the word, with the same limits for an hour, a day and the sentence.
  */
 function withIntensity(code: number, mmPerHour: number) {
-  const level = mmPerHour < LIGHT_MM_PER_HOUR ? 0 : mmPerHour < HEAVY_MM_PER_HOUR ? 1 : 2;
-  if (DRIZZLE_CODES.has(code)) return mmPerHour < DRIZZLE_BELOW_MM_PER_HOUR ? code : RAIN_CODES[level];
-  if (RAIN_CODES.includes(code)) return RAIN_CODES[level];
-  return SHOWER_CODES.includes(code) ? SHOWER_CODES[level] : code;
+  const rain = intensity(mmPerHour, RAIN_LIMITS);
+  const snow = intensity(mmPerHour, SNOW_LIMITS);
+  if (DRIZZLE_CODES.has(code)) return mmPerHour < DRIZZLE_BELOW_MM_PER_HOUR ? code : RAIN_CODES[rain];
+  if (RAIN_CODES.includes(code)) return RAIN_CODES[rain];
+  if (SHOWER_CODES.includes(code)) return SHOWER_CODES[rain];
+  if (SNOWFALL_CODES.includes(code)) return SNOWFALL_CODES[snow];
+  return SNOW_SHOWER_CODES.includes(code) ? SNOW_SHOWER_CODES[snow] : code;
 }
 
 /**
@@ -170,9 +183,9 @@ export function hourWeatherCode(hour: HourAmount & Pick<HourlyPoint, 'temperatur
   const code = hour.weatherCode;
   const saysPrecipitation = isWetCode(code);
   if (isWet) {
-    const light = hour.precipMm! < LIGHT_MM_PER_HOUR;
     const frost = hour.temperature != null && hour.temperature <= 0;
-    if (frost && !(code != null && (SNOW_CODES.has(code) || FREEZING_CODES.has(code) || code >= FIRST_STORM_CODE))) return light ? 71 : 73;
+    const fitsFrost = code != null && (SNOW_CODES.has(code) || FREEZING_CODES.has(code) || code >= FIRST_STORM_CODE);
+    if (frost && !fitsFrost) return withIntensity(SNOWFALL_CODES[0], hour.precipMm!);
     return withIntensity(saysPrecipitation ? code : RAIN_CODES[0], hour.precipMm!);
   }
   const trace = saysPrecipitation && code < FIRST_STORM_CODE && hour.precipMm != null;
@@ -270,10 +283,8 @@ function spellNoun(spell: Spell) {
   if (kind === 'freezing') return 'mrznoucí déšť';
   if (kind === 'mixed') return 'déšť se sněhem';
   if (kind === 'drizzle') return 'mrholení';
-  const snow = kind === 'snow';
-  if (spell.peakMmPerHour < LIGHT_MM_PER_HOUR) return snow ? 'slabé sněžení' : 'slabý déšť';
-  if (spell.peakMmPerHour >= HEAVY_MM_PER_HOUR) return snow ? 'silné sněžení' : 'silný déšť';
-  return snow ? 'sněžení' : 'déšť';
+  if (kind === 'snow') return ['slabé sněžení', 'sněžení', 'silné sněžení'][intensity(spell.peakMmPerHour, SNOW_LIMITS)];
+  return ['slabý déšť', 'déšť', 'silný déšť'][intensity(spell.peakMmPerHour, RAIN_LIMITS)];
 }
 
 const NOW_VERBS: Record<PrecipKind, string> = {
@@ -342,7 +353,8 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): Sent
   const kind = spellKind(spell.steps);
   const certainty = startCertainty(spell);
   const brief = spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS;
-  const heavy = kind === 'rain' && spell.peakMmPerHour >= HEAVY_MM_PER_HOUR ? 'silně ' : '';
+  const limits = { rain: RAIN_LIMITS, snow: SNOW_LIMITS }[kind as 'rain' | 'snow'];
+  const heavy = limits && spell.peakMmPerHour >= limits.heavy ? 'silně ' : '';
   // Under 60 % the start came within 20 minutes of the named time in 33 to 42 % of cases, so no time is named.
   const when = certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(spell.start));
 

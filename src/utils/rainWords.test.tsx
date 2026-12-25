@@ -14,11 +14,11 @@ const ZONE = 'Europe/Prague'
 const EMPTY = { method: 'weighted-mean' as const, result: null, inputs: [] }
 
 /** Twelve hours from 8:00 with rain from the given one on; the models call it `weatherCode`. */
-function day(mmPerHour: number, weatherCode: number, from = 4, count = 4): ForecastDay {
+function day(mmPerHour: number, weatherCode: number, from = 4, count = 4, temperature = 15): ForecastDay {
   const hours = Array.from({ length: 12 }, (_, index): HourlyPoint => {
     const wet = index >= from && index < from + count
     return {
-      key: String(index), dayKey: '2026-06-10', time: new Date(FIRST + index * HOUR), temperature: 15, precipMm: wet ? mmPerHour : 0, precipProb: wet ? 90 : 2,
+      key: String(index), dayKey: '2026-06-10', time: new Date(FIRST + index * HOUR), temperature, precipMm: wet ? mmPerHour : 0, precipProb: wet ? 90 : 2,
       weatherCode: wet ? weatherCode : 3, windSpeed: null, windDirection: null, sources: [],
       calculations: () => ({ temperature: EMPTY, precipMm: EMPTY, precipProb: EMPTY, windSpeed: EMPTY, windDirection: EMPTY }),
     }
@@ -52,6 +52,21 @@ describe('the word for rain', () => {
     }
   })
 
+  // In millimetres of water: one of them is about a centimetre of snow.
+  it.each([
+    { mm: 0.5, hour: 'Slabé sněžení', row: 'Sněžení odpoledne', sentence: 'Slabé sněžení zhruba od 12:00 do 16:00.' },
+    { mm: 1, hour: 'Sněžení', row: 'Sněžení odpoledne', sentence: 'Sněžení zhruba od 12:00 do 16:00.' },
+    { mm: 5, hour: 'Silné sněžení', row: 'Silné sněžení odpoledne', sentence: 'Silné sněžení zhruba od 12:00 do 16:00.' },
+  ])('follows the amount in snow as well, at $mm mm/h', ({ mm, hour, row, sentence }) => {
+    // The last two are what models without a snow code of their own send in a frost.
+    for (const code of [71, 73, 75, 3, 63]) {
+      const shown = words(day(mm, code, 4, 4, -4))
+      expect(shown.hour).toBe(hour)
+      expect(shown.row).toContain(row)
+      expect(shown.sentence).toBe(sentence)
+    }
+  })
+
   it('is the same in hours the ten-minute forecast has corrected', () => {
     // The models expect drizzle of 0.3 mm from 9:00, radar and models together 1.8 mm.
     const steps = Array.from({ length: 12 }, (_, index) => ({ time: new Date(NOW + index * 10 * MINUTE), minutes: 10, mm: index < 4 ? 0 : 0.3, probability: index < 4 ? 3 : 90 }))
@@ -70,6 +85,7 @@ describe('the word for rain', () => {
     expect(now(0.3, 53)).toEqual(['Mrholení', 'Mrholí'])
     expect(now(1.8, 53)).toEqual(['Slabý déšť', 'Prší'])
     expect(now(9, 61)).toEqual(['Silný déšť', 'Prší'])
+    expect(now(3, 71)).toEqual(['Sněžení', 'Sněží'])
     // A gauge that measures more than the models expect has the last word.
     expect(now(0.3, 53, 4)).toEqual(['Déšť', 'Prší'])
   })
