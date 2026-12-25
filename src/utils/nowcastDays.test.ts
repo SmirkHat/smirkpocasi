@@ -136,6 +136,17 @@ describe('applyNowcast', () => {
     expect(dayRainTotal(shown, NOW)!.past).toBeCloseTo(0)
   })
 
+  it('leaves an hour alone that the nowcast took from the hourly forecast', () => {
+    // Too cold for the radar until 9:00, ten-minute steps after that.
+    const cold: RainStep = { time: new Date(NOW), minutes: 40, mm: 0.6, probability: 70, restOfHour: true }
+    const models = day(70, 0.9)
+    const { shown, hour, outlook } = page(models, [cold, ...nowcast(DRY).slice(4)])
+    expect(hour(0)).toBe(models.hours[0])
+    expect(hour(1).rain).toBe('dry')
+    expect(shown.hours[0].calculations().precipMm.withRadar).toBeUndefined()
+    expect(outlook.wet).toBe(true)
+  })
+
   it('names the radar in the calculation and leaves everything else alone', () => {
     const models = day(9, 0)
     const { hour } = page(models, nowcast(RAIN_FROM_NINE))

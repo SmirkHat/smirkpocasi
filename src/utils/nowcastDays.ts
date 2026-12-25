@@ -65,7 +65,8 @@ export function applyNowcast(days: ForecastDay[], nowcast: RainStep[], now: numb
       const start = hour.time.getTime()
       if (start + HOUR_MS <= Math.max(from, now) || start >= until) return hour
       const inside = steps.filter((step) => startsWithin(step, hour))
-      if (!inside.length) return hour
+      // In the cold the nowcast hands the hourly forecast through, and that is what the hour holds already.
+      if (!inside.some((step) => !step.restOfHour)) return hour
       const updated = withNowcast(hour, inside, now)
       added += (updated.precipMm ?? 0) - (hour.precipMm ?? 0)
       return updated
