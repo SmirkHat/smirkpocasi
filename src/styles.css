@@ -1,11 +1,22 @@
 @import "tailwindcss" source("./");
 
+/* Cut out of the variable Geist: the weights and characters the pages are written in. The rest follows for names in
+   other scripts and is downloaded only when one of them is on the page. */
 @font-face {
   font-family: "Geist";
-  src: url("./assets/fonts/Geist-Variable.woff2") format("woff2");
+  src: url("./assets/fonts/Geist-Latin.woff2") format("woff2");
   font-display: swap;
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 400 700;
+}
+
+@font-face {
+  font-family: "Geist";
+  src: url("./assets/fonts/Geist-Rest.woff2") format("woff2");
+  font-display: swap;
+  font-style: normal;
+  font-weight: 400 700;
+  unicode-range: U+1A0-1A1, U+1AF-1B0, U+1CD-1CE, U+1E4-1E9, U+2B9, U+2C8, U+39B, U+3A9, U+3BB-3BC, U+3C0, U+3C9, U+400-4EF, U+E3F, U+1E20-1E21, U+1E80-1E85, U+1EA0-1EF9, U+2460-24FF, U+25B2-25CF, U+2639-263A, U+2776-277E, U+3003, U+301C, U+A78B-A78C, U+FB01-FB02;
 }
 
 @font-face {
@@ -32,22 +43,11 @@
   font-weight: 100 900;
 }
 
-/* The degree and minus signs of the big temperature, drawn lighter than the digits. The weight is one point of
-   the same variable file, so nothing more is downloaded and the text stays plain. */
-@font-face {
-  font-family: "Geist Signs";
-  src: url("./assets/fonts/Geist-Variable.woff2") format("woff2");
-  font-display: swap;
-  font-weight: 350;
-  unicode-range: U+B0, U+2212;
-}
-
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --font-sans: "Geist", sans-serif;
   --font-heading: "Geist", sans-serif;
-  --font-temperature: "Geist Signs", "Geist", sans-serif;
   --font-mono: "Geist Mono", monospace;
   --color-app: var(--app-bg);
   --color-background: var(--background);

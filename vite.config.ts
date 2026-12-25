@@ -62,7 +62,7 @@ export default defineConfig({
         // has removed them from the server.
         globPatterns: ['assets/*.{js,css,woff2,png}'],
         // Rarely shown, and their names change only with the font itself, so they are cached when first used.
-        globIgnores: ['assets/*Italic*', 'assets/GeistMono*'],
+        globIgnores: ['assets/*Italic*', 'assets/GeistMono*', 'assets/Geist-Rest*'],
         manifestTransforms: [
           (entries) => {
             // The pages render the same skeleton for everyone, so the app opens without waiting for the

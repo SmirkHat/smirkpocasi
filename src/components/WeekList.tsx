@@ -7,6 +7,9 @@ import type { ForecastDay } from '../utils/hourlyForecast';
 import { temperatureColor } from '../utils/temperatureColor';
 import { getWeatherInfo } from '../utils/weatherCodes';
 
+/** Also names the day for a tap that came before the app was there, see src/early/main.tsx. */
+export const DAY_PANEL_PREFIX = 'den-';
+
 function dayLabel(day: ForecastDay, index: number, timeZone: string, partial: boolean) {
   if (index === 0) return partial ? 'Zbytek dne' : 'Dnes';
   if (index === 1) return 'Zítra';
@@ -101,7 +104,7 @@ function DayRow({ id, outlook, label, scale, open, onToggle, children }: {
 }) {
   const info = getWeatherInfo(outlook.weatherCode);
   const { label: condition } = getWeatherInfo(outlook.briefRainCode ?? outlook.weatherCode);
-  const panelId = `den-${id}`;
+  const panelId = `${DAY_PANEL_PREFIX}${id}`;
   const isKnown = outlook.weatherCode != null;
 
   return (

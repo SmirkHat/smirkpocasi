@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useEffect, useMemo } from 'react'
 import { Maximize2 } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import earlyPageScript from 'virtual:early-page'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -98,10 +99,11 @@ function Weather({ location }: { location: any }) {
   const hasDetails = !view.isBlank && stage !== 'older'
   const hasFailed = stage === 'failed'
 
+  // A tap on the page drawn before React has waited for the same button to work.
   useEffect(() => {
-    if (window.__earlyPick) openLocationPicker()
-    window.__earlyPick = false
-  }, [openLocationPicker])
+    if (window.__earlyTap) document.querySelector<HTMLElement>(window.__earlyTap)?.click()
+    window.__earlyTap = undefined
+  }, [])
   useEffect(() => {
     if (hasAnswer) whenIdle(() => loadRadarMap().catch(() => {}))
   }, [hasAnswer])
@@ -196,15 +198,21 @@ function Weather({ location }: { location: any }) {
 }
 
 /**
- * Before the place is known, and on a first visit before it is found, the page is the work of src/early/main.tsx. React
- * writes the empty element into the HTML and leaves alone what it finds in it.
+ * The first screen until the place is known here, which on a first visit means found. Its script stands right behind
+ * it, so it is filled before the browser paints for the first time. React writes both empty into the HTML and leaves
+ * alone what it finds in them.
  */
+function EarlyPage() {
+  return (
+    <>
+      <div id={EARLY_PAGE_ID} dangerouslySetInnerHTML={{ __html: '' }} suppressHydrationWarning />
+      <script dangerouslySetInnerHTML={{ __html: earlyPageScript }} suppressHydrationWarning />
+    </>
+  )
+}
+
 export default function HomePage() {
   const hydrated = useWeatherStore((state) => state.hydrated)
   const location = useWeatherStore((state) => state.location)
-  return (
-    <AppPage edgeToEdge>
-      {hydrated ? <Weather location={location} /> : <div id={EARLY_PAGE_ID} dangerouslySetInnerHTML={{ __html: '' }} suppressHydrationWarning />}
-    </AppPage>
-  )
+  return <AppPage edgeToEdge>{hydrated ? <Weather location={location} /> : <EarlyPage />}</AppPage>
 }

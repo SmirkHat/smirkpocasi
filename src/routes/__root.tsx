@@ -15,8 +15,7 @@ import { StoreHydration } from '@/components/StoreHydration'
 import { PwaRegister } from '@/components/PwaRegister'
 import { headPrefetchScript } from '@/lib/headPrefetch'
 import { serviceWorkerScript } from '@/lib/serviceWorkerScript'
-import textFont from '../assets/fonts/Geist-Variable.woff2'
-import earlyPageScript from 'virtual:early-page'
+import textFont from '../assets/fonts/Geist-Latin.woff2'
 import styles from 'virtual:page-styles'
 
 const STYLES_ID = 'page-styles'
@@ -143,8 +142,6 @@ function RootDocument({ children }: { children: ReactNode }) {
       </head>
       <body>
         {children}
-        {/* Draws the first screen before it is painted for the first time; the app is still loading then. */}
-        <script dangerouslySetInnerHTML={{ __html: earlyPageScript }} suppressHydrationWarning />
         {import.meta.env.DEV ? (
           <TanStackDevtools
             config={{ position: 'bottom-right' }}
