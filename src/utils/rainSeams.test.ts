@@ -60,8 +60,11 @@ describe('the end of the ten-minute steps', () => {
 
 describe('rain that is due any moment', () => {
   it('names no time that runs ahead of the clock', () => {
-    // The steps say rain from now on, the radar over the place stays dry: "Kolem 8:10", "Kolem 8:20", "Kolem 8:30".
-    const told = everyPicture(6, [70, 70, 70, 70], () => 70).map(withoutAmount)
+    // Every picture expects rain in its next step, and it does not come: "Kolem 8:10", "Kolem 8:20", "Kolem 8:30".
+    const told = Array.from({ length: 6 }, (_, index) => {
+      const minutes = 3 + index * 10
+      return withoutAmount(sentence(minutes, [70, 70, 70, 70], (time) => (time > EIGHT + minutes * MINUTE ? 70 : 40)))
+    })
     expect(new Set(told)).toEqual(new Set(['Každou chvíli začne nejspíš pršet, přestat by mělo kolem 12:00.']))
   })
 

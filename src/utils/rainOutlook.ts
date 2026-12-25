@@ -23,6 +23,8 @@ const HOUR_LIMITS = { wet: 15, likely: 40, certain: 65 };
 const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 /** Enough to say that it rains right now without a gauge to confirm it. */
 const RAINING_NOW_PROBABILITY = 60;
+/** From this chance of the ten minutes in progress on, it rained in 53 % of the visits under a dry radar picture. */
+const MAYBE_RAINING_NOW_PROBABILITY = 45;
 /** From here on a dry forecast names the probability as well. */
 const NOTABLE_PROBABILITY = 15;
 /** mm of water an hour. Rain as the American Meteorological Society divides it; the WMO calls it heavy from 10 mm. */
@@ -92,6 +94,8 @@ export type RainOutlook = {
   unsure: boolean;
   /** Intensity the text has in mind when it says that it rains right now, else null. */
   nowMmPerHour: number | null;
+  /** What may be falling right now, though nothing confirms it: "prší", "sněží". The icon stays dry and says so too. */
+  maybeNow: string | null;
 };
 
 type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb' | 'rain'>;
@@ -432,6 +436,10 @@ function stepsSayItRains([current, next]: RainStep[]) {
   return next != null && isWet(next);
 }
 
+function stepsSuspectRain([current]: RainStep[]) {
+  return isShort(current) && isWet(current) && (current.probability ?? 0) >= MAYBE_RAINING_NOW_PROBABILITY;
+}
+
 /**
  * One sentence that answers "will it rain, and when" for the next 24 hours.
  * It only words what it is given: which source fills `steps` is decided by the caller.
@@ -459,12 +467,13 @@ export function rainOutlook({
     measured ||
     currentRain?.state === 'probably-raining' ||
     (currentRain?.state !== 'not-raining' && stepsSayItRains(steps));
+  const mayBeRaining = currentRain?.state === 'maybe-raining' || stepsSuspectRain(steps);
 
-  if (raining) {
-    const nowMmPerHour = Math.max(mmPerHour(steps[0]), currentRain?.observedMm60 ?? 0);
-    const kind = stepKind({ ...steps[0], mm: nowMmPerHour, minutes: 60 });
-    const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[kind]}`);
-    const rainingNow = { wet: true, unsure: false, nowMmPerHour };
+  if (raining || mayBeRaining) {
+    const intensity = Math.max(mmPerHour(steps[0]), currentRain?.observedMm60 ?? 0);
+    const verb = NOW_VERBS[stepKind({ ...steps[0], mm: intensity, minutes: 60 })];
+    const start = measured ? capitalize(verb) : `${raining ? 'Nejspíš' : 'Právě teď možná'} ${verb}`;
+    const rainingNow = { wet: true, unsure: !raining, nowMmPerHour: raining ? intensity : null, maybeNow: raining ? null : verb };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
     if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
     if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, ...rainingNow };
@@ -473,20 +482,21 @@ export function rainOutlook({
   }
 
   // Not raining, so whatever the step in progress promised did not come.
+  const notNow = { nowMmPerHour: null, maybeNow: null };
   const ahead = steps.slice(1);
   const [next, ...later] = findSpells(ahead);
   const doubtful = next && isShort(next.steps[0]) ? undefined : ahead.find((step) => isShort(step) && step.hourMayBeWet);
   if (doubtful) {
     const covered = ahead.filter((step) => isShort(step) && step.time >= doubtful.time);
-    return { ...describeDoubt(covered, next, words), wet: true, nowMmPerHour: null };
+    return { ...describeDoubt(covered, next, words), ...notNow, wet: true };
   }
-  if (!next) return { text: describeDry(steps, hoursAhead), wet: false, unsure: false, nowMmPerHour: null };
+  if (!next) return { text: describeDry(steps, hoursAhead), unsure: false, ...notNow, wet: false };
 
   const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);
-  if (!heavier) return { ...first, wet: true, nowMmPerHour: null };
+  if (!heavier) return { ...first, ...notNow, wet: true };
   const second = describeSpell(heavier, words);
-  return { text: `${first.text} ${second.text}`, wet: true, unsure: first.unsure && second.unsure, nowMmPerHour: null };
+  return { text: `${first.text} ${second.text}`, unsure: first.unsure && second.unsure, ...notNow, wet: true };
 }
 
 /**
@@ -500,8 +510,13 @@ export function currentWeatherCode({ code, temperature, rainState, outlook }: {
   outlook: RainOutlook | null;
 }) {
   if (code == null || !outlook) return code;
-  const isMeasured = rainState != null && rainState !== 'unknown';
+  const isMeasured = rainState != null && rainState !== 'unknown' && rainState !== 'maybe-raining';
   if (isMeasured) return outlook.nowMmPerHour === null ? code : withIntensity(code, outlook.nowMmPerHour);
   const hour = { weatherCode: code, temperature: temperature ?? null, precipMm: outlook.nowMmPerHour ?? 0, precipProb: null };
   return hourWeatherCode(hour, outlook.nowMmPerHour !== null);
+}
+
+/** The words under the icon. They must not deny the rain that the sentence next to them calls possible. */
+export function currentWeatherLabel(label: string, code: number | null | undefined, outlook: RainOutlook | null) {
+  return outlook?.maybeNow && !isWetCode(code) ? `${label}, možná ${outlook.maybeNow}` : label;
 }

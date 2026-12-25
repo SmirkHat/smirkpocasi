@@ -109,22 +109,22 @@ describe('radar and gauges together', () => {
     expect(page({ gauges: [0, 0], picture: radar(true), promised: 70 })).toMatchObject({ state: 'raining', code: RAIN })
   })
 
-  it('does not call it rain because of a wet radar alone', () => {
+  it('calls it possible rain when nothing but the radar sees it', () => {
     for (const promised of [null, 0, 20, 50]) {
-      expect(page({ picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
-      expect(page({ gauges: [0, 0], picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
+      expect(page({ picture: radar(true), promised })).toMatchObject({ state: 'maybe-raining', code: CLOUDY })
+      expect(page({ gauges: [0, 0], picture: radar(true), promised })).toMatchObject({ state: 'maybe-raining', code: CLOUDY })
     }
   })
 
   it('reads the chance on the corrected scale, the one on the page', () => {
-    expect(page({ picture: radar(true), promised: 62 }).state).toBe('unknown')
+    expect(page({ picture: radar(true), promised: 62 }).state).toBe('maybe-raining')
     expect(page({ picture: radar(true), promised: 63 }).state).toBe('raining')
   })
 
   it('believes a wet radar and a wet gauge together, whatever the models say', () => {
     expect(page({ gauges: [0.2], picture: radar(true), promised: 5 })).toMatchObject({ state: 'raining', code: RAIN })
     // The gauge is too old to be a second witness.
-    expect(page({ gauges: [0.2], picture: radar(true), promised: 5, gaugeAge: 60 }).state).toBe('unknown')
+    expect(page({ gauges: [0.2], picture: radar(true), promised: 5, gaugeAge: 60 }).state).toBe('maybe-raining')
   })
 
   it('believes a dry radar over a wet gauge and wet models', () => {
@@ -175,6 +175,12 @@ describe('radar and gauges together', () => {
     expect(page({ gauges: [0, 0], picture: radar(true), temperature: -3, promised: 80 })).toMatchObject({ state: 'raining', code: 71 })
   })
 
+  it('does not suspect snow because of echo that the models know nothing about', () => {
+    // 38 % and more is 20 % after the correction of the odds.
+    const frost = (promised: number) => page({ picture: radar(true), temperature: -3, code: CLOUDY, promised }).state
+    expect([frost(5), frost(37), frost(39), frost(62)]).toEqual(['unknown', 'unknown', 'maybe-raining', 'maybe-raining'])
+  })
+
   it('keeps an expected storm when only old gauges are dry', () => {
     expect(page({ gauges: [0, 0], code: 95 })).toMatchObject({ state: 'unknown', code: 95 })
     expect(page({ gauges: [0, 0], code: 95, picture: radar(false) })).toMatchObject({ state: 'not-raining', code: CLOUDY })
@@ -193,13 +199,13 @@ describe('radar and gauges together', () => {
                 if (shown.state === 'raining' || shown.state === 'probably-raining') expect(isWetCode(shown.code), label).toBe(true)
                 else expect(shown.amount, label).toBeNull()
                 if (shown.state === 'not-raining') expect(isWetCode(shown.code), label).toBe(false)
-                if (shown.state === 'unknown') expect(shown.code, label).toBe(code)
+                if (shown.state === 'unknown' || shown.state === 'maybe-raining') expect(shown.code, label).toBe(code)
 
                 const fresh = picture !== null && picture.observedAt === radar(true).observedAt
                 if (!fresh) continue
                 // ČHMÚ is the first gauge and counts for 45 minutes, the other one for 90.
                 const gaugeIsWet = gauges.some((amount, index) => amount > 0 && (index > 0 || gaugeAge <= 45))
-                if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : 'unknown')
+                if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : temperature <= 2 && (promised ?? 0) < 38 ? 'unknown' : 'maybe-raining')
                 else if (temperature > 2) expect(shown.state, label).toBe('not-raining')
               }
   }, 20_000)

@@ -88,6 +88,8 @@ const RADAR_MAX_AGE_MINUTES = 20;
 const RADAR_ALONE_MIN_CHANCE = 40;
 /** °C. Up to here snow stays unmeasured in unheated gauges, and light snowfall is faint on the radar. */
 const SNOW_POSSIBLE_UP_TO = 2;
+/** %. Echo in frost with a smaller chance than this came with precipitation in one visit out of ten (n 280). */
+const SNOW_ECHO_MIN_CHANCE = 20;
 const THUNDERSTORM_FROM_CODE = 95;
 /** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
 const LAPSE_RATE = 0.0065;
@@ -715,8 +717,8 @@ function isFreshRadar(radar, now) {
 /**
  * Whether it rains right now. A dry radar picture beats a wet gauge: it rained in 9 % of such cases over a year and in
  * 30 % in December, and in no more than 40 % where the models expected rain. A wet picture needs a second witness, a
- * wet gauge or the models. Without one the state is unknown, which leaves the answer to the ten-minute rain forecast.
- * Gauges decide only without a picture.
+ * wet gauge or the models. Without one it was raining in 47 % of the visits (18-25 December): too often to announce a
+ * later start or a dry day, too rarely to claim it. Gauges decide only without a picture.
  */
 export function buildCurrentRain(
   sources,
@@ -738,7 +740,8 @@ export function buildCurrentRain(
   const modelsDry = expectedCode !== null && !PRECIPITATION_WEATHER_CODES.has(expectedCode);
 
   let state = 'unknown';
-  if (picture?.raining) state = wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE ? 'raining' : 'unknown';
+  if (picture?.raining && (wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE)) state = 'raining';
+  else if (picture?.raining) state = snowPossible && (chance ?? 0) < SNOW_ECHO_MIN_CHANCE ? 'unknown' : 'maybe-raining';
   else if (picture && !snowPossible) state = 'not-raining';
   else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
   else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';

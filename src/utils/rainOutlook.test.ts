@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RainStep } from './rainOutlook'
-import { currentWeatherCode, hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
+import { currentWeatherCode, currentWeatherLabel, hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -105,7 +105,7 @@ describe('joinRainSteps', () => {
 
 describe('rainOutlook without rain', () => {
   it('says so for the whole day ahead', () => {
-    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null })
+    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null, maybeNow: null })
   })
 
   it('names the highest probability when it is worth knowing', () => {
@@ -323,5 +323,37 @@ describe('rainOutlook while it rains', () => {
     expect(text(hours(spell(0, [1], { weatherCode: 66 }), { temperature: 0 }), 'raining')).toBe(
       'Padá mrznoucí déšť, přestat by mělo kolem 9:00.',
     )
+  })
+})
+
+describe('a wet radar picture that nothing confirms', () => {
+  const outlook = (steps: RainStep[], state: string) => rainOutlook({ steps, currentRain: { state }, now: NOW })!
+
+  it('does not turn it into a dry day or a later start', () => {
+    // Tišnov, 24 December 2026, 19:40: raining under "Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 39 %."
+    expect(outlook(hours({}, { probability: 39 }), 'maybe-raining')).toEqual({
+      text: 'Právě teď možná prší, ale brzy by mělo přestat.', wet: true, unsure: true, nowMmPerHour: null, maybeNow: 'prší',
+    })
+    expect(outlook(hours(spell(1, [1, 1])), 'maybe-raining').text).toBe('Právě teď možná prší, přestat by mělo kolem 11:00.')
+    expect(outlook(hours({}, { temperature: -3 }), 'maybe-raining').text).toBe('Právě teď možná sněží, ale brzy by mělo přestat.')
+  })
+
+  it('says more when the ten-minute steps are sure', () => {
+    expect(outlook(joinRainSteps(nowcast([1, 1, 1, 1], 70), hours()), 'maybe-raining').text).toMatch(/^Nejspíš prší/)
+  })
+
+  it('doubts a dry picture when the ten minutes in progress are likely to be wet', () => {
+    const steps = (probability: number) => joinRainSteps(nowcast([1, 1, 1, 1, 1, 1], probability), hours())
+    expect(outlook(steps(45), 'not-raining').text).toMatch(/^Právě teď možná prší/)
+    expect(outlook(steps(44), 'not-raining').text).toBe('Každou chvíli může začít pršet.')
+  })
+
+  it('keeps the icon dry and lets its text admit the doubt', () => {
+    const doubt = outlook(hours(), 'maybe-raining')
+    const code = currentWeatherCode({ code: 61, temperature: 15, rainState: 'maybe-raining', outlook: doubt })
+    expect(code).toBe(3)
+    expect(currentWeatherLabel('Zataženo', code, doubt)).toBe('Zataženo, možná prší')
+    expect(currentWeatherLabel('Zataženo', code, outlook(hours(), 'not-raining'))).toBe('Zataženo')
+    expect(currentWeatherLabel('Bouřka', 95, doubt)).toBe('Bouřka')
   })
 })
