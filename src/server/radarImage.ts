@@ -32,34 +32,38 @@ function paeth(left: number, up: number, upLeft: number) {
   return toUp <= toUpLeft ? up : upLeft
 }
 
-/** Undoes the PNG row filters for one byte per pixel. */
-function unfilter(raw: Uint8Array, width: number, height: number) {
-  const pixels = new Uint8Array(width * height)
-  let above: Uint8Array = new Uint8Array(width)
+/** Undoes the PNG row filters. `step` is the distance to the pixel on the left in bytes. */
+function unfilter(raw: Uint8Array, rowBytes: number, height: number, step: number) {
+  const pixels = new Uint8Array(rowBytes * height)
+  let above: Uint8Array = new Uint8Array(rowBytes)
   for (let row = 0; row < height; row += 1) {
-    const start = row * (width + 1)
+    const start = row * (rowBytes + 1)
     const filter = raw[start]
-    const line = pixels.subarray(row * width, (row + 1) * width)
-    let left = 0
-    for (let x = 0; x < width; x += 1) {
+    const line = pixels.subarray(row * rowBytes, (row + 1) * rowBytes)
+    for (let x = 0; x < rowBytes; x += 1) {
+      const left = x >= step ? line[x - step] : 0
       let predicted = 0
       if (filter === 1) predicted = left
       else if (filter === 2) predicted = above[x]
       else if (filter === 3) predicted = (left + above[x]) >> 1
-      else if (filter === 4) predicted = paeth(left, above[x], x > 0 ? above[x - 1] : 0)
-      left = (raw[start + 1 + x] + predicted) & 255
-      line[x] = left
+      else if (filter === 4) predicted = paeth(left, above[x], x >= step ? above[x - step] : 0)
+      line[x] = (raw[start + 1 + x] + predicted) & 255
     }
     above = line
   }
   return pixels
 }
 
+type Size = { width: number; height: number }
+
+const PALETTE_COLOR = 3
+const RGBA_COLOR = 6
+
 /**
- * Decodes a non-interlaced PNG with an 8-bit palette, the only kind ČHMÚ publishes. Returns palette indexes.
+ * Decodes a non-interlaced PNG with 8 bits per channel.
  * The size has to be known: a megabyte of PNG can unpack to a gigabyte.
  */
-export function decodePalettePng(file: Uint8Array, { width, height }: { width: number; height: number }) {
+function decodePng(file: Uint8Array, { width, height }: Size, colorType: number, bytesPerPixel: number) {
   const bytes = Buffer.from(file.buffer, file.byteOffset, file.byteLength)
   const data: Buffer[] = []
   let palette: Uint8Array = new Uint8Array()
@@ -70,14 +74,25 @@ export function decodePalettePng(file: Uint8Array, { width, height }: { width: n
     const body = bytes.subarray(at + 8, at + 8 + length)
     if (type === 'IHDR') {
       if (body.readUInt32BE(0) !== width || body.readUInt32BE(4) !== height) throw new Error('Unexpected size of PNG.')
-      if (body[8] !== 8 || body[9] !== 3 || body[12] !== 0) throw new Error('Unexpected kind of PNG.')
+      if (body[8] !== 8 || body[9] !== colorType || body[12] !== 0) throw new Error('Unexpected kind of PNG.')
     }
     if (type === 'PLTE') palette = body
     if (type === 'IDAT') data.push(body)
     at += length + 12
   }
-  const size = (width + 1) * height
+  const rowBytes = width * bytesPerPixel
+  const size = (rowBytes + 1) * height
   const raw = inflateSync(Buffer.concat(data), { maxOutputLength: size })
   if (raw.length !== size) throw new Error('Damaged PNG.')
-  return { palette, pixels: unfilter(raw, width, height) }
+  return { palette, pixels: unfilter(raw, rowBytes, height, bytesPerPixel) }
+}
+
+/** The only kind ČHMÚ publishes. Returns palette indexes. */
+export function decodePalettePng(file: Uint8Array, size: Size) {
+  return decodePng(file, size, PALETTE_COLOR, 1)
+}
+
+/** Four bytes per pixel, as EUMETSAT's map server sends them. */
+export function decodeRgbaPng(file: Uint8Array, size: Size) {
+  return decodePng(file, size, RGBA_COLOR, 4).pixels
 }

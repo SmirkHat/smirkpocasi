@@ -22,6 +22,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiHomeRouteImport } from './routes/api/home'
 import { Route as ApiHydroRouteImport } from './routes/api/hydro'
 import { Route as ApiLibrewxrRouteImport } from './routes/api/librewxr'
+import { Route as ApiLightningRouteImport } from './routes/api/lightning'
 import { Route as ApiMarineRouteImport } from './routes/api/marine'
 import { Route as ApiMeteostatRouteImport } from './routes/api/meteostat'
 import { Route as ApiPlaceImageRouteImport } from './routes/api/place-image'
@@ -92,6 +93,11 @@ const ApiLibrewxrRoute = ApiLibrewxrRouteImport.update({
   path: '/api/librewxr',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiLightningRoute = ApiLightningRouteImport.update({
+  id: '/api/lightning',
+  path: '/api/lightning',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMarineRoute = ApiMarineRouteImport.update({
   id: '/api/marine',
   path: '/api/marine',
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/api/home': typeof ApiHomeRoute
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
+  '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/api/home': typeof ApiHomeRoute
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
+  '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/api/home': typeof ApiHomeRoute
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
+  '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -187,6 +196,7 @@ export interface FileRouteTypes {
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
+    | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
     | '/api/place-image'
@@ -206,6 +216,7 @@ export interface FileRouteTypes {
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
+    | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
     | '/api/place-image'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
+    | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
     | '/api/place-image'
@@ -245,6 +257,7 @@ export interface RootRouteChildren {
   ApiHomeRoute: typeof ApiHomeRoute
   ApiHydroRoute: typeof ApiHydroRoute
   ApiLibrewxrRoute: typeof ApiLibrewxrRoute
+  ApiLightningRoute: typeof ApiLightningRoute
   ApiMarineRoute: typeof ApiMarineRoute
   ApiMeteostatRoute: typeof ApiMeteostatRoute
   ApiPlaceImageRoute: typeof ApiPlaceImageRoute
@@ -344,6 +357,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiLibrewxrRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/lightning': {
+      id: '/api/lightning'
+      path: '/api/lightning'
+      fullPath: '/api/lightning'
+      preLoaderRoute: typeof ApiLightningRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/marine': {
       id: '/api/marine'
       path: '/api/marine'
@@ -389,6 +409,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiHomeRoute: ApiHomeRoute,
   ApiHydroRoute: ApiHydroRoute,
   ApiLibrewxrRoute: ApiLibrewxrRoute,
+  ApiLightningRoute: ApiLightningRoute,
   ApiMarineRoute: ApiMarineRoute,
   ApiMeteostatRoute: ApiMeteostatRoute,
   ApiPlaceImageRoute: ApiPlaceImageRoute,
