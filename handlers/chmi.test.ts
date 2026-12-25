@@ -153,11 +153,15 @@ describe('/api/chmi, readings from the station map', () => {
   const NEAR = Array.from({ length: 6 }, (_, index) => [`wsi${index}`, `S${index}`, `Stanice ${index}`, 17.251, 49.6 + index * 0.02, 200 + index])
   const FAR = Array.from({ length: 100 }, (_, index) => [`far${index}`, `X${index}`, `Daleko ${index}`, 12.5, 50.2, 500])
 
-  const mapFile = (value: string, time: string) => ({
+  const czech = (value: number) => String(value).replace('.', ',')
+  /** The near stations read `value`; the far ones differ, because no real file holds one temperature for the whole country. */
+  const mapFile = (value: number, time: string, convert = (celsius: number) => celsius) => ({
     ok: true,
     status: 200,
     json: async () => ({
-      features: [...NEAR, ...FAR].map(([, id]) => ({ properties: { id, value, lastMeasurement: time } })),
+      features: [...NEAR, ...FAR].map(([, id], index) => ({
+        properties: { id, value: czech(convert(index < NEAR.length ? value : value - (index % 10))), lastMeasurement: time },
+      })),
     }),
   })
   const missing = { ok: false, status: 404, json: async () => ({}) }
@@ -183,7 +187,7 @@ describe('/api/chmi, readings from the station map', () => {
   }
 
   it('sends the five closest thermometers, each with its own time and altitude', async () => {
-    const ask = await handlerWith({ T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')) })
+    const ask = await handlerWith({ T: () => mapFile(4.5, at('17:10')), H: () => mapFile(80, at('17:10')) })
     const { nearby } = await ask()
     expect(nearby.map((station: any) => station.id)).toEqual(['S0', 'S1', 'S2', 'S3', 'S4'])
     expect(nearby[1]).toMatchObject({ temperature: 4.5, humidity: 80, time: at('17:10'), elevation: 201 })
@@ -191,8 +195,8 @@ describe('/api/chmi, readings from the station map', () => {
 
   it('keeps the station of the open data next to them, with the time of its own readings', async () => {
     const ask = await handlerWith({
-      T: () => mapFile('4,5', at('17:10')),
-      H: () => mapFile('80', at('17:10')),
+      T: () => mapFile(4.5, at('17:10')),
+      H: () => mapFile(80, at('17:10')),
       openData: () => feed([['x', 'T', at('16:50'), 5.1], ['x', 'SRA10M', at('16:50'), 0.2]]),
     })
     const { current, nearby } = await ask()
@@ -201,7 +205,7 @@ describe('/api/chmi, readings from the station map', () => {
   })
 
   it('answers from the map alone when the open data are down, and says nothing about rain', async () => {
-    const ask = await handlerWith({ T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')) })
+    const ask = await handlerWith({ T: () => mapFile(4.5, at('17:10')), H: () => mapFile(80, at('17:10')) })
     const { station, current } = await ask()
     expect(station.name).toBe('Stanice 0')
     expect(current).toMatchObject({ temperature: 4.5, time: at('17:10') })
@@ -210,7 +214,7 @@ describe('/api/chmi, readings from the station map', () => {
 
   it('answers from the map within two seconds while the open data hang', async () => {
     const ask = await handlerWith({
-      T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')), openData: () => new Promise(() => undefined),
+      T: () => mapFile(4.5, at('17:10')), H: () => mapFile(80, at('17:10')), openData: () => new Promise(() => undefined),
     })
     const startedAt = performance.now()
     expect((await ask()).nearby).toHaveLength(5)
@@ -237,10 +241,35 @@ describe('/api/chmi, readings from the station map', () => {
     }
   })
 
+  it.each([
+    ['Kelvin', (celsius: number) => celsius + 273.15],
+    ['Fahrenheit', (celsius: number) => celsius * 1.8 + 32],
+    ['tenths of a degree', (celsius: number) => celsius * 10],
+    ['zero everywhere', () => 0],
+  ])('answers from the open data when the map comes in %s', async (_, convert) => {
+    const ask = await handlerWith({
+      T: () => mapFile(4.5, at('17:10'), convert),
+      H: () => mapFile(80, at('17:10')),
+      openData: () => feed([['x', 'T', at('16:50'), 5.1]]),
+    })
+    const { current, nearby } = await ask()
+    expect(current.temperature).toBe(5.1)
+    expect(nearby).toEqual([])
+  })
+
+  it('believes the map when the weather has just turned', async () => {
+    const ask = await handlerWith({
+      T: () => mapFile(17, at('17:10')),
+      H: () => mapFile(80, at('17:10')),
+      openData: () => feed([['x', 'T', at('16:50'), 26]]),
+    })
+    expect((await ask()).nearby).toHaveLength(5)
+  })
+
   it('never pairs a temperature with a humidity from another moment', async () => {
     let humidityTime = at('17:00')
     let temperatureTime = at('17:00')
-    const ask = await handlerWith({ T: () => mapFile('4,5', temperatureTime), H: () => mapFile('80', humidityTime) })
+    const ask = await handlerWith({ T: () => mapFile(4.5, temperatureTime), H: () => mapFile(80, humidityTime) })
     expect((await ask()).nearby[0]).toMatchObject({ time: at('17:00'), humidity: 80 })
 
     // Humidity renews first: the last matching pair stays until the temperature follows.

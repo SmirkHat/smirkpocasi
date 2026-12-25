@@ -22,6 +22,13 @@ const MAP_TTL_MS = 4 * 60 * 1000;
 const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
 const MIN_MAP_STATIONS = 100;
+/**
+ * °C between the 5th and the 95th percentile of all stations. Over a year it stayed between 4 and 16. A file full of
+ * zeros has none, one in tenths of a degree at least 40.
+ */
+const TEMPERATURE_SPREAD = { min: 1, max: 30 };
+/** °C. One station changes this much between its two readings in 0.01 % of cases, another unit nearly always does. */
+const MAX_MAP_DIFFERENCE = 10;
 const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
 /** Longer than any gap seen between the two sources. Past it the map has stopped and must not hide newer readings. */
 const MAX_MAP_LAG_MS = 20 * 60 * 1000;
@@ -138,6 +145,12 @@ async function loadMapElement(element, signal) {
   throw new Error(`ČHMÚ map has no ${element}`);
 }
 
+function looksLikeTemperatures(readings: MapElement) {
+  const values = [...readings.values()].map(({ value }) => value).sort((a, b) => a - b);
+  const spread = values[Math.floor(values.length * 0.95)] - values[Math.floor(values.length * 0.05)];
+  return spread >= TEMPERATURE_SPREAD.min && spread <= TEMPERATURE_SPREAD.max;
+}
+
 function newestAgeMs(readings) {
   return Date.now() - Math.max(...[...readings.values()].map(({ time }) => timestampMs(time)));
 }
@@ -156,6 +169,7 @@ export const chmiReadings = createDataset<{ temperature: MapElement; humidity: M
   keepOnErrorMs: MAP_KEEP_MS,
   load: async (previous, signal) => {
     const [temperature, humidity] = await Promise.all([loadMapElement('T', signal), loadMapElement('H', signal)]);
+    if (!looksLikeTemperatures(temperature)) throw new Error('ČHMÚ map does not hold temperatures in °C');
     const readings = { temperature, humidity };
     return previous && !measuredTogether(readings) && newestAgeMs(previous.temperature) < MAX_PAIR_WAIT_MS ? previous : readings;
   },
@@ -179,6 +193,12 @@ function thermometersNear(stations, { temperature, humidity }) {
         humidity: moisture?.time === time ? moisture.value : null,
       };
     });
+}
+
+/** Kelvin or Fahrenheit look like weather until compared with the same station in the open data. */
+function agreesWithReport(mapped, report) {
+  const same = mapped.find(({ id }) => id === report?.station.id);
+  return !same || Math.abs(same.temperature - Number(report.current.temperature)) <= MAX_MAP_DIFFERENCE;
 }
 
 function after<T>(ms: number, value: T) {
@@ -324,7 +344,9 @@ export default async function handler(req, res) {
       Promise.race([pendingMap, after(patienceMs, [])]),
     ]);
     const newestReport = timestampMs(report?.current.time);
-    const nearby = mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS);
+    const nearby = agreesWithReport(mapped, report)
+      ? mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS)
+      : [];
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);
 
     const result = {
