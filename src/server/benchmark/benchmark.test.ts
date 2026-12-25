@@ -294,6 +294,18 @@ describe('slovak stations in the report', () => {
   })
 })
 
+describe('candidate sources in the report', () => {
+  it('ranks a forecast, but not the edges of a range', () => {
+    const scoreCell = (source: string): ScoreCell => ({
+      dataset: 'live', month: '2026-12', station: '11518', source, field: 'temperature', bucket: 3, ...emptyCounts(), n: 10, sumAbs: 10,
+    })
+    const db = openBenchmarkDb(':memory:')
+    saveScores(db, new Map(['mosmix', 'claef_p10', 'claef_p50', 'claef_p90'].map((source) => [source, scoreCell(source)])))
+    const { sources } = benchmarkReport(db, { dataset: 'live', field: 'temperature', station: null, month: null })
+    expect(sources.map(({ name }) => name).sort()).toEqual(['DWD MOSMIX', 'GeoSphere C-LAEF ansámbl, střed'])
+  })
+})
+
 describe('sources the page does not merge', () => {
   const ownSeries = (provider: { id: string; name: string; weight: number }, raw: unknown) => {
     const verified = seriesToVerify(provider, { raw })
@@ -330,6 +342,15 @@ describe('sources the page does not merge', () => {
       { forecast: { forecastday: [{ hour: [{ time_epoch: epoch, temp_c: 20, wind_kph: 10, precip_mm: 1 }, { time_epoch: epoch + HOUR, temp_c: 21, wind_kph: 11, precip_mm: 0 }] }] } },
     )
     expect(hourlyValues({ series: [series] }).get(epoch)).toEqual({ temperature: 20, wind: 10, rain: 1 })
+  })
+
+  it('keeps DWD MOSMIX out of the consensus and its rain under the end of the hour', () => {
+    const epoch = Date.UTC(2026, 6, 15, 12) / 1000
+    const step = (seconds: number, precipitation: number) => ({ time: new Date(seconds * 1000).toISOString(), temperature: 20, windSpeed: 10, precipitation })
+    for (const id of ['mosmix', 'mosmix_around']) {
+      const series = ownSeries({ id, name: id, weight: 1 }, { steps: [step(epoch, 0.4), step(epoch + HOUR, 0)] })
+      expect(hourlyValues({ series: [series] }).get(epoch)).toEqual({ temperature: 20, wind: 10, rain: 0.4 })
+    }
   })
 
   it('reads Pirate Weather seconds and m/s', () => {

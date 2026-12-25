@@ -309,6 +309,9 @@ function Methodology() {
           Komerční a neoficiální zdroje mají denní limity nebo nemají žádnou dohodu, takže běží jen na dvou stanicích dvakrát denně. Hodnotí se bod stanice, kdežto model počítá průměr své buňky, proto žádný zdroj nedosáhne nulové chyby. První pořadí se ukáže po 14 dnech, do té doby jsou čísla jen orientační.
         </p>
         <p>
+          DWD MOSMIX zatím do předpovědi na webu nevstupuje, tady se teprve zjišťuje, jak je přesný. DWD ho opravuje podle měření právě těchto stanic, takže jinde vyjde hůř. Druhý řádek proto ukazuje předpověď složenou jen z okolních stanic.
+        </p>
+        <p>
           DWD ICON v prvních dnech přebírá hodnoty z ICON-D2, proto mají oba stejná čísla. AROME odpovídá jen pro západní část republiky (ze stanic Praha, Plzeň, České Budějovice, Cheb a Doksany), a proto má méně párů.
         </p>
       </div>
@@ -527,7 +530,7 @@ export default function BenchmarkPage() {
           <Methodology />
 
           <p className="mb-4 text-xs text-muted-foreground">
-            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
+            Naměřené hodnoty: ČHMÚ (opendata.chmi.cz) a SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Předpověď MOSMIX: Deutscher Wetterdienst (CC BY 4.0, opendata.dwd.de), ansámbl C-LAEF: GeoSphere Austria (CC BY 4.0, data.hub.geosphere.at). Do předpovědi na webu zatím nevstupují. Archiv běhů modelů: Open-Meteo Previous Runs (CC BY 4.0). Názvy zdrojů patří jejich vlastníkům, výsledky platí jen pro tyto stanice a období.
           </p>
         </div>
       ) : null}

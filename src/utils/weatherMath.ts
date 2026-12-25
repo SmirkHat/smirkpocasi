@@ -270,9 +270,10 @@ export function iconNameToWeatherCode(iconName) {
 const ALADIN_HOURS_PER_ICON = 2;
 
 /**
- * ČHMÚ's answer files rain two hours late, icons included, while temperature and wind are on time. Compared with
+ * The mirror of Aladin files rain two hours late, icons included, while temperature and wind are on time. Compared with
  * the GRIB files of the same runs: value i is the rain of the hour i-2, to 0.1 mm, in two December runs at eight
- * places. Part of it may be a time zone slip on their side, so it needs a new look once summer time starts.
+ * places. Part of it may be a time zone slip on their side, so it needs a new look once summer time starts. The handler
+ * brings ČHMÚ's own answer, which is stamped in UTC, into the same shape.
  */
 export const ALADIN_RAIN_LAG_HOURS = 2;
 

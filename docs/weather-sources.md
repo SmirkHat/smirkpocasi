@@ -20,6 +20,12 @@ Czech weights below come from a backtest against 12 ČHMÚ stations over January
 
 ICON-D2 has a second weight, 15, for temperature and rain. It was measured in December 2026 in the mix the home page really has: at weight 5, sixteen open sources dilute ICON to a fifth of the vote, and the consensus trailed ICON alone for the first twelve hours. Wind keeps weight 5, because every increase made it worse on the second day.
 
+### Quota
+
+A request costs `variables / 10` of the 10,000 free calls a day, at least 1, and `daily` counts too ([Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/api-rate-limiting.md)). Every answer carries `X-RateLimit-Cost` and `X-RateLimit-Remaining`. A first visit to Praha costs 25.1 of them in all, measured from that header; it was 31.3 before `NEVER_SENT` in `fetchProvidersServer.ts` listed the fields a model leaves empty.
+
+### Endpoints
+
 Endpoints without `models` are seamless blends, not one model. `/v1/dwd-icon` is ICON-D2 for about 48 h, then ICON-EU, then global. `/v1/meteofrance` is AROME where it exists (west of about 14.7°E, up to about 48 h) and ARPEGE everywhere else. `knmi_seamless`, `dmi_seamless` and `metno_seamless` fall back to ECMWF IFS, and MET Norway has no data over Czechia at all, so it is a pure IFS copy here. A point outside a regional grid gets HTTP 400 `No data is available for this location`, which we report as "out of coverage".
 
 Each row can be treated as a separate model source in the consensus engine, if the endpoint is available for the selected location and returns the required variables.
@@ -31,7 +37,7 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: together they give ICON a high weight for two days and 3 after. |
 | DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5, temperature and rain 15 | Active where data exists. Best short-range temperature of all tested models. |
 | DWD ICON-EU EPS Mean | DWD | 13 km | 6h | 5 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=dwd_icon_eu_eps_ensemble_mean` | 3 | Active. Ensemble mean source with `temperature_2m_spread` for uncertainty. |
-| Aladin / ČHMÚ | ČHMÚ | 2.3 km | 6h | 54 hours | `handlers/aladin.ts` | 5 | Active through proxy because browser CORS is unreliable. |
+| Aladin / ČHMÚ | ČHMÚ | 1 km | 6h | 72 hours | `handlers/aladin.ts` | 5 | Active. ČHMÚ's own point service `data-provider.chmi.cz/api/graphs/graf.meteogram?x=<lon>&y=<lat>`, undocumented, 15 kB, no quota, CC BY 4.0. The mirror `aladinonline.oblacno.cz` (54 hours) is the fallback. Same run at nine places: temperature within 0.05 °C (0.2 where the two take another grid cell), rain within 0.05 mm from the eighth hour on. Before that the mirror puts radar in place of the model's rain. Open-Meteo has the model too (`chmi_aladin_cz_1km`), for quota. Its third day does not change the error of the consensus measurably. |
 | Météo-France AROME | Météo-France | 1.3 km | 3h | 2 days | `/v1/meteofrance?models=meteofrance_arome_france` | 6 | Active west of about 14.7°E (Prague, western Bohemia). Out of coverage further east. |
 | Météo-France ARPEGE | Météo-France | 11 km | 6h | 4 days | `/v1/meteofrance?models=arpege_europe` | 2 | Active. |
 | KNMI HARMONIE | KNMI | 2 km | 1h | 2.5 days | `/v1/forecast?models=knmi_harmonie_arome_europe` | 1 | Active. CC BY 4.0. `/v1/knmi` returns 404, `models=` works. |
@@ -55,7 +61,8 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | --- | --- | --- | --- | --- |
 | Open-Meteo | Forecast models and selected historical data | Free, no key | Yes | Already used. Best base for model consensus. Community feedback is consistently positive. |
 | Yr.no / MET Norway | Forecast, weather symbol, cloud layers, fog fraction, UV clear-sky | Free, no key | Proxy recommended | Already used through `handlers/yr.ts` because of User-Agent policy. Uses official MET Norway Locationforecast `complete` JSON, not Yr.no HTML scraping. |
-| Aladin / ČHMÚ mirror | Nowcasting and model data | Free, no key | Proxy used | Already used through `handlers/aladin.ts`; browser CORS was unreliable. |
+| Aladin / ČHMÚ | Point forecast from the 1 km model | Free, no key | Proxy used | `handlers/aladin.ts`: ČHMÚ's point service, a private mirror as the fallback. |
+| DWD MOSMIX | Station forecasts, 10 days | Free, no key | Proxy | Collected by the benchmark only, see [benchmark.md](benchmark.md). 47 stations in Czechia and Slovakia, 18 kB each, four runs a day, out 75 minutes after the run. CC BY 4.0. |
 | DWD / Brightsky | Observations and DWD data wrapper | Free, no key | Yes | Good future source for station observations near Czech border and ICON context. |
 | ČHMÚ open data | Stations, hydro, radar, lightning, AQI, warnings | Free, no key | Proxy likely | Highest priority for replacing scraping once stable endpoints are confirmed. |
 | AviationWeather / NOAA | METAR, TAF, aviation weather | Free, no key | Proxy | Used through `handlers/aviation.ts`. METAR feeds consensus; TAF is shown in source attribution. |
@@ -93,7 +100,7 @@ The ForecastWatch table from the Živě.cz article ranks global forecast provide
 | Source | Data | Free tier | CORS | Notes |
 | --- | --- | --- | --- | --- |
 | WeatherAPI.com | Forecast, astronomy, marine, geolocation | Large free tier reported | Yes | Good optional self-host integration; users report it is easy to use. |
-| Visual Crossing | Forecast and historical timeline | No free tier currently | Yes | Strong history/timeline product, but not suitable for default or optional free setup. |
+| Visual Crossing | Forecast and historical timeline | 1,000 records a day, one 15-day forecast counts as one | Yes | Free plan again (checked 25 December 2026). The terms allow storing, commercial use and showing results calculated from the data, with a visible credit and link. Raw values must not be available through an API, so it would have to stay out of `/api/home`. Needs a key from the owner. Accuracy unknown, no archive: benchmark first. |
 | Windy.com Point Forecast | Forecast model data | Testing key only for development; production is paid | Server-side recommended | Not suitable as a default consensus source. The testing tier intentionally returns modified/shuffled data, and the professional tier is paid. |
 | Windy.com Map Forecast | Map layers | Testing tier, paid production | Browser SDK | Better for a map/radar experience than raw consensus data. |
 | The Weather Channel / The Weather Company | Forecast, radar, alerts | Commercial | Unknown | Rank 2 in the ForecastWatch table. Strong but proprietary/enterprise. |
@@ -198,7 +205,7 @@ These providers need no user API key and are included in the consensus or source
 
 | Provider | Type | Implementation | Notes |
 | --- | --- | --- | --- |
-| Aladin / ČHMÚ | Model + nowcasting | `handlers/aladin.ts` | Proxied because browser CORS was unreliable. |
+| Aladin / ČHMÚ | Model | `handlers/aladin.ts` | ČHMÚ's point service, the mirror as fallback. |
 | ČHMÚ stations | Observation | `handlers/chmi.ts` | Weight 0. Temperature and humidity "now" come from the feed behind ČHMÚ's own station map (`data-provider.chmi.cz/api/data/map/klima/10m/T/<YYYYMMDDHHmm>`, one file per element for the whole country, median age 26 minutes when seen). It is not documented, so the per-station open data stay as the fallback and as the source of rain and wind; they are published once an hour. chmi.cz states CC BY 4.0. |
 | Aviation METAR/TAF | Observation | `handlers/aviation.ts` | METAR in consensus; TAF surfaced in attribution. |
 | Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |
@@ -266,5 +273,5 @@ The app normalizes provider output and fills safe missing fields where the sourc
 | Počasí.cz / Seznam `wapi` | Undocumented/internal API. Technically easy to consume, but not safe as a default source until Seznam’s usage terms and attribution requirements are confirmed. |
 | Tomorrow.io | Strict free limits and mixed accuracy reports. |
 | Weatherbit | Better saved for AQI scope; not a top forecast source in benchmark. |
-| Visual Crossing | No current free tier. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
+| Visual Crossing | Needs a key and its accuracy is unknown. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
 | Meteomatics, Meteoblue, Oikolab, GribStream | Powerful but better suited for paid/server-side ingestion features. |

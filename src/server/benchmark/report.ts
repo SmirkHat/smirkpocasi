@@ -1,4 +1,5 @@
 import { PROVIDERS } from '../../config/providers'
+import { CANDIDATE_SOURCES, isRangeEdge } from './candidates'
 import {
   DERIVED_SOURCE_NAMES,
   HORIZON_GROUPS,
@@ -62,7 +63,7 @@ export function statistics(counts: ScoreCounts) {
 }
 
 function sourceName(id: string) {
-  return DERIVED_SOURCE_NAMES[id] ?? PROVIDERS.find((provider) => provider.id === id)?.name ?? id
+  return DERIVED_SOURCE_NAMES[id] ?? [...PROVIDERS, ...CANDIDATE_SOURCES].find((source) => source.id === id)?.name ?? id
 }
 
 function isRestricted(id: string) {
@@ -163,6 +164,7 @@ export function benchmarkReport(
   const reference = scoped.filter((cell) => cell.source === SOURCE_CONSENSUS_OPEN)
   const bySource = new Map<string, ScoreCell[]>()
   for (const cell of scoped) {
+    if (isRangeEdge(cell.source)) continue
     const list = bySource.get(cell.source) ?? []
     list.push(cell)
     bySource.set(cell.source, list)

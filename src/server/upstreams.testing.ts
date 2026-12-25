@@ -170,6 +170,8 @@ export function upstreams(world: World) {
     if (quiet) return quiet
     if (/^(ensemble-)?api\.open-meteo\.com$/.test(url.hostname)) return Response.json(openMeteo(url, full))
     if (url.hostname === 'aladinonline.oblacno.cz') return Response.json(aladin(full))
+    // Without ČHMÚ's own point forecast Aladin comes from the mirror above.
+    if (url.pathname.endsWith('/graf.meteogram')) return down()
     if (url.hostname === 'api.met.no') return Response.json(yr(full))
     if (url.hostname === 'data-provider.chmi.cz') return world.chmiMap?.(url.pathname.match(/10m\/(\w+)\//)![1]) ?? down()
     if (url.pathname.includes('/climate/now/metadata/meta1')) return chmiFile([...NEAR, ...FAR])
