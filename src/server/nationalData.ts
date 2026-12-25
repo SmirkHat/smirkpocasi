@@ -2,7 +2,6 @@ import { aqiMeasurements, aqiStations } from '../../handlers/chmi-aqi'
 import { metarReports, tafReports } from '../../handlers/aviation'
 import { chmiReadings, chmiStations } from '../../handlers/chmi'
 import { chmiRadarFrames } from '../../handlers/chmi-radar'
-import { libreWxrCatalog } from '../../handlers/librewxr'
 import { warningsFeed } from '../../handlers/warnings'
 import { radarForecast, radarPicture } from './radarRain'
 
@@ -22,7 +21,6 @@ export function keepNationalDataFresh() {
     radarPicture,
     radarForecast,
     chmiRadarFrames,
-    libreWxrCatalog,
   ]
   for (const dataset of datasets) dataset.refreshAhead()
 }

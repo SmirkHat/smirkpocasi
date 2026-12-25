@@ -5,7 +5,6 @@ const SHARE_PENDING_MS = 3 * 1000
 const NEWER_COPY_WAIT_MS = 300
 const RETRY_AFTER_FAILURE_MS = 45 * 1000
 const REFRESH_AHEAD_SHARE = 0.6
-/** When a file is late, or came out unchanged. */
 const ASK_FOR_LATE_FILE_MS = 60 * 1000
 
 type Download<T> = { startedAt: number; promise: Promise<T> }
@@ -43,7 +42,10 @@ export function createDataset<T>(options: {
   function isCurrent({ value, loadedAt }: { value: T; loadedAt: number }, share = 1) {
     const lifetimeMs = typeof ttlMs === 'function' ? ttlMs(value) : ttlMs
     if (!renewsAt) return isWithin(loadedAt, lifetimeMs * share)
-    return isWithin(loadedAt, Math.min(lifetimeMs, Math.max(ASK_FOR_LATE_FILE_MS, renewsAt(value) - loadedAt)))
+    const untilRenewalMs = renewsAt(value) - loadedAt
+    // A late file is asked for every minute at first. One that is an hour late has probably stopped.
+    const waitMs = untilRenewalMs > 0 ? untilRenewalMs : -untilRenewalMs / 2
+    return isWithin(loadedAt, Math.min(lifetimeMs, Math.max(ASK_FOR_LATE_FILE_MS, waitMs)))
   }
 
   async function download(startedAt: number): Promise<T> {
