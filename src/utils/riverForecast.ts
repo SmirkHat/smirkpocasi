@@ -30,7 +30,8 @@ const CLEAR_RISE = 0.15
 
 const ON_WEEKDAY = ['v neděli', 'v pondělí', 'v úterý', 've středu', 've čtvrtek', 'v pátek', 'v sobotu']
 
-const DAY_MS = 24 * 60 * 60 * 1000
+const HOUR_MS = 60 * 60 * 1000
+const DAY_MS = 24 * HOUR_MS
 
 /** Every time here belongs to a Czech river, so a phone in London must not shift it. */
 const pragueTime = (time: string | null | undefined) => formatDateTime(time, DEFAULT_TIME_ZONE)
@@ -93,12 +94,15 @@ export function forecastNotice(stations: RiverStation[], now: number) {
   return others.length ? `${text} Dalších stanic: ${others.length}.` : text
 }
 
-const HOUR_MS = 60 * 60 * 1000
+/** An hour after the top, which bridges the time to the next load, and never on the next day: "v pátek" would mean the next one. */
+export function isForecastOver({ peak }: Pick<RiverForecast, 'peak'>, now: number) {
+  return Date.parse(peak.t) <= now - HOUR_MS || pragueDay(peak.t) < pragueDay(now)
+}
 
-/** The hint on the home page. Gone an hour after the top, also in a copy that is shown without a connection. */
+/** The hint on the home page. It goes when the forecast is over, also in a copy that is shown without a connection. */
 export function riverLine(gauge: FloodForecast | null | undefined, now: number): QuietLine | null {
   const level = gauge && expectedFloodLevel(gauge)
-  if (!level || Date.parse(gauge.forecast.peak.t) <= now - HOUR_MS) return null
+  if (!level || isForecastOver(gauge.forecast, now)) return null
   const { issuedAt, peak } = gauge.forecast
   const day = dayWord(peak.t, now)
   const issued = pragueTime(issuedAt)

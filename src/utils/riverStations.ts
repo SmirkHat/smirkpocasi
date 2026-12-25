@@ -1,6 +1,6 @@
 import { formatClock, formatHydroName } from './formatters'
 import { distanceMeters } from './locationPolicy'
-import { expectedFloodLevel, type RiverForecast } from './riverForecast'
+import { expectedFloodLevel, isForecastOver, type RiverForecast } from './riverForecast'
 
 /** A gauge as /api/hydro sends it. Stations known only from the map have no limits, trend or history. */
 export type RiverStation = {
@@ -37,9 +37,8 @@ const CLOSE_TO_FIRST_LEVEL_PCT = 90
 /** The official names of the three flood levels. */
 const LEVEL_NAMES = { 1: 'bdělost', 2: 'pohotovost', 3: 'ohrožení' }
 const MAX_NAMED = 3
-const HOUR_MS = 60 * 60 * 1000
 /** A flood can come within an hour, so nothing older than that may say that there is none. */
-const OLD_AFTER_MS = HOUR_MS
+const OLD_AFTER_MS = 60 * 60 * 1000
 
 /** An older API sends 0 instead of null for gauges without any limit to compare with. */
 export function hasKnownFloodLevel(station: RiverStation) {
@@ -160,8 +159,8 @@ export function rankStations(
     ...station,
     oldSince,
     distance: station.distance ?? distanceTo(station),
-    // A saved copy can outlive what it says about the future. The hour of grace bridges the time to the next load.
-    forecast: station.forecast && Date.parse(station.forecast.peak.t) > now - HOUR_MS ? station.forecast : null,
+    // A saved copy can outlive what it says about the future.
+    forecast: station.forecast && !isForecastOver(station.forecast, now) ? station.forecast : null,
   }))
   return stations.sort((a, b) => urgency(a) - urgency(b) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
 }

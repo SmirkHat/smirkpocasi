@@ -68,6 +68,14 @@ describe('rankStations', () => {
     expect([-60, 59, 60].map(kept)).toEqual([true, true, false])
   })
 
+  it('forgets it with the day of the top as well, so that no sentence names a day that is over', () => {
+    // 23:40 in Prague
+    const peak = { t: '2026-12-25T22:40:00Z', v: 130 }
+    const forecast = { issuedAt: '2026-12-24T06:00:00Z', peak, points: [peak], floodLevel: 1 }
+    const kept = (now: string) => rankStations([station('A', 1, { forecast })], [], place, undefined, Date.parse(now))[0].forecast != null
+    expect(['2026-12-25T22:59:59Z', '2026-12-25T23:00:00Z'].map(kept)).toEqual([true, false])
+  })
+
   it('does not take a share of something else for closeness to a flood', () => {
     const german = station('Dresden', 100, { floodLevel: null, spa1: null, spaPct: 97, fillReference: 'MHW' })
     expect(rankStations([german, station('near', 1)], [], place)[0].id).toBe('near')

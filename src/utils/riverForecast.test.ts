@@ -116,6 +116,13 @@ describe('riverLine', () => {
     expect(riverLine(gauge(), top + 59 * 60_000)).not.toBeNull()
     expect(riverLine(gauge(), top + 60 * 60_000)).toBeNull()
   })
+
+  it('goes with the day of its top, because "v pátek" said on Saturday means the next one', () => {
+    const midnight = Date.parse(at(26, 0))
+    const fridayNight = gauge({ peak: { t: new Date(midnight - 20 * 60_000).toISOString(), v: 261 } })
+    expect(riverLine(fridayNight, midnight - 1)!.text).toContain('dnes')
+    expect(riverLine(fridayNight, midnight)).toBeNull()
+  })
 })
 
 describe('on a phone in another time zone', () => {
