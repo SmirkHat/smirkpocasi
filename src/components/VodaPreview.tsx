@@ -3,9 +3,10 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
+import { cn } from '@/lib/utils'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
-import { floodStateText, rankStations } from '../utils/riverStations'
+import { floodStateClass, floodStateText, rankStations } from '../utils/riverStations'
 import { formatDecimal, formatFlow, formatHydroName } from '../utils/formatters'
 import {
   nearestDistanceKm,
@@ -117,6 +118,7 @@ export default function VodaPreview({
           ],
           value: riverValue(profile),
           state: floodStateText(profile),
+          stateClass: floodStateClass(profile),
         }))
       : preview.seas.map((spot) => ({
           id: spot.id,
@@ -124,6 +126,7 @@ export default function VodaPreview({
           detail: [spot.region, formatKm(spot.distanceKm)],
           value: formatSeaTemp(spot.temperature),
           state: null,
+          stateClass: null,
         }))
 
   return (
@@ -146,7 +149,7 @@ export default function VodaPreview({
               </span>
               <span className="shrink-0 text-right">
                 <span className="block text-lg font-semibold tabular-nums">{row.value}</span>
-                {row.state ? <span className="block text-sm text-muted-foreground">{row.state}</span> : null}
+                {row.state ? <span className={cn('block text-sm', row.stateClass)}>{row.state}</span> : null}
               </span>
             </li>
           ))}

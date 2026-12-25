@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { formatDateTime, formatDecimal, formatFlow, formatHydroName, formatPercent } from '../utils/formatters'
 import {
   LEVEL_MARKS,
+  floodStateClass,
   floodStateText,
   gaugeFill,
   hasKnownFloodLevel,
@@ -121,9 +122,7 @@ export function StationRow({ station, startOpen = false }: { station: RiverStati
         </span>
         <span className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
           <span className="min-w-0 truncate">{place.filter(Boolean).join(', ')}</span>
-          <span className={cn('shrink-0', (isFlooded(station) || isCloseToFlood(station)) && 'font-medium text-warning-foreground')}>
-            {floodStateText(station)}
-          </span>
+          <span className={cn('shrink-0', floodStateClass(station))}>{floodStateText(station)}</span>
         </span>
         <LevelGauge station={station} />
       </button>

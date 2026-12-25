@@ -58,6 +58,12 @@ export function floodStateText(station: RiverStation) {
   return 'normální stav'
 }
 
+/** Colour of those words: the same steps as in the bar next to them. */
+export function floodStateClass(station: RiverStation) {
+  if (Number(station.floodLevel) >= 3) return 'font-medium text-destructive-foreground'
+  return isFlooded(station) || isCloseToFlood(station) ? 'font-medium text-warning-foreground' : 'text-muted-foreground'
+}
+
 export type WaterNotice = { state: 'flood' | 'close' | 'calm'; text: string }
 
 function named(station: RiverStation, fact: string) {
