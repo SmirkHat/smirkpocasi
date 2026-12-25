@@ -75,7 +75,8 @@ function aladin({ rainHour, temperature }: Required<Pick<World, 'temperature'>> 
     parameterValues: {
       TEMPERATURE: hours.map(temperature),
       WIND_SPEED: hours.map(() => 2),
-      WIND_DIRECTION: hours.map(() => 270),
+      // The mirror says where the wind blows to, all others where it comes from.
+      WIND_DIRECTION: hours.map(() => 90),
       PRECIPITATION_TOTAL: [...hours, hours.length].map((hour) => (hour - 2 === rainHour ? RAIN_MM : 0)),
     },
   }
