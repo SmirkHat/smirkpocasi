@@ -765,7 +765,7 @@ export default function ForecastExplorer({
                   // An empty rain chart answers nothing, so a dry day opens on temperature.
                   tab={chosenTab ?? (outlook.amount == null ? 'temp' : 'precip')}
                   onTabChange={setChosenTab}
-                  normalNote={againstNormal(day, outlook, normalMaxima)}
+                  normalNote={againstNormal({ day, normalMaxima, now, timeZone })}
                   words={wordsForDay(writtenForecast, day.key, now)}
                   showCalculations={showCalculations}
                   sourceNames={sourceNames}

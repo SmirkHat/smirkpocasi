@@ -1,7 +1,8 @@
-import { dayOutlook, type DayOutlook } from './dayOutlook'
+import { daytimeHours, daytimeMaximum } from './dayOutlook'
 import { formatTemperature } from './formatters'
-import type { ForecastDay } from './hourlyForecast'
+import type { ForecastDay, HourlyPoint } from './hourlyForecast'
 import type { QuietLine } from './quietLines'
+import { upcomingHours } from './rainOutlook'
 
 /** Half of all days are closer to the normal than this, and the normal of a place may itself be off by 1 °C. */
 const NOTABLE_DIFFERENCE = 3
@@ -27,35 +28,48 @@ function usualOn(key: string, maxima: number[]) {
   return { maximum: own + Math.abs(fromMiddle) * (neighbour - own), season: `${partOfMonth(day)} ${MONTHS[month - 1]}` }
 }
 
+/**
+ * Highest temperature while people are out, or null once its hour is over: what is left of the day has no normal. The
+ * warm air a front leaves at midnight does not make a warm day.
+ */
+function maximumAhead(day: ForecastDay, now: number, timeZone: string) {
+  const hours = daytimeHours(day, timeZone)
+  const left = upcomingHours(hours, now, hours.length)
+  const highest = (some: HourlyPoint[]) => Math.max(...some.map(({ temperature }) => temperature ?? -Infinity))
+  return left.length && highest(left) === highest(hours) ? daytimeMaximum(day, timeZone) : null
+}
+
+type Place = { normalMaxima: number[] | null; now: number; timeZone: string }
+
 /** "Nejvýš 7 °C, o 5 °C víc než obvykle koncem prosince." or null for a day like any other. */
-export function againstNormal(day: ForecastDay, { tempMax }: Pick<DayOutlook, 'tempMax'>, normalMaxima: number[] | null) {
-  // Once the warmest hour is over, the page shows the maximum of the evening, which has no normal.
-  if (!normalMaxima || day.tempMax === null || tempMax !== day.tempMax) return null
+export function againstNormal({ day, normalMaxima, now, timeZone }: Place & { day: ForecastDay }) {
+  const highest = maximumAhead(day, now, timeZone)
+  if (!normalMaxima || highest === null) return null
   const { maximum, season } = usualOn(day.key, normalMaxima)
-  const difference = Math.round(tempMax) - maximum
+  const difference = Math.round(highest) - maximum
   const degrees = Math.round(Math.abs(difference))
   if (degrees < NOTABLE_DIFFERENCE) return null
-  return `Nejvýš ${formatTemperature(tempMax)}, o ${degrees} °C ${difference > 0 ? 'víc' : 'méně'} než obvykle ${season}.`
+  // The row above shows the maximum of the whole day.
+  const start = highest === day.tempMax ? 'Nejvýš' : 'Přes den nejvýš'
+  return `${start} ${formatTemperature(highest)}, o ${degrees} °C ${difference > 0 ? 'víc' : 'méně'} než obvykle ${season}.`
 }
 
 /**
  * "Zítra až 14 °C, obvykle bývá 5 °C." for the few days people talk about, null for all others. Today counts until its
  * warmest hour is over, then tomorrow. Short enough for one line of a phone, so that the page does not move.
  */
-export function exceptionalMaximum({ days: [today, tomorrow], normalMaxima, now, timeZone }: {
+export function exceptionalMaximum({ days: [today, tomorrow], normalMaxima, now, timeZone }: Place & {
   /** From today on. */
   days: ForecastDay[]
-  normalMaxima: number[] | null
-  now: number
-  timeZone: string
 }): QuietLine | null {
   if (!normalMaxima || !today) return null
-  const isAhead = dayOutlook(today, now, timeZone).tempMax === today.tempMax
-  const day = isAhead ? today : tomorrow
-  if (day?.tempMax == null) return null
+  const highestToday = maximumAhead(today, now, timeZone)
+  const day = highestToday === null ? tomorrow : today
+  const highest = highestToday ?? (tomorrow ? daytimeMaximum(tomorrow, timeZone) : null)
+  if (highest === null) return null
   const { maximum } = usualOn(day.key, normalMaxima)
-  const difference = Math.round(day.tempMax) - maximum
+  const difference = Math.round(highest) - maximum
   if (Math.abs(difference) < EXCEPTIONAL_DIFFERENCE) return null
-  const text = `${isAhead ? 'Dnes' : 'Zítra'} ${difference > 0 ? 'až' : 'jen'} ${formatTemperature(day.tempMax)}, obvykle bývá ${formatTemperature(maximum)}.`
+  const text = `${day === today ? 'Dnes' : 'Zítra'} ${difference > 0 ? 'až' : 'jen'} ${formatTemperature(highest)}, obvykle bývá ${formatTemperature(maximum)}.`
   return { kind: 'season', text }
 }

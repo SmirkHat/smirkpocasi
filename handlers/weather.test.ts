@@ -56,7 +56,7 @@ describe('/api/weather', () => {
     })
 
     const body: any = await runLegacyJson(handler as any, { lat: '50', lon: '14' })
-    expect(body.yesterday).toEqual({ date: '2026-12-24', tempMin: -23, tempMax: 0 })
+    expect(body.yesterday).toEqual({ date: '2026-12-24', tempMin: -23, tempMax: 0, daytimeMax: -8 })
     expect(body.hourly.time[0]).toBe('2026-12-25T00:00')
     expect(body.hourly.time).toHaveLength(7 * 24)
     expect(body.hourly.precipitation[0]).toBe(25)

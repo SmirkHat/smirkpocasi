@@ -54,6 +54,22 @@ function rangeWithin(day: ForecastDay, hours: HourlyPoint[]) {
   };
 }
 
+/** Local hours when people are out. A front leaves its warm or cold air at midnight, and nobody means that by the day. */
+const DAYTIME = { from: 8, to: 20 };
+
+export function isDaytime(localHour: number) {
+  return localHour >= DAYTIME.from && localHour < DAYTIME.to;
+}
+
+export function daytimeHours(day: ForecastDay, timeZone: string) {
+  return day.hours.filter(({ time }) => isDaytime(hourOfDay(time, timeZone)));
+}
+
+export function daytimeMaximum(day: ForecastDay, timeZone: string) {
+  const hours = daytimeHours(day, timeZone);
+  return hours.length ? rangeWithin(day, hours).max : null;
+}
+
 /** The same rule for a stretch of hours that crosses midnight. */
 export function temperatureRange(days: ForecastDay[], hours: HourlyPoint[]) {
   const ranges = days.flatMap((day) => {

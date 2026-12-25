@@ -1,11 +1,12 @@
 import { OPEN_METEO_TIMEOUT_MS, openMeteoSlot } from '../src/server/openMeteoLimit';
+import { isDaytime } from '../src/utils/dayOutlook';
 import { REQUESTED_FORECAST_DAYS, hoursFromTheirStart } from '../src/utils/forecastSeries';
 
 const OPEN_METEO_URL = 'https://api.open-meteo.com/v1/forecast';
 
 /**
  * The first requested day is over. It leaves the hours and days, which everyone reads as starting today, and only
- * its lowest and highest hour stay.
+ * its lowest and highest hour stay, and the highest one while people are out.
  */
 function splitOffYesterday({ hourly, daily }) {
   const dayOf = (time) => String(time).slice(0, 10);
@@ -15,10 +16,13 @@ function splitOffYesterday({ hourly, daily }) {
   const firstRow = hourly.time.findIndex((time) => dayOf(time) !== days[0]);
   const from = (block, row) => Object.fromEntries(Object.entries<any>(block ?? {}).map(([key, values]) => [key, values.slice(row)]));
   const temperatures = hourly.temperature_2m.slice(0, firstRow).filter((value) => value != null);
+  const whilePeopleAreOut = hourly.temperature_2m.filter((value, row) => row < firstRow && value != null && isDaytime(Number(hourly.time[row].slice(11, 13))));
   return {
     hourly: from(hourly, firstRow),
     daily: from(daily, 1),
-    yesterday: temperatures.length ? { date: days[0], tempMin: Math.min(...temperatures), tempMax: Math.max(...temperatures) } : null,
+    yesterday: whilePeopleAreOut.length
+      ? { date: days[0], tempMin: Math.min(...temperatures), tempMax: Math.max(...temperatures), daytimeMax: Math.max(...whilePeopleAreOut) }
+      : null,
   };
 }
 

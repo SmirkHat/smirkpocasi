@@ -197,7 +197,7 @@ export default function HomePage() {
     [days, weatherData?.yesterday, now, timeZone],
   )
 
-  const weekend = useMemo(() => weekendChoice({ days, now, timeZone }), [days, now, timeZone])
+  const weekend = useMemo(() => weekendChoice({ days, now, timeZone, warnings: home.warnings }), [days, now, timeZone, home.warnings])
 
   // The consensus keeps Prague time, the weather block the time of the place.
   const { sunrise, sunset } = sunTimes(
