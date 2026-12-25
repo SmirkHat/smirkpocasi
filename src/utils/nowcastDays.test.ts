@@ -80,11 +80,12 @@ describe('applyNowcast', () => {
     expect(isWetHour(hour(1))).toBe(true)
   })
 
-  it('names the highest chance that the strip shows', () => {
+  it('speaks of the chance that the strip shows, not of the smaller one of ten minutes', () => {
     const { outlook, shown } = page(day(9, 0), nowcast([5, 5, 5, 5, 5, 5, 14, 5, 5, 5, 5, 5], 0.6))
     const highest = Math.max(...shown.hours.map((hour) => hour.precipProb!))
     expect(highest).toBeCloseTo(chanceOfWholeHour(14))
-    expect(outlook.text).toContain(`bez deště, pravděpodobnost nejvýš ${Math.round(highest)} %.`)
+    expect(highest).toBeGreaterThan(15)
+    expect(outlook.text).toMatch(/^Dalších \d+ hodin většinou bez deště, může ale krátce sprchnout\.$/)
   })
 
   it('does not call an hour dry that is wet every second time, though none of its steps is', () => {

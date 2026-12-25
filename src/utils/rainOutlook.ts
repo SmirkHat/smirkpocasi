@@ -20,7 +20,7 @@ const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 const RAINING_NOW_PROBABILITY = 60;
 /** From this chance of the ten minutes in progress on, it rained in 53 % of the visits under a dry radar picture. */
 const MAYBE_RAINING_NOW_PROBABILITY = 45;
-/** From here on a dry forecast names the probability as well. */
+/** From here on a dry forecast mentions that a shower may come. */
 const NOTABLE_PROBABILITY = 15;
 /** mm of water an hour. Rain as the American Meteorological Society divides it; the WMO calls it heavy from 10 mm. */
 const RAIN_LIMITS = { moderate: 2.5, heavy: 7.6 };
@@ -456,15 +456,31 @@ function describeDoubt(covered: RainStep[], next: Spell | undefined, words: Retu
   return { text: `${soon}. ${then.text}`, unsure: then.unsure };
 }
 
-function describeDry(steps: RainStep[], hoursAhead: number) {
+function likeliestStep(steps: RainStep[]) {
+  const shownChance = (step: RainStep) => step.hourProbability ?? step.probability ?? -1;
+  const step = steps.reduce((best, candidate) => (shownChance(candidate) > shownChance(best) ? candidate : best));
+  return { step, probability: shownChance(step) };
+}
+
+/**
+ * No hour has enough rain to name it. The chance belongs to one hour and the sentence to all of them, so a percentage
+ * would read as too small: with a best hour of 15 to 40 %, some hour was wet in 59 % of 3,411 cases, and in 76 % with a
+ * better one. In nine of ten of those it never rained for more than three hours in a row.
+ */
+function describeDry(steps: RainStep[], hoursAhead: number): SentencePart & Pick<RainOutlook, 'wet'> {
   const cold = steps.some((step) => step.temperature != null && step.temperature <= COLD_ENOUGH_FOR_SNOW);
   const without = cold ? 'beze srážek' : 'bez deště';
-  const highest = maxProbability(steps.map((step) => ({ ...step, probability: step.hourProbability ?? step.probability })));
   const span = hoursAhead < 5 ? `Další ${hoursAhead} hodiny` : `Dalších ${hoursAhead} hodin`;
-  if (highest != null && highest >= NOTABLE_PROBABILITY) {
-    return `${span} nejspíš ${without}, pravděpodobnost nejvýš ${Math.round(highest)} %.`;
+  const { step, probability } = likeliestStep(steps);
+  if (probability < NOTABLE_PROBABILITY) return { text: `${span} ${without}.`, wet: false, unsure: false };
+
+  const kind = stepKind(step);
+  const verb = kind === 'rain' || kind === 'storm' ? null : START_VERBS[kind];
+  if (probability < HOUR_LIMITS.likely) {
+    return { text: `${span} většinou ${without}, může ale krátce ${verb ?? 'sprchnout'}.`, wet: false, unsure: false };
   }
-  return `${span} ${without}.`;
+  const shower = verb ? `bude krátce ${verb}` : 'krátce sprchne';
+  return { text: `V příštích ${hoursAhead} hodinách nejspíš ${shower}, není ale jasné kdy.`, wet: true, unsure: true };
 }
 
 /** Without a gauge it takes a confident step, or two wet ones in a row, to say that it rains right now. */
@@ -530,7 +546,7 @@ export function rainOutlook({
     const covered = ahead.filter((step) => isShort(step) && step.time >= doubtful.time);
     return { ...describeDoubt(covered, next, words), ...notNow, wet: true };
   }
-  if (!next) return { text: describeDry(steps, hoursAhead), unsure: false, ...notNow, wet: false };
+  if (!next) return { ...describeDry(steps, hoursAhead), ...notNow };
 
   const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);

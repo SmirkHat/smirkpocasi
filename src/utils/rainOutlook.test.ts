@@ -108,8 +108,24 @@ describe('rainOutlook without rain', () => {
     expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null, maybeNow: null })
   })
 
-  it('names the highest probability when it is worth knowing', () => {
-    expect(text(hours({}, { probability: 38 }))).toBe('Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 38 %.')
+  it('mentions a shower that may come, without a percentage that only one hour has', () => {
+    const outlook = (probability: number, extra = {}) => rainOutlook({ steps: hours({}, { probability, ...extra }), now: NOW })
+    expect(outlook(14)).toMatchObject({ text: 'Dalších 24 hodin bez deště.', wet: false })
+    expect(outlook(15)).toMatchObject({ text: 'Dalších 24 hodin většinou bez deště, může ale krátce sprchnout.', wet: false })
+    expect(outlook(39)).toMatchObject({ text: 'Dalších 24 hodin většinou bez deště, může ale krátce sprchnout.', wet: false })
+    expect(outlook(38, { temperature: -4 })?.text).toBe('Dalších 24 hodin většinou beze srážek, může ale krátce sněžit.')
+    expect(outlook(38, { count: 4 })?.text).toBe('Další 3 hodiny většinou bez deště, může ale krátce sprchnout.')
+  })
+
+  it('expects a shower at no certain time when an hour has an even chance and none has the amount', () => {
+    const outlook = (hour: Partial<Wet[number]>, extra = {}) => rainOutlook({ steps: hours({ 6: { mm: 0.1, ...hour } }, extra), now: NOW })
+    expect(outlook({ probability: 40 })).toMatchObject({ text: 'V příštích 24 hodinách nejspíš krátce sprchne, není ale jasné kdy.', wet: true, unsure: true, nowMmPerHour: null })
+    expect(outlook({ probability: 45 }, { temperature: -4 })?.text).toBe('V příštích 24 hodinách nejspíš bude krátce sněžit, není ale jasné kdy.')
+    expect(outlook({ probability: 45, weatherCode: 66 })?.text).toBe('V příštích 24 hodinách nejspíš bude krátce padat mrznoucí déšť, není ale jasné kdy.')
+    // The kind comes from the likeliest hour, not from the coldest one.
+    expect(outlook({ probability: 45, weatherCode: 51 })?.text).toBe('V příštích 24 hodinách nejspíš bude krátce mrholit, není ale jasné kdy.')
+    // From 0.2 mm on the hour is named instead.
+    expect(outlook({ mm: 0.2, probability: 45 })?.text).toBe('Slabý déšť kolem 14:00.')
   })
 
   it('does not speak of rain in frost', () => {
@@ -267,10 +283,10 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(at(8)).toMatch(/^Kolem 8:50 začne/)
   })
 
-  it('names the highest chance of an hour, as the strip under it does', () => {
-    // Praha on 25 December 2026: 53 % in the strip, but "nejvýš 51 %" above it.
+  it('goes by the highest chance of an hour that the strip under it shows', () => {
+    // Praha on 25 December 2026: 53 % in the strip and 9 % in each of the ten-minute steps.
     const steps = joinRainSteps(nowcast(Array(10).fill(0), 9), hours({ 1: { mm: 0.1, probability: 53 }, 2: { mm: 0.1, probability: 51 } }))
-    expect(text(steps)).toBe('Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 53 %.')
+    expect(text(steps)).toBe('V příštích 24 hodinách nejspíš krátce sprchne, není ale jasné kdy.')
   })
 
   it('judges the rest of an hour behind the short steps by the limits of an hour', () => {
@@ -371,7 +387,7 @@ describe('a wet radar picture that nothing confirms', () => {
   const outlook = (steps: RainStep[], state: string) => rainOutlook({ steps, currentRain: { state }, now: NOW })!
 
   it('does not turn it into a dry day or a later start', () => {
-    // Tišnov, 24 December 2026, 19:40: raining under "Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 39 %."
+    // Tišnov, 24 December 2026, 19:40: raining under "Dalších 24 hodin nejspíš bez deště".
     expect(outlook(hours({}, { probability: 39 }), 'maybe-raining')).toEqual({
       text: 'Právě teď možná prší, ale brzy by mělo přestat.', wet: true, unsure: true, nowMmPerHour: null, maybeNow: 'prší',
     })

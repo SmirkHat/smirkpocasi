@@ -90,7 +90,7 @@ function conditionText(label: string, rainPart: string | null) {
 function RainCell({ probability, amount }: { probability: number | null; amount: number | null }) {
   return (
     <span className="text-right text-sm leading-tight tabular-nums">
-      {probability == null && amount == null ? null : <span className="sr-only">srážky </span>}
+      {probability == null ? null : <span className="sr-only">šance na srážky v jedné hodině až </span>}
       {probability == null ? null : (
         <span className={amount == null ? 'text-muted-foreground' : 'font-semibold text-info-foreground'}>
           {formatPercent(probability)}
@@ -98,6 +98,7 @@ function RainCell({ probability, amount }: { probability: number | null; amount:
       )}
       {amount == null ? null : (
         <span className="block text-xs whitespace-nowrap text-info-foreground">
+          <span className="sr-only">{probability == null ? '' : ', '}srážky </span>
           {formatRainAmount(amount)}
         </span>
       )}
