@@ -24,6 +24,7 @@ import type { HourValues } from './series'
 import { getMeta, inTransaction, openBenchmarkDb, saveForecastRows, saveObservations, saveSnapshot, setLastSlot, setMeta } from './store'
 import type { BenchmarkDb } from './store'
 import { shmuObservedHours } from './shmu'
+import { collectStreamSensors } from './streamSensors'
 import { fetchRecentDays } from './truth'
 import { pruneForecasts, scoreForecasts } from './verify'
 
@@ -205,6 +206,7 @@ export function ensureBenchmarkRunning() {
     mkdirSync(dir, { recursive: true })
     database = openBenchmarkDb(join(dir, 'benchmark.sqlite'))
     schedule(database)
+    collectStreamSensors(database)
   } catch (error) {
     startError = error instanceof Error ? error.message : String(error)
     console.error('[benchmark] start failed:', startError)

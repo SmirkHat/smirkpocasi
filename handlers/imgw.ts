@@ -1,9 +1,16 @@
-import STATIONS from '../data/imgw-stations.json';
-const SYNOP_URL = 'https://danepubliczne.imgw.pl/api/data/synop';
+import { IMGW_CREDIT } from '../src/config/imgwCredit';
+import { createDataset } from '../src/server/dataset';
 
-let synopCache = null;
-let synopCacheAt = 0;
-const SYNOP_TTL = 10 * 60 * 1000;
+/** Every station with its position and altitude, 520 kB. Each value carries its own time, in UTC. */
+const STATIONS_URL = 'https://danepubliczne.imgw.pl/api/data/meteo';
+const MINUTE_MS = 60 * 1000;
+/** Temperature changes every 20 minutes and comes out 41 minutes after the measurement. */
+const TEMPERATURE_STEP_MS = 20 * MINUTE_MS;
+const TEMPERATURE_DELAY_MS = 41 * MINUTE_MS;
+/** Some thermometers have been silent for months, but stay in the file with their last value. */
+const MAX_AGE_MS = 90 * MINUTE_MS;
+const NEARBY_THERMOMETERS = 3;
+const NEARBY_DISTANCE_KM = 50;
 
 function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
@@ -18,19 +25,55 @@ function distanceKm(lat1, lon1, lat2, lon2) {
 
 function num(value) {
   if (value == null || value === '') return null;
-  const n = Number(String(value).replace(',', '.'));
+  const n = Number(value);
   return Number.isFinite(n) ? n : null;
 }
 
-async function getSynop() {
-  if (synopCache && Date.now() - synopCacheAt < SYNOP_TTL) return synopCache;
-  const response = await fetch(SYNOP_URL);
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  const rows = await response.json();
-  synopCache = new Map(rows.map((row) => [String(row.id_stacji), row]));
-  synopCacheAt = Date.now();
-  return synopCache;
+/** "2026-12-25 06:20:00" is UTC, although nothing in the file says so. */
+function utcTime(value) {
+  const time = Date.parse(`${String(value).replace(' ', 'T')}Z`);
+  return Number.isNaN(time) ? null : new Date(time).toISOString();
 }
+
+/** "SZKLARSKA PORĘBA" → "Szklarska Poręba", "ŚWIERADÓW-ZDRÓJ II" → "Świeradów-Zdrój II". */
+function readableName(name) {
+  return name.trim().toLowerCase()
+    .replace(/(?<=^|[\s-])\p{L}/gu, (letter) => letter.toUpperCase())
+    .replace(/(?<=\s)Ii+$/, (numeral) => numeral.toUpperCase());
+}
+
+function readStation(row) {
+  const station = {
+    id: row.kod_stacji,
+    name: readableName(row.nazwa_stacji ?? ''),
+    lat: num(row.lat),
+    lon: num(row.lon),
+    altitude: num(row.wysokosc_npm),
+    time: utcTime(row.temperatura_powietrza_data),
+    temperature: num(row.temperatura_powietrza),
+    humidity: num(row.wilgotnosc_wzgledna),
+    windSpeed: num(row.wiatr_srednia_predkosc),
+    windDirection: num(row.wiatr_kierunek),
+    windGust: num(row.wiatr_poryw_10min),
+  };
+  // Without its altitude the frost of a summit would pass for the air in the valley.
+  return [station.lat, station.lon, station.altitude, station.time, station.temperature].includes(null) ? [] : [station];
+}
+
+const polishStations = createDataset<{ stations: ReturnType<typeof readStation>; measuredAt: number }>({
+  ttlMs: TEMPERATURE_STEP_MS,
+  renewsAt: ({ measuredAt }) => measuredAt + TEMPERATURE_STEP_MS + TEMPERATURE_DELAY_MS,
+  keepOnErrorMs: MAX_AGE_MS,
+  load: async (_previous, signal) => {
+    const response = await fetch(STATIONS_URL, { signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const stations = (await response.json()).flatMap(readStation);
+    if (!stations.length) throw new Error('Soubor IMGW je prázdný.');
+    const times = stations.map(({ time }) => Date.parse(time)).sort((a, b) => a - b);
+    // The median is the time of the whole network: a few stations are months behind.
+    return { stations, measuredAt: times[Math.floor(times.length / 2)] };
+  },
+});
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -46,41 +89,20 @@ export default async function handler(req, res) {
   }
 
   try {
-    const synop = await getSynop();
-    const nearest = STATIONS
-      .filter((s) => synop.has(String(s.id)))
-      .map((s) => ({ ...s, distance: distanceKm(lat, lon, s.lat, s.lon) }))
-      .sort((a, b) => a.distance - b.distance)[0];
-
+    const { stations } = await polishStations.current();
+    const measured = stations
+      .filter(({ time }) => Date.now() - Date.parse(time) <= MAX_AGE_MS)
+      .map((station) => ({ ...station, distance: distanceKm(lat, lon, station.lat, station.lon) }))
+      .sort((a, b) => a.distance - b.distance);
+    const nearest = measured[0];
     if (!nearest) throw new Error('Žádná IMGW stanice s daty.');
 
-    const row = synop.get(String(nearest.id));
-    const time =
-      row.data_pomiaru && row.godzina_pomiaru != null
-        ? `${row.data_pomiaru}T${String(row.godzina_pomiaru).padStart(2, '0')}:00:00Z`
-        : null;
-
     return res.status(200).json({
-      station: {
-        id: nearest.id,
-        name: nearest.name,
-        distance: nearest.distance,
-        lat: nearest.lat,
-        lon: nearest.lon,
-        altitude: nearest.altitude ?? null,
-      },
-      current: {
-        time,
-        temperature: num(row.temperatura),
-        humidity: num(row.wilgotnosc_wzgledna),
-        pressure: num(row.cisnienie),
-        windSpeed: num(row.predkosc_wiatru),
-        windDirection: num(row.kierunek_wiatru),
-        windGust: null,
-        // `suma_opadu` is a total over many hours: all 62 stations reported the same amount an hour later.
-        precipitation: null,
-      },
-      attribution: 'IMGW-PIB dane publiczne',
+      station: nearest,
+      // Rain stays out: the rules for gauges were only checked with the Czech ones.
+      current: nearest,
+      nearby: measured.filter(({ distance }) => distance <= NEARBY_DISTANCE_KM).slice(0, NEARBY_THERMOMETERS),
+      attribution: IMGW_CREDIT,
     });
   } catch (error) {
     return res.status(502).json({ error: 'IMGW data jsou nedostupná.', detail: error.message });

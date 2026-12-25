@@ -240,7 +240,7 @@ These providers need no user API key and are included in the consensus or source
 | Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |
 | SHMÚ | Observation | `handlers/shmu.ts` | Slovak AWS near CZ–SK border; weight 0. |
 | GeoSphere Austria | Observation | `handlers/geosphere.ts` | TAWES current; weight 0 near AT border. |
-| IMGW-PIB | Observation | `handlers/imgw.ts` | Polish synop; weight 0 near PL border. |
+| IMGW-PIB | Observation | `handlers/imgw.ts` | Weight 0. The three closest of about 300 Polish stations from `danepubliczne.imgw.pl/api/data/meteo`, one 520 kB file for the whole country with positions and altitudes. New temperatures every 20 minutes, 41 to 61 minutes old. They count half as much as ČHMÚ stations. Station observations are high-value data under regulation (EU) 2023/138, so any use is allowed, but the terms demand the two Polish sentences in `src/config/imgwCredit.ts`. |
 | Open-Meteo NWP models | Independent model endpoints | `src/server/fetchProvidersServer.ts` | ECMWF IFS/AIFS, ICON, AICON, AROME/ARPEGE, C-LAEF, HARMONIE, GFS. |
 | Open-Meteo Ensemble Mean | Probabilistic model mean | `src/server/fetchProvidersServer.ts` | ICON-EU EPS, ECMWF IFS EPS, ECMWF AIFS EPS. Uses mean values plus temperature spread. |
 | Yr.no / MET Norway | Forecast provider | `handlers/yr.ts` | Proxied for required User-Agent. Uses Locationforecast `complete` and normalizes symbol code, precipitation range/probability, cloud layers, fog fraction, wind, pressure, dew point, and UV clear-sky. |

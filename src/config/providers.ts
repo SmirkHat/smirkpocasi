@@ -53,7 +53,7 @@ export const PROVIDERS = [
   },
   {
     id: 'imgw',
-    name: 'IMGW-PIB Synop',
+    name: 'IMGW-PIB Stanice',
     type: 'Pozorování',
     enabled: true,
     weight: 0,

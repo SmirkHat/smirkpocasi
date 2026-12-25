@@ -28,6 +28,16 @@ export function normalizeNeighborStation(data) {
     uvIndex: null,
     weatherCode: null,
     attribution: data?.attribution ?? null,
+    stations: (data?.nearby ?? []).map((station) => ({
+      stationId: station.id,
+      stationName: station.name,
+      distanceKm: station.distance,
+      elevation: station.altitude,
+      observedAt: station.time,
+      temperature: station.temperature,
+      dewPoint: calculateDewPoint(station.temperature, station.humidity),
+      humidity: station.humidity,
+    })),
     raw: data,
   };
 }

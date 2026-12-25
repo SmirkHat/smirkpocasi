@@ -27,6 +27,7 @@ import {
 import { createDataset } from '../src/server/dataset';
 import { expiresAfter, sharedRun } from '../src/server/sharedRuns';
 import { expectedFloodLevel, type FloodForecast } from '../src/utils/riverForecast';
+import { IMGW_CREDIT } from '../src/config/imgwCredit';
 const OPENDATA_META_URL = 'https://opendata.chmi.cz/hydrology/now/metadata/meta1.json';
 const OPENDATA_DATA_BASE = 'https://opendata.chmi.cz/hydrology/now/data/';
 const INPOCASI_HYDRO_URL = 'https://www.in-pocasi.cz/stavy-rek/ajax/stations.json.php';
@@ -795,7 +796,8 @@ function buildAttribution(stations) {
   if (sources.has('opw')) parts.push('OPW');
   if (sources.has('wsc')) parts.push('Water Survey of Canada');
   if (sources.has('bafu')) parts.push('BAFU/FOEN');
-  return parts.join(' / ') || 'Hydrologie';
+  const names = parts.join(' / ') || 'Hydrologie';
+  return sources.has('imgw') ? `${names}. ${IMGW_CREDIT}` : names;
 }
 
 export default async function handler(req, res) {

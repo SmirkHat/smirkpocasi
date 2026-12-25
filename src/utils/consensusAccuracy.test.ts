@@ -232,6 +232,50 @@ describe('consensus with stations', () => {
     ])
   })
 
+  describe('next to the Polish border', () => {
+    // Vidnava, 228 m, the night of 8 April 2026. Of 117 nights there this one is closest to the average: with the Polish
+    // stations the mean error fell from 1.66 to 1.36 °C, and 92 nights got better.
+    const NIGHT = [
+      { at: '2026-04-08T21:00:00Z', measured: 4.1, czech: [4.8, 1.9, 3.4, 2.6, -3.7], polish: [4.9, 5.1, 2] },
+      { at: '2026-04-08T23:00:00Z', measured: -0.3, czech: [2.3, -1.3, 2.6, -0.6, -3.8], polish: [2.2, 4.4, -2] },
+      { at: '2026-04-09T01:00:00Z', measured: 0.3, czech: [4.1, -1, 0.5, 0.4, -4], polish: [-0.7, 4.6, -1.9] },
+      { at: '2026-04-09T03:00:00Z', measured: 2.2, czech: [2.8, 0.4, 1.8, 1.4, -4.7], polish: [0.8, 1.8, -3] },
+    ]
+    const CZECH = [['Javorník', 13.3, 284], ['Uhelná', 15.6, 615], ['Jeseník', 16.3, 502], ['Zlaté Hory', 20, 444], ['Šerák', 22, 1328]] as const
+    const POLISH = [['Meszno', 7.1, 213], ['Głuchołazy', 16.3, 348], ['Lądek-Zdrój', 24.3, 450]] as const
+    const hourly = {
+      time: ['08T20', '08T21', '08T22', '08T23', '09T00', '09T01', '09T02', '09T03', '09T04'].map((hour) => `2026-04-${hour}:00`),
+      temperature_2m: [3.9, 2.6, 1.8, 1.6, 3.4, 3.4, 3.2, 2.3, 1.7],
+    }
+
+    function shownAt({ at, czech, polish }: (typeof NIGHT)[number], withPoland: boolean) {
+      const now = Date.parse(at)
+      const network = (places: typeof CZECH | typeof POLISH, temperatures: number[], ageMinutes: number) => {
+        const stations = places.map(([stationName, distanceKm, elevation], index) => ({
+          stationId: stationName, stationName, distanceKm, elevation, temperature: temperatures[index], dewPoint: null,
+          observedAt: new Date(now - ageMinutes * 60_000).toISOString(),
+        }))
+        return { ...stations[0], stations }
+      }
+      const model = { temperature: hourly.temperature_2m[hourly.time.indexOf(at.slice(0, 16))], raw: { hourly, utc_offset_seconds: 0, elevation: 228 } }
+      const chmi = network(CZECH, czech, 30)
+      return buildResult(settledFor({ icon_d2: model, ecmwf_ifs: model, chmi, ...(withPoland && { imgw: network(POLISH, polish, 50) }) }), now)
+    }
+    const meanError = (withPoland: boolean) =>
+      NIGHT.reduce((sum, moment) => sum + Math.abs(shownAt(moment, withPoland).consensus.temperature - moment.measured), 0) / NIGHT.length
+
+    it('gets closer to the truth with the Polish stations on a typical night', () => {
+      expect(meanError(false)).toBeCloseTo(1.63, 1)
+      expect(meanError(true)).toBeCloseTo(1.39, 1)
+    })
+
+    it('names the Polish stations and counts them half', () => {
+      const chips = shownAt(NIGHT[0], true).fieldSources.temperature.filter(({ id }: { id: string }) => id.startsWith('imgw'))
+      expect(chips.map(({ id, name }: any) => [id, name])).toEqual([['imgw-Meszno', 'IMGW Meszno'], ['imgw-Głuchołazy', 'IMGW Głuchołazy'], ['imgw-Lądek-Zdrój', 'IMGW Lądek-Zdrój']])
+      expect(chips[0].weight).toBeCloseTo(0.5 * Math.exp(-7.1 / 15 - 15 / 125))
+    })
+  })
+
   describe('one station against the others', () => {
     const around = (...temperatures: number[]) => {
       const stations = temperatures.map((temperature, index) => ({

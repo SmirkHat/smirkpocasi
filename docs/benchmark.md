@@ -23,6 +23,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 | Measurements | After each snapshot | Czech stations from ČHMÚ's 10-minute feed, which keeps three days, so a short outage loses nothing. Slovak stations from SHMÚ's per-minute feed: temperature and wind at the full hour, a few shared files per hour. Slovak stations get no rain score (the feed has no trustworthy hourly totals) and no archive (SHMÚ publishes no hourly history), and they stay out of the page's headline average until picked one by one. |
 | Scoring | After each snapshot | Adds forecasts whose time has come to the error totals. A row is marked in the same transaction, so nothing is counted twice. |
 | Archive | In the background | Scores Open-Meteo's Previous Runs for the last twelve finished months, one request per station and month, 30 s apart. New months join by themselves. |
+| Stream sensors | Once an hour | Air temperature and humidity of about 70 flood sensors in the Ústí region, one file for all. Only stored, see below. |
 
 ## How it scores
 
@@ -79,10 +80,18 @@ Forecasts of both that were stored before the start and verified after it join t
 
 That also moves "Proti konsenzu" of **every** source, because the open consensus is its base. From the same answers the new consensus scores 0.57 instead of 0.51 ETS for rain, and its error falls from 0.33 to 0.29 mm, so the others look about 15 % worse at rain from that day on without having changed; it is only fair again from January 2027 on. Temperature moves a little in the same way, wind not at all. The page says so with the date of the first snapshot of the new kind, which it takes from the data (`status.consensusChangedAt`): the first one after `misread_until`, the mark that the first start of the new version leaves in `meta`. A file without older snapshots has no such date and shows nothing.
 
+## Stream sensors in the Ústí region
+
+The flood sensors at `voda.portabo.org` also measure air temperature and humidity. They stand in valleys, typically 52 m below the land around them, where ČHMÚ has no thermometer. Nobody publishes their history, so `streamSensors.ts` stores every reading in the table `stream_reading`. **No page reads it.** A sensor over water or in the shade can be off by a constant amount, so its usual departure from the ČHMÚ stations around has to be learned before a value may be used. The night of 25 December showed −0.74 °C on average, too little to tell a cold valley from a wrong sensor. Judge them after about ten clear nights.
+
+ČHMÚ readings and model values for the same hours can be downloaded later, so they are not stored here.
+
 ## Terms
 
-Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. DWD MOSMIX is CC BY 4.0, source Deutscher Wetterdienst, and so is the ensemble of GeoSphere Austria. Measured data is credited to ČHMÚ on the page, and to SHMÚ Open Data (CC BY 4.0) for the Slovak stations, and the archive to Open-Meteo (CC BY 4.0).
+Commercial forecasts are deleted as soon as they are scored, and the public target view shows only open sources. Their terms on storage and on publishing comparisons could not be confirmed, so check them if a provider objects to appearing on the page. DWD MOSMIX is CC BY 4.0, source Deutscher Wetterdienst, and so is the ensemble of GeoSphere Austria. Measured data is credited to ČHMÚ on the page, and to SHMÚ Open Data (CC BY 4.0) for the Slovak stations, and the archive to Open-Meteo (CC BY 4.0). The catalogue entry of the stream sensors states that they are neither a copyrighted work nor a protected database.
 
 ## Storage
 
 `benchmark.sqlite` holds raw open forecasts for 60 days. One slot measured 1.2 MB with its indexes for 12 stations, so 18 stations level off at about 450 MB. Scores and measurements stay indefinitely and should add roughly 30 MB a year, estimated from row sizes. Back up the volume if the history matters, since live data cannot be recreated.
+
+The stream sensors take 18 MB a year. Readings older than 400 days are deleted.
