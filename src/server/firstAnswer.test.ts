@@ -45,6 +45,8 @@ describe('the first answer', () => {
   it('does not wait longer than ČHMÚ may take at most', async () => {
     const { result, waitedMs } = await firstAnswer({ chmi: never })
     expect(result.temperatureMeasurement).toBeNull()
+    // Still on its way, so the answer must not pass for a complete one.
+    expect(result).toMatchObject({ partial: true, stationsMissing: true })
     expect(waitedMs).toBeGreaterThanOrEqual(3000)
     expect(waitedMs).toBeLessThan(3300)
   }, 30_000)

@@ -3,7 +3,7 @@ type Expiry<T> = (value: T, startedAt: number) => number
 
 const FAILURE_CACHE_MS = 45 * 1000
 // Longer than any run may take, so a run past this belongs to a host that slept in the meantime.
-const SHARE_UNFINISHED_MS = 10 * 1000
+const SHARE_UNFINISHED_MS = 20 * 1000
 const MAX_CACHED_RUNS = 1500
 const OPEN_METEO_STEP_MS = 15 * 60 * 1000
 

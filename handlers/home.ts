@@ -14,6 +14,8 @@ import openweathermapHandler from './openweathermap'
 
 const MEMORY_TTL_MS = 90_000
 const STALE_TTL_MS = 5 * 60_000
+// As long as a failed source is remembered. Any longer, and the page would miss ČHMÚ after it has recovered.
+const WITHOUT_STATIONS_TTL_MS = 45_000
 const MAX_CACHED_BUNDLES = 100
 // These answer quickly when healthy; a stuck upstream must not hold the whole page.
 const OPTIONAL_BUDGET_MS = 1500
@@ -23,8 +25,10 @@ const AIR_QUALITY_CACHE_MS = 15 * 60_000
 const NOT_CONFIGURED = 501
 // The client asks again 2.5 s after an incomplete or older answer. By then waiting a little longer pays off.
 const FOLLOW_UP_AFTER_MS = 2000
+// Pages from before `wait` do not say that they ask again. The request may as well be somebody else's first one.
+const UNANNOUNCED_WAIT_MS = 3000
 // Longer than any build may take, so a build past this belongs to a host that slept in the meantime.
-const SHARE_UNFINISHED_MS = 10_000
+const SHARE_UNFINISHED_MS = 20_000
 const cache = new Map()
 const inFlight = new Map()
 const completions = new Map()
@@ -34,10 +38,19 @@ function cacheKey(lat, lon) {
   return `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
+function freshFor(payload) {
+  return payload.stationsMissing ? WITHOUT_STATIONS_TTL_MS : MEMORY_TTL_MS
+}
+
+function usableFor(payload) {
+  return payload.stationsMissing ? WITHOUT_STATIONS_TTL_MS : STALE_TTL_MS
+}
+
 /** What is left of the bundle's own five minutes, so no cache in between can stretch them. */
-function sharedCacheControl(ageMs) {
-  const freshSeconds = Math.floor((MEMORY_TTL_MS - ageMs) / 1000)
+function sharedCacheControl(ageMs, payload) {
+  const freshSeconds = Math.floor((freshFor(payload) - ageMs) / 1000)
   if (freshSeconds < 1) return 'no-store'
+  if (payload.stationsMissing) return `public, s-maxage=${freshSeconds}`
   return `public, s-maxage=${freshSeconds}, stale-while-revalidate=${(STALE_TTL_MS - MEMORY_TTL_MS) / 1000}`
 }
 
@@ -176,6 +189,14 @@ function camsAirQuality(location) {
   return sharedRun('cams-aqi', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }
 
+/** No station within reach is an answer, not a source that is missing: such a page would never count as complete. */
+async function chmiAirQuality(query) {
+  const result = await runLegacyHandler(chmiAqiHandler, query)
+  if (result.status === 404) return null
+  if (!result.ok) throw new Error(`ČHMÚ air quality answered ${result.status}`)
+  return result.body
+}
+
 function openWeatherMapPollution(location, query) {
   const run = async () => {
     const pending = runLegacyHandler(openweathermapHandler, { ...query, parts: 'pollution' })
@@ -205,7 +226,7 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
     optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings'),
     buildServerConsensus(location, { patient }),
     inCzechia(lat, lon)
-      ? optional(runLegacyJson(chmiAqiHandler, query), 'ČHMÚ AQI')
+      ? optional(chmiAirQuality(query), 'ČHMÚ AQI')
       : Promise.resolve(null),
     optional(camsAirQuality(location), 'CAMS AQI'),
     optional(openWeatherMapPollution(location, query), 'OWM pollution'),
@@ -226,6 +247,7 @@ async function buildHomeBundle(lat, lon, { patient = false } = {}) {
     consensus,
     radarRain,
     partial: optionalMissing || consensus.partial,
+    stationsMissing: consensus.stationsMissing,
     requestLat: lat,
     requestLon: lon,
     updatedAt: new Date(startedAt).toISOString(),
@@ -277,9 +299,14 @@ function startOnce(running, key, build) {
   return promise
 }
 
-/** Nobody waits for this one, so it stays until every source has answered. The follow-up request finds the result. */
+/** Stays until every source has answered or failed. */
+function completeBundle(key, lat, lon) {
+  return startOnce(completions, key, () => buildHomeBundle(lat, lon, { patient: true }))
+}
+
+/** Nobody waits for this one. The follow-up request finds the result. */
 function completeInBackground(key, lat, lon) {
-  startOnce(completions, key, () => buildHomeBundle(lat, lon, { patient: true })).catch(() => undefined)
+  completeBundle(key, lat, lon).catch(() => undefined)
 }
 
 /** The result of a background completion, for a request that comes late enough to be the follow-up. */
@@ -287,25 +314,35 @@ async function awaitedCompletion(key) {
   const completion = completions.get(key)
   const age = completion ? ageOf(completion.startedAt) : 0
   if (age < FOLLOW_UP_AFTER_MS || age >= SHARE_UNFINISHED_MS) return null
-  const payload = await completion.promise.catch(() => null)
+  const tooLate = new Promise((resolve) => setTimeout(resolve, UNANNOUNCED_WAIT_MS, null))
+  const payload: any = await Promise.race([completion.promise.catch(() => null), tooLate])
   return payload?.partial ? null : payload
 }
 
-async function findBundle(key, lat, lon) {
+/** `mayWait` comes from a page that already shows an answer and asks for the sources missing in it. */
+async function findBundle(key, lat, lon, mayWait) {
   const cached = cache.get(key)
   const cacheAge = cached ? ageOf(cached.at) : Number.POSITIVE_INFINITY
-  if (cacheAge < MEMORY_TTL_MS) return { state: 'HIT', cacheControl: sharedCacheControl(cacheAge), payload: cached.payload }
+  if (cached && cacheAge < freshFor(cached.payload)) {
+    return { state: 'HIT', cacheControl: sharedCacheControl(cacheAge, cached.payload), payload: cached.payload }
+  }
 
-  const completed = await awaitedCompletion(key)
-  if (completed) return { state: 'MISS', cacheControl: sharedCacheControl(0), payload: completed }
+  const completed = await (mayWait ? completeBundle(key, lat, lon).catch(() => null) : awaitedCompletion(key))
+  if (completed) {
+    // Its time runs from the start of the build, which may have waited long for one source.
+    const age = ageOf(cache.get(key)?.at ?? Date.now())
+    return completed.partial
+      ? { state: 'PARTIAL', cacheControl: 'no-store', payload: completed }
+      : { state: 'MISS', cacheControl: sharedCacheControl(age, completed), payload: completed }
+  }
 
   // The client asks again in a moment, so neither an older nor an incomplete copy may stay on a CDN.
-  if (cacheAge < STALE_TTL_MS) {
+  if (cached && cacheAge < usableFor(cached.payload)) {
     completeInBackground(key, lat, lon)
     return { state: 'STALE', cacheControl: 'no-store', payload: cached.payload }
   }
   const payload = await startOnce(inFlight, key, () => buildHomeBundle(lat, lon))
-  if (!payload.partial) return { state: 'MISS', cacheControl: sharedCacheControl(0), payload }
+  if (!payload.partial) return { state: 'MISS', cacheControl: sharedCacheControl(0, payload), payload }
   completeInBackground(key, lat, lon)
   return { state: 'PARTIAL', cacheControl: 'no-store', payload }
 }
@@ -320,7 +357,7 @@ export default async function handler(req, res) {
   const { lat, lon } = place
 
   try {
-    const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon)
+    const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon, req.query.wait === '1')
     const body = await showAs(req.query.view, payload, { lat, lon })
     res.setHeader('Cache-Control', cacheControl)
     res.setHeader('X-Home-Cache', state)

@@ -208,6 +208,25 @@ describe('/api/chmi, readings from the station map', () => {
     expect(current.precipitation).toBeUndefined()
   })
 
+  it('answers from the map within two seconds while the open data hang', async () => {
+    const ask = await handlerWith({
+      T: () => mapFile('4,5', at('17:10')), H: () => mapFile('80', at('17:10')), openData: () => new Promise(() => undefined),
+    })
+    const startedAt = performance.now()
+    expect((await ask()).nearby).toHaveLength(5)
+    expect(performance.now() - startedAt).toBeLessThan(2500)
+  })
+
+  it('says that it has no station within reach, which is not a failure', async () => {
+    vi.resetModules()
+    vi.stubGlobal('fetch', async (url: string) => (url.includes('meta') ? feed(NEAR) : missing))
+    const fresh = (await import('./chmi')).default
+    let body: any
+    const res = { setHeader() {}, status() { return this }, json(payload: unknown) { body = payload; return this } }
+    await fresh({ query: { lat: '50.5', lon: '12' } }, res)
+    expect(body).toMatchObject({ providerStatus: 'not-applicable' })
+  })
+
   it('answers from the open data alone when the map is down or shrinks to a few stations', async () => {
     const openData = () => feed([['x', 'T', at('16:50'), 5.1]])
     const few = { ok: true, status: 200, json: async () => ({ features: [{ properties: { id: 'S0', value: '40', lastMeasurement: NOW } }] }) }

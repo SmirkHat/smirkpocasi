@@ -27,6 +27,8 @@ const MAX_PAIR_WAIT_MS = 30 * 60 * 1000;
 const MAX_MAP_LAG_MS = 20 * 60 * 1000;
 /** The open data answer as well, so a map that hangs must not keep the whole of ČHMÚ off the page. */
 const MAX_MAP_WAIT_MS = 1000;
+/** The other way round: with the map at hand a station file that hangs only costs the rain gauge and the wind. */
+const MAX_REPORT_WAIT_MS = 2000;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
@@ -176,6 +178,10 @@ function thermometersNear(stations, { temperature, humidity }) {
     });
 }
 
+function after(ms: number) {
+  return new Promise<null>((resolve) => setTimeout(resolve, ms, null));
+}
+
 async function mapReadings(stations) {
   const tooLate = new Promise<never>((_, reject) => setTimeout(reject, MAX_MAP_WAIT_MS));
   try {
@@ -293,6 +299,12 @@ export default async function handler(req, res) {
       .sort((a, b) => a.dist - b.dist)
       .slice(0, MAX_STATION_ATTEMPTS);
 
+    // Not a failure: asking again would bring nothing.
+    if (!nearestStations.length) {
+      res.status(200).json({ providerStatus: 'not-applicable', error: `Do ${MAX_STATION_DISTANCE_KM} km není žádná stanice ČHMÚ.` });
+      return;
+    }
+
     // Both searches usually end at the same station, whose file has over 100 KB.
     const files = new Map();
     const readStation = (station, day) => {
@@ -306,12 +318,12 @@ export default async function handler(req, res) {
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
     const thermometers = nearestStations.filter((station) => station.hasThermometer);
-    const [report, mapped] = await Promise.all([
-      firstMeasuring(thermometers, 'T', readStation)
-        .then((closest) => closest && stationReport(closest, gauges, readStation))
-        .catch(() => null),
-      mapReadings(nearestStations),
-    ]);
+    const reportTooLate = after(MAX_REPORT_WAIT_MS);
+    const pendingReport = firstMeasuring(thermometers, 'T', readStation)
+      .then((closest) => closest && stationReport(closest, gauges, readStation))
+      .catch(() => null);
+    const mapped = await mapReadings(nearestStations);
+    const report = await (mapped.length ? Promise.race([pendingReport, reportTooLate]) : pendingReport);
     const newestReport = timestampMs(report?.current.time);
     const nearby = mapped.filter(({ time }) => newestReport === null || newestReport - timestampMs(time) <= MAX_MAP_LAG_MS);
     if (!report && !nearby.length) throw new Error(`Nejsou dostupná čerstvá data pro stanice do ${MAX_STATION_DISTANCE_KM} km.`);

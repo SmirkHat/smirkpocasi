@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { distanceMeters } from '../utils/locationPolicy'
+import { nextRequest } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -11,7 +12,6 @@ const INSTANT_MAX_AGE_MS = 5 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
-const PROVISIONAL_RETRY_MS = 2500
 /** The server answers within 8 s. A dead connection must not leave a skeleton, or numbers that quietly grow old. */
 const REQUEST_TIMEOUT_MS = 20 * 1000
 const MAX_RECENT_BUNDLES = 8
@@ -65,7 +65,7 @@ function rememberBundle(key, bundle) {
 }
 
 function needsRevalidation(bundle, key, withSources) {
-  if (!bundle || bundle.partial || bundle.stale) return true
+  if (!bundle || bundle.partial || bundle.stale || bundle.stationsMissing) return true
   if (withSources && bundle.forecast) return true
   const sameCell = locationKey({ lat: bundle.requestLat, lon: bundle.requestLon }) === key
   return !sameCell || bundleAge(bundle) >= SKIP_REVALIDATE_MS
@@ -112,8 +112,8 @@ async function requestHome(url, signal) {
   return prefetched?.ok ? prefetched : fetch(url, { signal })
 }
 
-async function fetchHomeBundle(location, withSources, signal) {
-  const response = await requestHome(homeUrl(location, withSources), signal)
+async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
+  const response = await requestHome(homeUrl(location, withSources, isFollowUp), signal)
   if (!response.ok) {
     const payload = await response.json().catch(() => null)
     throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
@@ -146,7 +146,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   const visibleRef = useRef(visible)
   visibleRef.current = visible
 
-  const load = useCallback((target, { retryIfProvisional = true } = {}) => {
+  const load = useCallback((target, { isFollowUp = false } = {}) => {
     const targetKey = locationKey(target)
     if (!targetKey) return Promise.resolve()
 
@@ -159,13 +159,16 @@ export function useHomeBundle(location, { withSources = false } = {}) {
       REQUEST_TIMEOUT_MS,
     )
 
-    return fetchHomeBundle(target, withSources, controller.signal)
+    return fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
       .then((payload) => {
         if (controller.signal.aborted) return
         rememberBundle(targetKey, payload)
         setState({ key: targetKey, bundle: payload, loading: false, error: null })
-        if ((payload.partial || payload.stale) && retryIfProvisional) {
-          retryRef.current = setTimeout(() => load(locationRef.current, { retryIfProvisional: false }), PROVISIONAL_RETRY_MS)
+        const next = nextRequest(payload, isFollowUp)
+        if (next) {
+          retryRef.current = setTimeout(() => {
+            if (next.isFollowUp || document.visibilityState === 'visible') void load(locationRef.current, next)
+          }, next.afterMs)
         }
       })
       .catch((fetchError) => {
@@ -203,7 +206,7 @@ export function useHomeBundle(location, { withSources = false } = {}) {
       if (document.visibilityState !== 'visible') return
       const { bundle, error } = visibleRef.current
       const stale = bundleAge(bundle) >= REFRESH_INTERVAL_MS
-      if (!stale && !error) return
+      if (!stale && !error && !bundle?.stationsMissing) return
       if (stale) setState({ key, bundle: null, loading: true, error: null })
       void load(locationRef.current)
     }

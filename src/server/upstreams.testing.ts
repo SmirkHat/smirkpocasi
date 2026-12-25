@@ -135,6 +135,21 @@ function radarFiles(now: number, arrivesIn: number) {
   return { stamp: stamp(observedAt), picture: movingRain(arrivesIn, 0), forecast: tar(Object.fromEntries(forecast)) }
 }
 
+/** The rest of a complete answer: no warning, clean air. */
+function quietDay(url: URL) {
+  if (url.hostname === 'vystrahy-cr.chmi.cz') {
+    return new Response('<alert><info><language>cs</language><event>Žádná výstraha</event></info></alert>')
+  }
+  if (url.hostname === 'air-quality-api.open-meteo.com') return Response.json({ current: { european_aqi: 20, pm10: 9, pm2_5: 7 } })
+  if (url.pathname.endsWith('/metadata/metadata.json')) {
+    const measurement = { IdRegistration: 1, ComponentCode: 'PM10' }
+    const station = { LocalityCode: 'A', Name: 'Praha', Localization: { LatAsNumber: 50.08, LonAsNumber: 14.44 }, MeasuringPrograms: [{ Measurements: [measurement] }] }
+    return Response.json({ data: { Localities: [station] } })
+  }
+  if (url.pathname.endsWith('/airquality_1h_avg_CZ.csv')) return new Response('id,start,type,value\n1,2026-12-25T09:00:00Z,8,9\n')
+  return null
+}
+
 /** Stands in for `fetch`. Every source that is not listed answers 404. */
 export function upstreams(world: World) {
   const full = {
@@ -146,6 +161,8 @@ export function upstreams(world: World) {
   const radar = world.rainArrivesIn === undefined ? null : radarFiles(world.now, world.rainArrivesIn)
   return async (input: string | URL | Request): Promise<Response> => {
     const url = new URL(input instanceof Request ? input.url : String(input))
+    const quiet = quietDay(url)
+    if (quiet) return quiet
     if (/^(ensemble-)?api\.open-meteo\.com$/.test(url.hostname)) return Response.json(openMeteo(url, full))
     if (url.hostname === 'aladinonline.oblacno.cz') return Response.json(aladin(full))
     if (url.hostname === 'api.met.no') return Response.json(yr(full))

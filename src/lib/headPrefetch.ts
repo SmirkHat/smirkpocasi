@@ -8,12 +8,14 @@ const MAX_AGE_MS = 60 * 1000
 /**
  * The inline script below repeats these two in plain JavaScript; a test compares the results.
  * `view` is always sent: without it the API serves pages that still read every hour as Prague time.
+ * A follow-up lets the server wait for sources that were missing in the answer before; the script never sends one.
  */
-export function homeUrl(location: { lat: number; lon: number }, withSources = false) {
+export function homeUrl(location: { lat: number; lon: number }, withSources = false, isFollowUp = false) {
   const params = new URLSearchParams({
     lat: Number(location.lat).toFixed(3),
     lon: Number(location.lon).toFixed(3),
     view: withSources ? 'full' : 'compact',
+    ...(isFollowUp && { wait: '1' }),
   })
   return apiUrl(`/api/home?${params}`)
 }

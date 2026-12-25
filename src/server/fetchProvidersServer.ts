@@ -73,6 +73,10 @@ const LATE_WEIGHT_SHARE = 0.05
 const PERSONAL_STATION_DEADLINE_MS = 1600
 // Any eight models are only good enough in an outage: with random ones it changed in 15-35 % of the replays.
 const OUTAGE_DEADLINE_MS = 2500
+// ČHMÚ readings carry most of the shown temperature, so the first answer waits for them longest. Later ones still
+// count: the request behind them goes on for the follow-up of the page, which waits up to 20 s.
+const CHMI_DEADLINE_MS = 3000
+const CHMI_TIMEOUT_MS = 15_000
 const FORECAST_QUORUM = 8
 const NATIONAL_STATION_IDS = new Set(['chmi', 'shmu', 'geosphere', 'imgw', 'brightsky'])
 // Late answers land here too, so the follow-up request is complete and instant.
@@ -160,7 +164,8 @@ const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Norma
   wunderground: { handler: handlerWunderground, normalize: normalizeNeighborStation },
 }
 
-function timeoutMs(provider: { weight?: number }) {
+function timeoutMs(provider: { id?: string; weight?: number }) {
+  if (provider.id === 'chmi') return CHMI_TIMEOUT_MS
   const weight = numberOrNull(provider?.weight)
   return weight !== null && weight >= 3 ? PROVIDER_TIMEOUT_MS : SECONDARY_TIMEOUT_MS
 }
@@ -265,7 +270,7 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
       lon: String(location.lon),
       ...wired.query,
     })
-    return wired.normalize(raw)
+    return raw && typeof raw === 'object' && 'providerStatus' in raw ? raw : wired.normalize(raw)
   }
 
   // The budget belongs to the shared run, not each request: a hung upstream fails once for everybody.
@@ -319,6 +324,7 @@ export function hasEssentialSources(
 /**
  * Fan-in all enabled providers in-process and build consensus.
  * `partial` tells the client that stragglers were left out and a follow-up request will include them.
+ * `stationsMissing` says that ČHMÚ covers the place but is not in the answer, because it is late or has failed.
  * `patient` is for work nobody is waiting for: it stays until every provider answered or ran out of its budget.
  */
 export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false } = {}) {
@@ -338,14 +344,19 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
   const answeredWith = (stationIds: Set<string>) => () =>
     hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null, stationIds)
-  // Five ČHMÚ thermometers carry most of the shown temperature: arriving after the first answer they moved it by more
-  // than 1 °C in one case out of ten. So even in an outage elsewhere the answer waits until ČHMÚ has answered or failed.
+  // Five ČHMÚ thermometers arriving after the first answer moved the temperature by more than 1 °C in one case out of
+  // ten. So even in an outage elsewhere the answer waits for them as long as a visitor can be asked to.
   const chmi = enabled.findIndex((provider) => provider.id === 'chmi')
   const stages = [
     { afterMs: SOFT_DEADLINE_MS, ready: answeredWith(OBSERVATION_SOURCE_IDS) },
     { afterMs: PERSONAL_STATION_DEADLINE_MS, ready: answeredWith(NATIONAL_STATION_IDS) },
     { afterMs: OUTAGE_DEADLINE_MS, ready: () => hasQuorum() && settled[chmi] !== null },
+    { afterMs: CHMI_DEADLINE_MS, ready: hasQuorum },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
-  return { ...buildResult(settled, Date.now(), await radar), partial: settled.includes(null) }
+  return {
+    ...buildResult(settled, Date.now(), await radar),
+    partial: settled.includes(null),
+    stationsMissing: locationInCoverage(enabled[chmi], location) && settled[chmi]?.status !== 'fulfilled',
+  }
 }
