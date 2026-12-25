@@ -72,6 +72,11 @@ describe('what is drawn before the app runs', () => {
     }
   })
 
+  it('is a complete answer at once when the server still has one', async () => {
+    expect(await visit({ first: { ...answerFor(5), quick: false } })).toMatchObject({ stage: 'ready', temperature: 5 })
+    expect(await visit({ first: { ...answerFor(5), quick: false, stale: true } })).toMatchObject({ stage: 'first' })
+  })
+
   it('is a stored forecast up to twelve hours old, and then nothing else is asked for but the full answer', async () => {
     expect(await visit({ stored: storedAgo(6, 2 * MINUTE) })).toMatchObject({ stage: 'ready', temperature: 6, asked: [homeUrl(PRAHA)] })
     expect(await visit({ stored: storedAgo(6, 40 * MINUTE), first: answerFor(5) })).toMatchObject({ stage: 'older', temperature: 6, asked: [homeUrl(PRAHA)] })

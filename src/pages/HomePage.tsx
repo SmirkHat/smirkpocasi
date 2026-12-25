@@ -191,7 +191,7 @@ function Weather({ location }: { location: any }) {
       </div>
 
       <div className={cn(PAGE_CLASS, 'max-sm:px-0')}>
-        <DataUpdateFooter updatedAt={hasAnswer ? home.updatedAt : null} offline={isOffline} now={now} measured={measured} className="mb-2" />
+        <DataUpdateFooter updatedAt={hasAnswer ? home.updatedAt : null} offline={isOffline} now={now} measured={measured} isEstimate={stage === 'first' || stage === 'rough'} className="mb-2" />
         <InstallPrompt />
       </div>
     </>

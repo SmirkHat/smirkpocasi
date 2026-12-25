@@ -12,7 +12,7 @@ import {
   pickBundle,
   withClientMeta,
 } from '../utils/homeBundles'
-import { homeFields, type HomeStage } from '../utils/homeFields'
+import { homeFields, stageOfFirst, type HomeStage } from '../utils/homeFields'
 import { OLDER_MAX_AGE_MS } from '../utils/olderForecast'
 import { useWeatherStore } from '../store/weatherStore'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
@@ -263,6 +263,6 @@ export function useHomeBundle(location, { withSources = false } = {}) {
 function stageOf({ bundle, older, first, isWaiting, isOffline }): HomeStage {
   if (bundle) return isOffline ? 'offline' : 'ready'
   if (older) return 'older'
-  if (first) return isWaiting ? 'first' : 'rough'
+  if (first) return isWaiting ? stageOfFirst(first) : 'rough'
   return isWaiting ? 'blank' : 'failed'
 }

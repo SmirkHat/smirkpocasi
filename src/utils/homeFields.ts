@@ -4,6 +4,11 @@
  */
 export type HomeStage = 'blank' | 'older' | 'first' | 'rough' | 'ready' | 'offline' | 'failed'
 
+/** The first answer is a complete one when somebody else has asked for the place in the last minutes. */
+export function stageOfFirst(first: { quick?: boolean; stale?: boolean }): HomeStage {
+  return first.quick === false && !first.stale ? 'ready' : 'first'
+}
+
 const emptyConsensus = {
   consensus: null,
   sources: [],

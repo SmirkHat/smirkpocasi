@@ -1,7 +1,7 @@
 import { earlyAnswer, firstAnswerUrl, homeUrl } from '../lib/homeRequests'
 import { readShowFieldSources } from '../lib/showFieldSources'
 import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS, pickBundle, withClientMeta } from '../utils/homeBundles'
-import type { HomeStage } from '../utils/homeFields'
+import { stageOfFirst, type HomeStage } from '../utils/homeFields'
 import { networkEstimate } from '../utils/locationPolicy'
 import { OLDER_MAX_AGE_MS } from '../utils/olderForecast'
 
@@ -28,7 +28,7 @@ function bestKnown(place): { stage: HomeStage; bundle: any } {
   const older = pickBundle([stored], place, OLDER_MAX_AGE_MS)
   if (older) return { stage: 'older', bundle: older }
   const first = answerTo('first', firstAnswerUrl(place))
-  return first ? { stage: 'first', bundle: first } : { stage: 'blank', bundle: null }
+  return first ? { stage: stageOfFirst(first), bundle: first } : { stage: 'blank', bundle: null }
 }
 
 /** What is known at this moment, before the app runs: from the head script's requests and from storage. */

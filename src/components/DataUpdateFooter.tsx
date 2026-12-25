@@ -33,12 +33,15 @@ export function DataUpdateFooter({
   offline = false,
   now,
   measured = null,
+  isEstimate = false,
   className,
 }: {
   updatedAt?: string | null
   offline?: boolean
   now: number
   measured?: string | null
+  /** The first answer of the server, which comes from two sources only. */
+  isEstimate?: boolean
   className?: string
 }) {
   const age = updatedAt ? now - Date.parse(updatedAt) : null
@@ -55,6 +58,7 @@ export function DataUpdateFooter({
         <p>Aktualizováno v {at}</p>
       )}
       {measured ? <p>{measured}</p> : null}
+      {isEstimate ? <p>První odhad je z měření ČHMÚ a z předpovědi MOSMIX. Data: Deutscher Wetterdienst (CC BY 4.0).</p> : null}
       <Link to="/benchmark" className="inline-flex min-h-11 items-center px-3 text-foreground underline underline-offset-4">
         Jak přesné jsou předpovědi
       </Link>
