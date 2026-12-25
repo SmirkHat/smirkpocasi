@@ -64,6 +64,8 @@ Client calls go through `apiUrl()` (`src/lib/apiBase.ts`). Health check: `GET /a
 
 **Home page data:** one request `GET /api/home?lat=&lon=` returns weather + warnings + AQI + multi-provider consensus. Server fans out upstreams in-process, keeps a ~90s memory cache, and sets `Cache-Control: public, s-maxage=90`. The browser no longer fans out dozens of `/api/*` calls on load.
 
+**Something to show at once:** `GET /api/home?view=quick&lat=&lon=` answers in milliseconds, in the shape of `view=compact`, from what the server holds in memory for the whole country: ČHMÚ readings, warnings, air quality and radar with DWD MOSMIX as the forecast. It waits at most a fifth of a second, on a server that has just started, and never calls a service with a quota. Without coordinates it locates the visitor first and adds `place`. `quick: false` marks a complete bundle found in the cache; `weather`, `consensus` and `forecast` are null when there is not enough in memory, such as abroad.
+
 ### Vercel
 
 Import the repo; build command `npm run build`. Nitro emits a Vercel-compatible output. Keep env vars from `.env.example` in the Vercel project.
