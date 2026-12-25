@@ -5,10 +5,12 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { NextHoursSkeleton } from './NextHours';
+import { QuietLines } from './QuietLines';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
 import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy';
+import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
 import { HERO_IMAGE_SIZES, heroImageSources } from '../utils/wikimediaThumb';
 
@@ -88,8 +90,8 @@ const SHELL_CLASS = 'relative isolate overflow-hidden rounded-2xl border border-
 const PHOTO_CLASS =
   'relative flex min-h-56 flex-col justify-end bg-[linear-gradient(150deg,var(--card)_0%,var(--app-bg)_50%,var(--card)_100%)] sm:min-h-72 lg:min-h-80';
 const PHOTO_TEXT_CLASS = 'relative z-1 flex flex-col px-4 pt-14 pb-3 sm:px-6 lg:px-8';
-/** Room for two lines on a phone, so the page does not jump when the sentence replaces its placeholder. */
-const RAIN_LINE_CLASS = 'flex min-h-18 items-center py-2 sm:min-h-13';
+/** Room for two lines on a phone, so the page does not jump when the sentences replace their placeholder. */
+const SENTENCES_CLASS = 'flex min-h-18 flex-col justify-center gap-1 py-2 sm:min-h-13';
 const PANEL_CLASS = 'relative px-4 pb-3 sm:px-6 sm:pb-4 lg:px-8';
 
 function HeroFrame({ children, ...props }: { children: ReactNode } & React.ComponentProps<'section'>) {
@@ -149,7 +151,7 @@ export function CurrentWeatherSkeleton() {
 export function HeroPanelSkeleton() {
   return (
     <div className={PANEL_CLASS}>
-      <div className={RAIN_LINE_CLASS}>
+      <div className={SENTENCES_CLASS}>
         <Placeholder className="h-6 w-64 max-w-full" />
       </div>
       <NextHoursSkeleton />
@@ -194,7 +196,7 @@ function SourceRow({ label, sources }: { label: string; sources?: FieldSourceEnt
 function RainLine({ outlook }: { outlook: RainOutlook }) {
   const Icon = outlook.wet ? Umbrella : UmbrellaOff;
   return (
-    <p className={cn(RAIN_LINE_CLASS, 'gap-2.5 text-lg font-medium leading-snug text-pretty')}>
+    <p className="flex items-center gap-2.5 text-lg font-medium leading-snug text-pretty">
       <Icon className={cn('size-5 shrink-0', outlook.wet && !outlook.unsure ? 'text-info' : 'text-muted-foreground')} aria-hidden="true" />
       {outlook.text}
     </p>
@@ -243,15 +245,21 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
 }
 
 /** Whether it will rain, and the next 24 hours. */
-export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources = null, children }: {
+export function HeroPanel({ outlook, quietLines = [], temperatureSources = null, feelsLikeSources = null, children }: {
   outlook?: RainOutlook | null
+  quietLines?: QuietLine[]
   temperatureSources?: FieldSourceEntry[] | null
   feelsLikeSources?: FieldSourceEntry[] | null
   children?: ReactNode
 }) {
   return (
     <div className={PANEL_CLASS}>
-      {outlook ? <RainLine outlook={outlook} /> : null}
+      {outlook || quietLines.length ? (
+        <div className={SENTENCES_CLASS}>
+          {outlook ? <RainLine outlook={outlook} /> : null}
+          <QuietLines lines={quietLines} />
+        </div>
+      ) : null}
       {children}
       <SourceRow label="Zdroje teploty" sources={temperatureSources} />
       <SourceRow label="Zdroje pocitové teploty" sources={feelsLikeSources} />
