@@ -116,6 +116,8 @@ export default async function handler(req, res) {
       current: nearest,
       nearby: measured.filter(({ distance }) => distance <= NEARBY_DISTANCE_KM).slice(0, NEARBY_THERMOMETERS),
       attribution: IMGW_CREDIT,
+      // Without it the file in memory would lend its answer the time of this moment, and old weather would look new.
+      fetchedAt: polishStations.loadedAt(),
     });
   } catch (error) {
     return res.status(502).json({ error: 'IMGW data jsou nedostupná.', detail: error.message });

@@ -101,6 +101,14 @@ describe('Polish stations', () => {
     expect(healthy).toMatchObject({ stationName: 'Kłodzko', humidity: 90, windSpeed: expect.closeTo(7.2) })
   })
 
+  it('says when the file was downloaded, not when it was asked', async () => {
+    const first = await answer(imgw, 50.822, 15.44, () => POLISH_STATIONS)
+    vi.setSystemTime(NOW + 10 * 60_000)
+    const later = await answer(imgw, 50.822, 15.44, () => POLISH_STATIONS)
+    expect(later.fetchedAt).toBe(first.fetchedAt)
+    expect(Date.parse(later.fetchedAt)).toBeLessThanOrEqual(NOW)
+  })
+
   it('has nothing to say in the middle of Czechia', async () => {
     const body = await answer(imgw, 49.4, 15.6, () => POLISH_STATIONS)
     expect(body.nearby).toEqual([])
