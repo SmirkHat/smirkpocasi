@@ -52,6 +52,8 @@ export type HourlyCalculation = {
   observedShift?: number;
   /** The result is for this moment, the inputs are for the start of the hour. */
   isCurrent?: boolean;
+  /** The result also contains the ten-minute forecast from radar, the inputs do not. */
+  isRefinedByRadar?: boolean;
   inputs: HourlyCalculationInput[];
 };
 
