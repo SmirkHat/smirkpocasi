@@ -70,6 +70,12 @@ const MODEL_WEIGHT = 0.3;
 const MAX_DEPARTURE = 6;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
 const RADAR_MAX_AGE_MINUTES = 20;
+/**
+ * %. A wet picture alone means rain only from this chance on. The scale is the consensus after the correction of its
+ * odds (`oddsFactor` in ROBUST_FIELD), so a plain average of 62 % is 40 % here. On 84 days over a year it rained in
+ * 6 % of the wet pictures below a chance of 10 %, in 28 % at 10-40 % and in 67 % above.
+ */
+const RADAR_ALONE_MIN_CHANCE = 40;
 /** °C. Up to here snow stays unmeasured in unheated gauges, and light snowfall is faint on the radar. */
 const SNOW_POSSIBLE_UP_TO = 2;
 const THUNDERSTORM_FROM_CODE = 95;
@@ -570,6 +576,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
     radar,
     temperature: consensus.temperature,
     expectedCode: consensus.weatherCode,
+    chance: consensus.precipitationProbability,
   });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {
@@ -688,17 +695,20 @@ function isFreshRadar(radar, now) {
 }
 
 /**
- * Whether it rains right now. A radar picture beats the gauges in both directions: against hidden gauges it rained
- * in 60 % of cases where two gauges were dry and the radar wet, and in 30 % where the gauge was wet and the radar dry.
+ * Whether it rains right now. A dry radar picture beats a wet gauge: it rained in 9 % of such cases over a year and in
+ * 30 % in December, and in no more than 40 % where the models expected rain. A wet picture needs a second witness, a
+ * wet gauge or the models. Without one the state is unknown, which leaves the answer to the ten-minute rain forecast.
  * Gauges decide only without a picture.
  */
 export function buildCurrentRain(
   sources,
   now = Date.now(),
-  { radar = null, temperature = null, expectedCode = null }: {
+  { radar = null, temperature = null, expectedCode = null, chance = null }: {
     radar?: RadarRain | null;
     temperature?: number | null;
     expectedCode?: number | null;
+    /** Chance of rain in this hour from the models, in %. */
+    chance?: number | null;
   } = {},
 ) {
   const evidence = rainGaugeReadings(sources, now);
@@ -710,7 +720,7 @@ export function buildCurrentRain(
   const modelsDry = expectedCode !== null && !PRECIPITATION_WEATHER_CODES.has(expectedCode);
 
   let state = 'unknown';
-  if (picture?.raining) state = 'raining';
+  if (picture?.raining) state = wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE ? 'raining' : 'unknown';
   else if (picture && !snowPossible) state = 'not-raining';
   else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
   else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';
