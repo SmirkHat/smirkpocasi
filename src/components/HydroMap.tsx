@@ -2,11 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, Tooltip, ZoomControl, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { cn } from '@/lib/utils'
+import { BASEMAP } from '../config/basemap'
 import { floodFill, useChartTheme } from './charts/chartTheme'
 import { floodStateText, hasKnownFloodLevel } from '../utils/riverStations'
 import { formatHydroName, formatPlaceName } from '../utils/formatters'
 
-const OSM_MAX_NATIVE_ZOOM = 19
 const MAP_MAX_ZOOM = 18
 
 function Recenter({ center, zoom, bounds }) {
@@ -166,9 +166,10 @@ export default function HydroMap({
           <Recenter center={center} zoom={6} bounds={bounds} />
           <ZoomControl position="topright" zoomInTitle="Přiblížit" zoomOutTitle="Oddálit" />
           <TileLayer
-            className="osm-dark-tiles"
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            maxNativeZoom={OSM_MAX_NATIVE_ZOOM}
+            className={BASEMAP.className}
+            url={BASEMAP.hydroUrl}
+            subdomains={BASEMAP.subdomains}
+            maxNativeZoom={BASEMAP.maxNativeZoom}
             maxZoom={MAP_MAX_ZOOM}
           />
           {orderedMarkers.map((station) => (
@@ -186,14 +187,16 @@ export default function HydroMap({
             label={formatPlaceName(location?.name) || location?.name}
           />
         </MapContainer>
-        <a
-          className="absolute right-2 bottom-2 z-5 rounded-md bg-background px-1.5 py-1 text-xs text-muted-foreground underline underline-offset-2"
-          href="https://www.openstreetmap.org/copyright"
-          rel="noreferrer"
-          target="_blank"
-        >
-          © OpenStreetMap
-        </a>
+        <div className="absolute right-2 bottom-2 z-5 flex gap-2 rounded-md bg-background px-1.5 py-1 text-xs text-muted-foreground">
+          <a className="underline underline-offset-2" href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
+            © OpenStreetMap
+          </a>
+          {BASEMAP.isCarto ? (
+            <a className="underline underline-offset-2" href="https://carto.com/attributions" rel="noreferrer" target="_blank">
+              © CARTO
+            </a>
+          ) : null}
+        </div>
       </div>
       <StateLegend theme={theme} />
       {touch ? <p className="mt-1 text-sm text-muted-foreground">Mapa se posouvá dvěma prsty.</p> : null}

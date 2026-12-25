@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HiBolt, HiPause, HiPlay } from 'react-icons/hi2';
 import { MapPin } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
-import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { CircleMarker, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
+import { BASEMAP } from '../config/basemap';
 import { LIGHTNING_KEY } from '../config/lightning';
 import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer';
 import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES, RADAR_SOURCE_PURPOSES } from '../config/radar';
@@ -188,6 +189,7 @@ function RadarAttribution({ source }) {
         </>
       ) : null}
       <CreditLink href="https://www.openstreetmap.org/copyright">© OpenStreetMap</CreditLink>
+      {BASEMAP.isCarto ? <CreditLink href="https://carto.com/attributions">© CARTO</CreditLink> : null}
     </span>
   );
 }
@@ -401,8 +403,10 @@ export default function RadarMap({ location, fullscreen = false }) {
       >
         <Recenter center={center} zoom={initialZoom} />
         <TileLayer
-          className="osm-dark-tiles"
-          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          className={BASEMAP.className}
+          url={BASEMAP.radarUrl}
+          subdomains={BASEMAP.subdomains}
+          maxNativeZoom={BASEMAP.maxNativeZoom}
           maxZoom={MAP_MAX_ZOOM}
         />
         <RadarPicture
@@ -414,8 +418,21 @@ export default function RadarMap({ location, fullscreen = false }) {
           now={now}
           onProgress={onProgress}
         />
+        {BASEMAP.labelsUrl ? (
+          <Pane name="radar-labels" style={{ zIndex: 420, pointerEvents: 'none' }}>
+            <TileLayer
+              url={BASEMAP.labelsUrl}
+              subdomains={BASEMAP.subdomains}
+              maxNativeZoom={BASEMAP.maxNativeZoom}
+              maxZoom={MAP_MAX_ZOOM}
+              pane="radar-labels"
+            />
+          </Pane>
+        ) : null}
         <LightningPicture flashes={flashes} />
-        <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} interactive={fullscreen} />
+        <Pane name="radar-pin" style={{ zIndex: 450 }}>
+          <LocationMarker label={formatPlaceName(location?.name) || location?.name} position={center} interactive={fullscreen} />
+        </Pane>
       </MapContainer>
 
       <div className="absolute inset-x-3 bottom-3 z-5 mx-auto flex max-w-3xl flex-col gap-2">
