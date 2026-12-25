@@ -215,7 +215,7 @@ export default function LocationPickerDialog({
                 onChange={(event) => setQuery(event.target.value)}
               />
               {query ? (
-                <InputGroupAddon align="inline-end">
+                <InputGroupAddon className="-mr-1.5">
                   <Button
                     type="button"
                     variant="ghost"
@@ -263,7 +263,7 @@ export default function LocationPickerDialog({
                   {results.length === 0 && !loading && !error ? (
                     <Empty className="py-8">
                       <EmptyHeader>
-                        <EmptyMedia variant="icon">
+                        <EmptyMedia>
                           <HiMapPin aria-hidden="true" />
                         </EmptyMedia>
                         <EmptyTitle>Nic nenalezeno</EmptyTitle>
@@ -311,7 +311,7 @@ export default function LocationPickerDialog({
                 {listed.length === 0 ? (
                   <Empty className="py-8">
                     <EmptyHeader>
-                      <EmptyMedia variant="icon">
+                      <EmptyMedia>
                         <HiStar aria-hidden="true" />
                       </EmptyMedia>
                       <EmptyTitle>Zatím nic uloženého</EmptyTitle>
@@ -383,7 +383,7 @@ export default function LocationPickerDialog({
                         ) : null}
                         <Button
                           type="button"
-                          variant="destructive-outline"
+                          variant="ghost"
                           size="icon-sm"
                           aria-label={`Odebrat ${placeName}`}
                           onClick={() => {

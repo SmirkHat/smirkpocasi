@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router';
 import { HiArrowTopRightOnSquare, HiBeaker, HiChevronDown, HiChevronUp } from 'react-icons/hi2';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
@@ -98,7 +97,7 @@ function DerivedValue({ source, field, fields, children }) {
 
 function statusVariant(source) {
   if (source.status === 'pending') return 'secondary';
-  if (source.status !== 'ok') return source.status === 'error' ? 'error' : 'outline';
+  if (source.status !== 'ok') return source.status === 'error' ? 'error' : 'secondary';
   return source.included ? 'success' : 'secondary';
 }
 
@@ -300,7 +299,7 @@ function ExpertMetricsGrid({
         <div key={metric.key} className="rounded-lg bg-background p-3">
           <div className="flex items-center gap-1.5">
             <span className="text-[0.6875rem] font-medium text-muted-foreground">{metric.label}</span>
-            <Badge variant="secondary" size="sm">odhad</Badge>
+            <Badge variant="secondary">odhad</Badge>
           </div>
           <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
             {metric.format(consensusValues?.[metric.key])}
@@ -547,14 +546,14 @@ export default function NerdZone({
               {offline ? ' Zobrazena jsou uložená data.' : ''}
             </p>
             {onShowFieldSourcesChange ? (
-              <Label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
                 <span>Zdroje u hodnot</span>
                 <Switch
                   checked={showFieldSources}
                   onCheckedChange={onShowFieldSourcesChange}
                   aria-label="Zdroje u hodnot"
                 />
-              </Label>
+              </label>
             ) : null}
           </div>
           {fieldSourcesError ? (

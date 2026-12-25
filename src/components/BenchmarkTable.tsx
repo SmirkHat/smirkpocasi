@@ -100,9 +100,9 @@ export default function BenchmarkTable({
                   {/* On a phone a long name would push every number out of view. */}
                   <span className="flex w-28 flex-wrap items-center gap-1 whitespace-normal sm:w-auto sm:whitespace-nowrap">
                     <span className={cn(source.id === REFERENCE_SOURCE && 'font-medium')}>{source.name}</span>
-                    {source.id === BASELINE_SOURCE ? <Badge variant="outline">srovnání</Badge> : null}
+                    {source.id === BASELINE_SOURCE ? <Badge variant="secondary">srovnání</Badge> : null}
                     {source.restricted ? <Badge variant="secondary">2 stanice</Badge> : null}
-                    {counted ? null : <Badge variant="outline">málo dat</Badge>}
+                    {counted ? null : <Badge variant="secondary">málo dat</Badge>}
                   </span>
                 </span>
               </TableCell>

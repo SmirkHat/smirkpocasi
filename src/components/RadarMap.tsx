@@ -366,7 +366,7 @@ export default function RadarMap({ location, fullscreen = false }) {
       </Tabs>
       <Button
         type="button"
-        variant="secondary"
+        variant="ghost"
         size="xl"
         className="min-w-0 shrink border border-border bg-background px-3 text-base"
         onClick={openLocationPicker}
@@ -446,7 +446,7 @@ export default function RadarMap({ location, fullscreen = false }) {
                 <Button
                   size="icon"
                   type="button"
-                  variant="secondary"
+                  variant="ghost"
                   className="shrink-0"
                   aria-label={playing ? 'Zastavit animaci' : 'Přehrát animaci'}
                   onClick={() => {

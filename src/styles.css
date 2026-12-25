@@ -1,4 +1,5 @@
 @import "tailwindcss" source("./");
+@source not "./**/*.test.tsx";
 
 /* Cut out of the variable Geist: the weights and characters the pages are written in. The rest follows for names in
    other scripts and is downloaded only when one of them is on the page. */
