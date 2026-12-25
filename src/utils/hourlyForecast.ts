@@ -408,7 +408,10 @@ function hourCalculations(row: MutableHour, now?: CurrentTemperature): HourlyCal
   };
 }
 
-// Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all.
+/**
+ * Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all. Below it lie the
+ * traces that some model always leaves behind.
+ */
 export const WET_HOUR_MM = 0.2;
 // The usual definition of a rainy day, counted while people are up.
 const WET_DAY_MM = 1;

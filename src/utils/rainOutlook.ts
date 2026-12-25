@@ -1,16 +1,11 @@
 import type { HourlyPoint } from './hourlyForecast';
-import { DEFAULT_TIME_ZONE, dayKey } from './hourlyForecast';
+import { DEFAULT_TIME_ZONE, WET_HOUR_MM, dayKey } from './hourlyForecast';
 import { formatClock, formatDecimal, hourOfDay } from './formatters';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 export const OUTLOOK_HOURS = 24;
 
-/**
- * Averaged over models, 0.2 mm in an hour is as common as a gauge that registers anything at all. Below it lie
- * the traces that some model always leaves behind.
- */
-const WET_MM_PER_HOUR = 0.2;
 /**
  * The limits are for the chance that a gauge gets wet in one hour. A spell of several hours is likelier than its
  * best hour, so "možná" ends before 50 %.
@@ -23,6 +18,8 @@ const HOUR_LIMITS = { wet: 15, likely: 40, certain: 65 };
 const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 /** Enough to say that it rains right now without a gauge to confirm it. */
 const RAINING_NOW_PROBABILITY = 60;
+/** From this chance of the ten minutes in progress on, it rained in 53 % of the visits under a dry radar picture. */
+const MAYBE_RAINING_NOW_PROBABILITY = 45;
 /** From here on a dry forecast names the probability as well. */
 const NOTABLE_PROBABILITY = 15;
 /** mm of water an hour. Rain as the American Meteorological Society divides it; the WMO calls it heavy from 10 mm. */
@@ -64,6 +61,8 @@ export type RainStep = {
   probability: number | null;
   /** The probability is for a whole hour although the step is only the rest of one. */
   restOfHour?: boolean;
+  /** When that hour began: the time to name, because the step itself begins ten minutes later with every radar picture. */
+  hourStart?: Date;
   /** Chance for the whole hour around a shorter step: the number the page shows for it elsewhere. */
   hourProbability?: number | null;
   /** The page shows rain in the whole hour around a shorter step, though no ten minutes of it are likely to be wet. */
@@ -90,6 +89,8 @@ export type RainOutlook = {
   unsure: boolean;
   /** Intensity the text has in mind when it says that it rains right now, else null. */
   nowMmPerHour: number | null;
+  /** What may be falling right now, though nothing confirms it: "prší", "sněží". The icon stays dry and says so too. */
+  maybeNow: string | null;
 };
 
 type HourAmount = Pick<HourlyPoint, 'precipMm' | 'precipProb' | 'rain'>;
@@ -111,7 +112,7 @@ function limitsOf(step: RainStep) {
 }
 
 export function isWet(step: RainStep) {
-  if (mmPerHour(step) < WET_MM_PER_HOUR) return false;
+  if (mmPerHour(step) < WET_HOUR_MM) return false;
   return step.probability == null || step.probability >= limitsOf(step).wet;
 }
 
@@ -138,7 +139,7 @@ function startCertainty({ start, steps }: Spell) {
 
 /** Enough rain for a wet icon, however unlikely it is, unless the ten-minute forecast has ruled it out. */
 export function hasWetAmount({ precipMm, rain }: Pick<HourlyPoint, 'precipMm' | 'rain'>) {
-  return rain !== 'dry' && (precipMm ?? 0) >= WET_MM_PER_HOUR;
+  return rain !== 'dry' && (precipMm ?? 0) >= WET_HOUR_MM;
 }
 
 export function isWetHour({ precipMm, precipProb, rain }: HourAmount) {
@@ -225,7 +226,7 @@ export function joinRainSteps(near: RainStep[], hourly: RainStep[]): RainStep[] 
     .map((step) => {
       const minutes = (stepEnd(step) - Math.max(nearEnd, step.time.getTime())) / MINUTE_MS;
       if (minutes >= step.minutes) return step;
-      return { ...step, time: new Date(nearEnd), minutes, restOfHour: true, mm: step.mm == null ? null : (step.mm * minutes) / step.minutes };
+      return { ...step, time: new Date(nearEnd), minutes, restOfHour: true, hourStart: step.time, mm: step.mm == null ? null : (step.mm * minutes) / step.minutes };
     });
   return [...before, ...detailed, ...after];
 }
@@ -320,7 +321,7 @@ function clockWords(now: number, timeZone: string) {
     const shown = toTenMinutes(time, now, timeZone);
     return `${day(shown)}kolem ${clock(shown)}`;
   };
-  return { clock, around, day };
+  return { clock, around, day, now };
 }
 
 /** Snowfall is reported as melted water, which nobody expects when reading about snow. */
@@ -331,9 +332,10 @@ function amountText(spell: Spell, minMm = 1) {
 
 function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
   const unsure = spell.probability != null && spell.probability < HOUR_LIMITS.likely;
-  const from = `${words.day(spell.start)}zhruba od ${words.clock(spell.start)}`;
+  const start = namedStart(spell, words.now);
+  const from = `${words.day(start)}zhruba od ${words.clock(start)}`;
   let when = `${from} do ${words.clock(spell.end)}`;
-  if (spell.steps.length === 1) when = words.around(spell.start);
+  if (spell.steps.length === 1) when = words.around(start);
   else if (spell.openEnded) when = from;
   const amount = amountText(spell);
   return { text: capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount ? `, ${amount}` : ''}.`), unsure };
@@ -341,11 +343,26 @@ function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>): Sent
 
 type SentencePart = Pick<RainOutlook, 'text' | 'unsure'>;
 
+/** A start by the hourly forecast is known to the hour only, also where the ten-minute steps have eaten into that hour. */
+function namedStart({ start, steps: [first] }: Spell, now: number) {
+  return first.hourStart && first.hourStart.getTime() > now ? first.hourStart : start;
+}
+
 /** Moves a time to the full ten minutes: the radar has no finer step, and "8:43" would promise one. */
 function toTenMinutes(time: Date, now: number, timeZone: string) {
   const minute = Number(formatClock(time, timeZone).slice(-2));
   const rounded = time.getTime() + (Math.round(minute / 10) * 10 - minute) * MINUTE_MS;
   return new Date(rounded < now ? rounded + 10 * MINUTE_MS : rounded);
+}
+
+/**
+ * Rain due within ten minutes gets no time. It was still ten minutes away in the next radar picture in 89 % of cases,
+ * so the clock in the sentence ran ahead of it. Within half an hour it did come in 62 to 85 %. Under 60 % the start
+ * came within 20 minutes of the named time in 33 to 42 % of cases, so there is no time either.
+ */
+function startTime({ start }: Spell, certainty: ReturnType<typeof startCertainty>, words: ReturnType<typeof clockWords>) {
+  if (start.getTime() <= words.now + 10 * MINUTE_MS) return 'Každou chvíli';
+  return certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(start));
 }
 
 /** Rain that is the first thing to come and that the short-range source sees, so its start is known to ten minutes. */
@@ -355,24 +372,45 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): Sent
   const brief = spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS;
   const limits = { rain: RAIN_LIMITS, snow: SNOW_LIMITS }[kind as 'rain' | 'snow'];
   const heavy = limits && spell.peakMmPerHour >= limits.heavy ? 'silně ' : '';
-  // Under 60 % the start came within 20 minutes of the named time in 33 to 42 % of cases, so no time is named.
-  const when = certainty === 'possible' ? 'V příštích dvou hodinách' : capitalize(words.around(spell.start));
+  const when = startTime(spell, certainty, words);
 
   if (brief) {
     // Showers this short came in 45 % of cases, whatever the probability.
     return { text: `${when} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`, unsure: true };
   }
 
-  // The end and the amount need more than a guess: a later hour of the forecast that is likely to be wet.
-  const confirmed = spell.steps.some((step) => !isShort(step) && (step.probability ?? 0) >= HOUR_LIMITS.likely);
-  const known = certainty !== 'possible' || confirmed;
+  const known = certainty !== 'possible' || isConfirmed(spell);
   const verb = { possible: 'může začít', likely: 'začne nejspíš', certain: 'začne' }[certainty];
-  const end = spell.openEnded || !known ? '' : `, přestat by mělo ${words.around(spell.end)}`;
-  const amount = known ? amountText(spell, MIN_MM_FOR_OWN_SENTENCE) : null;
-  return {
-    text: `${when} ${verb} ${heavy}${START_VERBS[kind]}${end}.${amount ? ` Spadne ${amount}.` : ''}`,
-    unsure: !known,
-  };
+  return { text: `${when} ${verb} ${heavy}${START_VERBS[kind]}${known ? endAndAmount(spell, words) : '.'}`, unsure: !known };
+}
+
+/** The end and the amount need more than a guess: a later hour of the forecast that is likely to be wet. */
+function isConfirmed(spell: Spell) {
+  return spell.steps.some((step) => !isShort(step) && (step.probability ?? 0) >= HOUR_LIMITS.likely);
+}
+
+function endAndAmount(spell: Spell, words: ReturnType<typeof clockWords>) {
+  const end = spell.openEnded ? '' : `, přestat by mělo ${words.around(spell.end)}`;
+  const amount = amountText(spell, MIN_MM_FOR_OWN_SENTENCE);
+  return `${end}.${amount ? ` Spadne ${amount}.` : ''}`;
+}
+
+/**
+ * `covered` are the ten-minute steps from the first doubtful hour on. Rain may come in it, though no ten minutes of it
+ * are likely to be wet: it did every second time, so "nejspíš bez deště" would be as wrong as a time. Rain that the
+ * hourly forecast expects right behind the steps is the same rain. A start of its own would move away with every
+ * radar picture.
+ */
+function describeDoubt(covered: RainStep[], next: Spell | undefined, words: ReturnType<typeof clockWords>): SentencePart {
+  const soon = `V příštích dvou hodinách může začít ${START_VERBS[stepKind(covered[0])]}`;
+  if (!next) return { text: `${soon}.`, unsure: true };
+  if (next.start.getTime() <= stepEnd(covered.at(-1)!) + MAX_PAUSE_MS) {
+    const known = isConfirmed(next);
+    const totalMm = covered.reduce((sum, step) => sum + (step.mm ?? 0), next.totalMm);
+    return { text: `${soon}${known ? endAndAmount({ ...next, totalMm }, words) : '.'}`, unsure: !known };
+  }
+  const then = describeSpell(next, words);
+  return { text: `${soon}. ${then.text}`, unsure: then.unsure };
 }
 
 function describeDry(steps: RainStep[], hoursAhead: number) {
@@ -391,6 +429,10 @@ function stepsSayItRains([current, next]: RainStep[]) {
   if (!isWet(current)) return false;
   if (current.probability != null) return current.probability >= RAINING_NOW_PROBABILITY;
   return next != null && isWet(next);
+}
+
+function stepsSuspectRain([current]: RainStep[]) {
+  return isShort(current) && isWet(current) && (current.probability ?? 0) >= MAYBE_RAINING_NOW_PROBABILITY;
 }
 
 /**
@@ -420,12 +462,13 @@ export function rainOutlook({
     measured ||
     currentRain?.state === 'probably-raining' ||
     (currentRain?.state !== 'not-raining' && stepsSayItRains(steps));
+  const mayBeRaining = currentRain?.state === 'maybe-raining' || stepsSuspectRain(steps);
 
-  if (raining) {
-    const nowMmPerHour = Math.max(mmPerHour(steps[0]), currentRain?.observedMm60 ?? 0);
-    const kind = stepKind({ ...steps[0], mm: nowMmPerHour, minutes: 60 });
-    const start = capitalize(`${measured ? '' : 'nejspíš '}${NOW_VERBS[kind]}`);
-    const rainingNow = { wet: true, unsure: false, nowMmPerHour };
+  if (raining || mayBeRaining) {
+    const intensity = Math.max(mmPerHour(steps[0]), currentRain?.observedMm60 ?? 0);
+    const verb = NOW_VERBS[stepKind({ ...steps[0], mm: intensity, minutes: 60 })];
+    const start = measured ? capitalize(verb) : `${raining ? 'Nejspíš' : 'Právě teď možná'} ${verb}`;
+    const rainingNow = { wet: true, unsure: !raining, nowMmPerHour: raining ? intensity : null, maybeNow: raining ? null : verb };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
     if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
     if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.`, ...rainingNow };
@@ -434,22 +477,21 @@ export function rainOutlook({
   }
 
   // Not raining, so whatever the step in progress promised did not come.
+  const notNow = { nowMmPerHour: null, maybeNow: null };
   const ahead = steps.slice(1);
   const [next, ...later] = findSpells(ahead);
   const doubtful = next && isShort(next.steps[0]) ? undefined : ahead.find((step) => isShort(step) && step.hourMayBeWet);
   if (doubtful) {
-    // In such hours it rained in every second case, so "nejspíš bez deště" would be as wrong as a time.
-    const soon = `V příštích dvou hodinách může začít ${START_VERBS[stepKind(doubtful)]}.`;
-    const then = next && describeSpell(next, words);
-    return { text: then ? `${soon} ${then.text}` : soon, wet: true, unsure: !then || then.unsure, nowMmPerHour: null };
+    const covered = ahead.filter((step) => isShort(step) && step.time >= doubtful.time);
+    return { ...describeDoubt(covered, next, words), ...notNow, wet: true };
   }
-  if (!next) return { text: describeDry(steps, hoursAhead), wet: false, unsure: false, nowMmPerHour: null };
+  if (!next) return { text: describeDry(steps, hoursAhead), unsure: false, ...notNow, wet: false };
 
   const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);
-  if (!heavier) return { ...first, wet: true, nowMmPerHour: null };
+  if (!heavier) return { ...first, ...notNow, wet: true };
   const second = describeSpell(heavier, words);
-  return { text: `${first.text} ${second.text}`, wet: true, unsure: first.unsure && second.unsure, nowMmPerHour: null };
+  return { text: `${first.text} ${second.text}`, unsure: first.unsure && second.unsure, ...notNow, wet: true };
 }
 
 /**
@@ -463,8 +505,13 @@ export function currentWeatherCode({ code, temperature, rainState, outlook }: {
   outlook: RainOutlook | null;
 }) {
   if (code == null || !outlook) return code;
-  const isMeasured = rainState != null && rainState !== 'unknown';
+  const isMeasured = rainState != null && rainState !== 'unknown' && rainState !== 'maybe-raining';
   if (isMeasured) return outlook.nowMmPerHour === null ? code : withIntensity(code, outlook.nowMmPerHour);
   const hour = { weatherCode: code, temperature: temperature ?? null, precipMm: outlook.nowMmPerHour ?? 0, precipProb: null };
   return hourWeatherCode(hour, outlook.nowMmPerHour !== null);
+}
+
+/** The words under the icon. They must not deny the rain that the sentence next to them calls possible. */
+export function currentWeatherLabel(label: string, code: number | null | undefined, outlook: RainOutlook | null) {
+  return outlook?.maybeNow && !isWetCode(code) ? `${label}, možná ${outlook.maybeNow}` : label;
 }

@@ -37,7 +37,7 @@ async function answersWith(promised: number, wetRadar = true) {
 it('compares the chance with 40 % on the scale the page shows', async () => {
   for (const { state, chance, code, page } of await answersWith(50)) {
     expect(chance).toBeLessThan(40)
-    expect({ state, code }).toEqual({ state: 'unknown', code: 3 })
+    expect({ state, code }).toEqual({ state: 'maybe-raining', code: 3 })
     expect(page).not.toContain('Prší')
   }
   for (const { state, chance, code, page } of await answersWith(70)) {

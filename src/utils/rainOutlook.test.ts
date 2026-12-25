@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RainStep } from './rainOutlook'
-import { currentWeatherCode, hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
+import { currentWeatherCode, currentWeatherLabel, hourWeatherCode, isWetHour, joinRainSteps, rainOutlook, upcomingHours } from './rainOutlook'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -105,7 +105,7 @@ describe('joinRainSteps', () => {
 
 describe('rainOutlook without rain', () => {
   it('says so for the whole day ahead', () => {
-    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null })
+    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null, maybeNow: null })
   })
 
   it('names the highest probability when it is worth knowing', () => {
@@ -189,8 +189,8 @@ describe('rainOutlook with a short-range source in front', () => {
   })
 
   it('warns before a downpour', () => {
-    const steps = joinRainSteps(nowcast([0, 9, 12, 12, 12, 9]), hours(spell(1, [8, 8], { probability: 55 })))
-    expect(text(steps)).toBe('Kolem 8:30 začne nejspíš silně pršet, přestat by mělo kolem 11:00. Spadne asi 22 mm.')
+    const steps = joinRainSteps(nowcast([0, 0, 9, 12, 12, 12]), hours(spell(1, [8, 8], { probability: 55 })))
+    expect(text(steps)).toBe('Kolem 8:40 začne nejspíš silně pršet, přestat by mělo kolem 11:00. Spadne asi 21 mm.')
   })
 
   it('passes the doubt of the source on', () => {
@@ -217,13 +217,13 @@ describe('rainOutlook with a short-range source in front', () => {
     expect(shower(95)).toMatchObject({ text: 'Kolem 8:40 může krátce sprchnout.', unsure: true })
   })
 
-  it('rounds the time to ten minutes, but never into the past', () => {
+  it('rounds the time to ten minutes', () => {
     const at = (minutes: number) => {
-      const steps = nowcast([0, ...Array(11).fill(1)], 90).map((step) => ({ ...step, time: new Date(step.time.getTime() + minutes * MINUTE) }))
-      return text(joinRainSteps(steps, hours()), undefined, steps[1].time.getTime() - 3 * MINUTE)
+      const steps = nowcast([0, 0, ...Array(10).fill(1)], 90).map((step) => ({ ...step, time: new Date(step.time.getTime() + minutes * MINUTE) }))
+      return text(joinRainSteps(steps, hours()), undefined, steps[2].time.getTime() - 13 * MINUTE)
     }
     expect(at(4)).toMatch(/^Kolem 8:40 začne/)
-    expect(at(8)).toMatch(/^Kolem 8:40 začne/)
+    expect(at(8)).toMatch(/^Kolem 8:50 začne/)
   })
 
   it('names the highest chance of an hour, as the strip under it does', () => {
@@ -236,7 +236,7 @@ describe('rainOutlook with a short-range source in front', () => {
     // 25 % for a whole hour is worth a mention, 25 % for ten minutes is not.
     const steps = joinRainSteps(nowcast([0, 0, 0, 0, 0], 2), hours(spell(1, [1, 1], { probability: 25 })))
     expect(steps[5]).toMatchObject({ minutes: 50, restOfHour: true })
-    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:10 do 11:00, asi 2 mm.')
+    expect(text(steps)).toBe('Možná slabý déšť zhruba od 9:00 do 11:00, asi 2 mm.')
   })
 
   it('does not warn about a step that has already passed', () => {
@@ -261,7 +261,7 @@ describe('the icon next to the sentence', () => {
   it('is dry while the sentence only announces rain', () => {
     // Praha on 25 December 2026 at 1:18: drizzle in the icon, "Kolem 1:20 začne nejspíš pršet" under it.
     const soon = joinRainSteps(nowcast([0.3, 1, 1, 1, 1, 0], 65).map((step, index) => ({ ...step, probability: index ? 65 : 20 })), hours())
-    expect(icon(51, soon, 'unknown')).toEqual({ text: 'Kolem 8:30 začne nejspíš pršet, přestat by mělo kolem 9:10.', code: 3 })
+    expect(icon(51, soon, 'unknown')).toEqual({ text: 'Každou chvíli začne nejspíš pršet, přestat by mělo kolem 9:10.', code: 3 })
   })
 
   it('is wet when the ten minutes ahead say that it rains', () => {
@@ -323,5 +323,37 @@ describe('rainOutlook while it rains', () => {
     expect(text(hours(spell(0, [1], { weatherCode: 66 }), { temperature: 0 }), 'raining')).toBe(
       'Padá mrznoucí déšť, přestat by mělo kolem 9:00.',
     )
+  })
+})
+
+describe('a wet radar picture that nothing confirms', () => {
+  const outlook = (steps: RainStep[], state: string) => rainOutlook({ steps, currentRain: { state }, now: NOW })!
+
+  it('does not turn it into a dry day or a later start', () => {
+    // Tišnov, 24 December 2026, 19:40: raining under "Dalších 24 hodin nejspíš bez deště, pravděpodobnost nejvýš 39 %."
+    expect(outlook(hours({}, { probability: 39 }), 'maybe-raining')).toEqual({
+      text: 'Právě teď možná prší, ale brzy by mělo přestat.', wet: true, unsure: true, nowMmPerHour: null, maybeNow: 'prší',
+    })
+    expect(outlook(hours(spell(1, [1, 1])), 'maybe-raining').text).toBe('Právě teď možná prší, přestat by mělo kolem 11:00.')
+    expect(outlook(hours({}, { temperature: -3 }), 'maybe-raining').text).toBe('Právě teď možná sněží, ale brzy by mělo přestat.')
+  })
+
+  it('says more when the ten-minute steps are sure', () => {
+    expect(outlook(joinRainSteps(nowcast([1, 1, 1, 1], 70), hours()), 'maybe-raining').text).toMatch(/^Nejspíš prší/)
+  })
+
+  it('doubts a dry picture when the ten minutes in progress are likely to be wet', () => {
+    const steps = (probability: number) => joinRainSteps(nowcast([1, 1, 1, 1, 1, 1], probability), hours())
+    expect(outlook(steps(45), 'not-raining').text).toMatch(/^Právě teď možná prší/)
+    expect(outlook(steps(44), 'not-raining').text).toBe('Každou chvíli může začít pršet.')
+  })
+
+  it('keeps the icon dry and lets its text admit the doubt', () => {
+    const doubt = outlook(hours(), 'maybe-raining')
+    const code = currentWeatherCode({ code: 61, temperature: 15, rainState: 'maybe-raining', outlook: doubt })
+    expect(code).toBe(3)
+    expect(currentWeatherLabel('Zataženo', code, doubt)).toBe('Zataženo, možná prší')
+    expect(currentWeatherLabel('Zataženo', code, outlook(hours(), 'not-raining'))).toBe('Zataženo')
+    expect(currentWeatherLabel('Bouřka', 95, doubt)).toBe('Bouřka')
   })
 })

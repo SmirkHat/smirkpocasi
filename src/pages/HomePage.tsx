@@ -30,7 +30,7 @@ import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
 import { rainNowcast } from '../utils/rainNowcast'
-import { currentWeatherCode, rainOutlook, upcomingHours } from '../utils/rainOutlook'
+import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
@@ -171,9 +171,10 @@ export default function HomePage() {
     rainState: consensus?.currentRain?.state,
     outlook,
   })
-  const info = getWeatherInfo(weatherCode, {
+  const { label, Icon } = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
+  const info = { label: currentWeatherLabel(label, weatherCode, outlook), Icon }
 
   useEffect(() => {
     if (!showPageSkeleton) whenIdle(() => loadRadarMap().catch(() => {}))
@@ -235,7 +236,7 @@ export default function HomePage() {
 
         <section className="lg:col-span-5" aria-label="Radar">
           <RadarPreviewCard location={mapAllowed ? readyLocation : null}>
-            <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && outlook.nowMmPerHour !== null} timeZone={timeZone} />
+            <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} isRaining={outlook != null && (outlook.nowMmPerHour !== null || outlook.maybeNow !== null)} timeZone={timeZone} />
           </RadarPreviewCard>
         </section>
 

@@ -38,10 +38,18 @@ describe('rainNowcast', () => {
     const at = (share: number[], mm: number, chance: number) =>
       rainNowcast(radar(twelve(share), 4), hours([mm, mm, mm], [chance, chance, chance]), NOW).map((step) => step.probability)
     expect(at(RAIN, 1, 90)[0]).toBeGreaterThan(85)
-    // Measured: with echo all around and models under 10 %, it rained in 11 to 22 % of the first half hours.
-    expect(at(RAIN, 0, 5)[0]).toBeGreaterThan(11)
-    expect(at(RAIN, 0, 5)[0]).toBeLessThan(22)
+    // Measured with OPERA radar: with echo all around and models under 10 %, it rained in 11 to 22 % of the first half
+    // hours. Half of the known gap between OPERA and ČHMÚ's pictures comes on top.
+    expect(at(RAIN, 0, 5)[0]).toBeGreaterThan(17)
+    expect(at(RAIN, 0, 5)[0]).toBeLessThan(32)
     expect(at(DRY, 1, 90)[0]).toBeLessThan(5)
+  })
+
+  it('adds what ČHMÚ pictures lack against the radar the weights were fitted on', () => {
+    // 22 % by the weights alone. On ČHMÚ's pictures it rained in 33 to 42 % of such steps.
+    const steps = [{ logOdds: Math.log(22 / 78), mmPerHour: 0 }]
+    const [{ probability }] = rainNowcast({ observedAt: new Date(OBSERVED).toISOString(), steps }, hours([0], [0]), NOW)
+    expect(probability).toBeCloseTo(31.7, 1)
   })
 
   it('listens to radar at first and more to the models later', () => {

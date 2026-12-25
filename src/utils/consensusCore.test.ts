@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { normalizeOpenMeteo } from '../api/normalizers/openmeteo'
 import { PROVIDERS } from '../config/providers'
 import { buildCurrentRain, buildPrecipitationGroups, buildResult, type RadarRain } from './consensusCore'
 
@@ -108,22 +109,22 @@ describe('radar and gauges together', () => {
     expect(page({ gauges: [0, 0], picture: radar(true), promised: 70 })).toMatchObject({ state: 'raining', code: RAIN })
   })
 
-  it('does not call it rain because of a wet radar alone', () => {
+  it('calls it possible rain when nothing but the radar sees it', () => {
     for (const promised of [null, 0, 20, 50]) {
-      expect(page({ picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
-      expect(page({ gauges: [0, 0], picture: radar(true), promised })).toMatchObject({ state: 'unknown', code: CLOUDY })
+      expect(page({ picture: radar(true), promised })).toMatchObject({ state: 'maybe-raining', code: CLOUDY })
+      expect(page({ gauges: [0, 0], picture: radar(true), promised })).toMatchObject({ state: 'maybe-raining', code: CLOUDY })
     }
   })
 
   it('reads the chance on the corrected scale, the one on the page', () => {
-    expect(page({ picture: radar(true), promised: 62 }).state).toBe('unknown')
+    expect(page({ picture: radar(true), promised: 62 }).state).toBe('maybe-raining')
     expect(page({ picture: radar(true), promised: 63 }).state).toBe('raining')
   })
 
   it('believes a wet radar and a wet gauge together, whatever the models say', () => {
     expect(page({ gauges: [0.2], picture: radar(true), promised: 5 })).toMatchObject({ state: 'raining', code: RAIN })
     // The gauge is too old to be a second witness.
-    expect(page({ gauges: [0.2], picture: radar(true), promised: 5, gaugeAge: 60 }).state).toBe('unknown')
+    expect(page({ gauges: [0.2], picture: radar(true), promised: 5, gaugeAge: 60 }).state).toBe('maybe-raining')
   })
 
   it('believes a dry radar over a wet gauge and wet models', () => {
@@ -174,6 +175,12 @@ describe('radar and gauges together', () => {
     expect(page({ gauges: [0, 0], picture: radar(true), temperature: -3, promised: 80 })).toMatchObject({ state: 'raining', code: 71 })
   })
 
+  it('does not suspect snow because of echo that the models know nothing about', () => {
+    // 38 % and more is 20 % after the correction of the odds.
+    const frost = (promised: number) => page({ picture: radar(true), temperature: -3, code: CLOUDY, promised }).state
+    expect([frost(5), frost(37), frost(39), frost(62)]).toEqual(['unknown', 'unknown', 'maybe-raining', 'maybe-raining'])
+  })
+
   it('keeps an expected storm when only old gauges are dry', () => {
     expect(page({ gauges: [0, 0], code: 95 })).toMatchObject({ state: 'unknown', code: 95 })
     expect(page({ gauges: [0, 0], code: 95, picture: radar(false) })).toMatchObject({ state: 'not-raining', code: CLOUDY })
@@ -192,14 +199,71 @@ describe('radar and gauges together', () => {
                 if (shown.state === 'raining' || shown.state === 'probably-raining') expect(isWetCode(shown.code), label).toBe(true)
                 else expect(shown.amount, label).toBeNull()
                 if (shown.state === 'not-raining') expect(isWetCode(shown.code), label).toBe(false)
-                if (shown.state === 'unknown') expect(shown.code, label).toBe(code)
+                if (shown.state === 'unknown' || shown.state === 'maybe-raining') expect(shown.code, label).toBe(code)
 
                 const fresh = picture !== null && picture.observedAt === radar(true).observedAt
                 if (!fresh) continue
                 // ČHMÚ is the first gauge and counts for 45 minutes, the other one for 90.
                 const gaugeIsWet = gauges.some((amount, index) => amount > 0 && (index > 0 || gaugeAge <= 45))
-                if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : 'unknown')
+                if (picture.raining) expect(shown.state, label).toBe(gaugeIsWet || (promised ?? 0) >= 63 ? 'raining' : temperature <= 2 && (promised ?? 0) < 38 ? 'unknown' : 'maybe-raining')
                 else if (temperature > 2) expect(shown.state, label).toBe('not-raining')
               }
   }, 20_000)
+})
+
+describe('a wet radar picture around a full hour', () => {
+  const at = (clock: string) => Date.parse(`2026-07-12T${clock}:00Z`)
+
+  /** Models that promise `chances` for the hours ending at 13:00, 14:00, 15:00 and so on, under a wet picture. */
+  function result(clock: string, chances: number[]) {
+    const time = chances.map((_, index) => `2026-07-12T${13 + index}:00`)
+    const every = (value: number) => chances.map(() => value)
+    const raw = { hourly: { time, temperature_2m: every(15), precipitation: every(0), weather_code: every(3), precipitation_probability: chances } }
+    const now = at(clock)
+    const settled = PROVIDERS.filter((provider) => provider.enabled).map(({ id }) => ({
+      status: 'fulfilled',
+      value: ['icon_d2', 'ecmwf_ifs', 'gfs'].includes(id) ? normalizeOpenMeteo(raw, now) : { providerStatus: 'not-applicable' },
+    }))
+    const { currentRain, consensus } = buildResult(settled, now, { observedAt: new Date(now - 5 * 60_000).toISOString(), raining: true })
+    return { state: currentRain.state, chance: Math.round(consensus.precipitationProbability) }
+  }
+
+  it('says the same one minute before and after it', () => {
+    for (const chances of [[90, 90, 40, 40, 40], [40, 40, 90, 90, 90], [90, 90, 5, 5, 5], [5, 5, 95, 95, 95]]) {
+      expect(result('13:59', chances).state, String(chances)).toBe(result('14:01', chances).state)
+    }
+  })
+
+  it('leaves the chance on the page to the whole hour', () => {
+    expect([result('13:59', [90, 90, 40, 40, 40]).chance, result('14:01', [90, 90, 40, 40, 40]).chance]).toEqual([78, 21])
+  })
+
+  it('believes the hour itself in its middle', () => {
+    expect(result('13:30', [5, 95, 5, 5, 5]).state).toBe('raining')
+    expect(result('13:30', [95, 5, 95, 95, 95]).state).not.toBe('raining')
+  })
+})
+
+describe('how hard it rains by a gauge', () => {
+  const NOW = Date.parse('2026-12-25T14:05:00Z')
+  const gauge = (id: string, precipitation: number, precipitationIntervalMinutes: number | null) =>
+    source(id, precipitation, { precipitationIntervalMinutes, distanceKm: 4, observedAt: new Date(NOW - 3 * 60_000).toISOString() })
+  const picture: RadarRain = { observedAt: new Date(NOW - 5 * 60_000).toISOString(), raining: true }
+  const rain = (...gauges: ReturnType<typeof gauge>[]) => {
+    const { state, observedMm60 } = buildCurrentRain(gauges, NOW, { radar: picture, temperature: 6, expectedCode: 61, chance: 5 })
+    return { state, observedMm60 }
+  }
+
+  it('does not make a downpour of one tip in a one-minute sum', () => {
+    // The smallest amount a Slovak gauge can report was shown as "právě naměřeno 6 mm/h". It still confirms the radar.
+    expect(rain(gauge('shmu', 0.1, 1))).toEqual({ state: 'raining', observedMm60: null })
+  })
+
+  it('takes the amount from the gauges that measured long enough', () => {
+    expect(rain(gauge('geosphere', 0.2, 10)).observedMm60).toBeCloseTo(1.2)
+    expect(rain(gauge('brightsky', 0.8, 60)).observedMm60).toBeCloseTo(0.8)
+    // Netatmo and Wunderground send mm an hour.
+    expect(rain(gauge('netatmo', 1.5, null)).observedMm60).toBeCloseTo(1.5)
+    expect(rain(gauge('shmu', 0.1, 1), gauge('geosphere', 0.2, 10)).observedMm60).toBeCloseTo(1.2)
+  })
 })

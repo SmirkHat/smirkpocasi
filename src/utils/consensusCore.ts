@@ -1,5 +1,5 @@
 /** Pure consensus math + result builder (client + server). */
-import { openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
+import { openMeteoRainChanceAt, openMeteoTemperatureAt } from '../api/normalizers/openmeteo';
 import { PROVIDERS } from '../config/providers';
 import { extractForecastSeries } from './forecastSeries';
 import { WET_HOUR_MM, weatherCodeFor } from './hourlyForecast';
@@ -80,6 +80,7 @@ const LONE_READING_GAP = 2.5;
 const MIN_READINGS_TO_COMPARE = 4;
 const RAIN_GAUGE_MAX_DISTANCE_KM = 25;
 const RADAR_MAX_AGE_MINUTES = 20;
+const SHORTEST_RATE_MINUTES = 10;
 /**
  * %. A wet picture alone means rain only from this chance on. The scale is the consensus after the correction of its
  * odds (`oddsFactor` in ROBUST_FIELD), so a plain average of 62 % is 40 % here. On 84 days over a year it rained in
@@ -88,6 +89,8 @@ const RADAR_MAX_AGE_MINUTES = 20;
 const RADAR_ALONE_MIN_CHANCE = 40;
 /** °C. Up to here snow stays unmeasured in unheated gauges, and light snowfall is faint on the radar. */
 const SNOW_POSSIBLE_UP_TO = 2;
+/** %. Echo in frost with a smaller chance than this came with precipitation in one visit out of ten (n 280). */
+const SNOW_ECHO_MIN_CHANCE = 20;
 const THUNDERSTORM_FROM_CODE = 95;
 /** °C per metre. The closest thermometer is often in a valley or on a hill, 100 m off or more. */
 const LAPSE_RATE = 0.0065;
@@ -404,6 +407,19 @@ function modelWarmingSince(settled, sources, time, now) {
 }
 
 /**
+ * Chance of rain right now, on the same scale as the one on the page, which belongs to the whole hour. With that one the
+ * sentence changed at the full hour under an unchanged radar picture, in 15 % of the visits with rain over the place.
+ */
+function rainChanceNow(settled, consensusSources, now) {
+  const answers = new Map(PROVIDERS.filter((provider) => provider.enabled).map(({ id }, index) => [id, settled[index]?.value?.raw]));
+  const entries = numericEntriesForField(consensusSources, 'precipitationProbability').map((entry) => ({
+    ...entry,
+    value: openMeteoRainChanceAt(answers.get(entry.source.id), now) ?? entry.value,
+  }));
+  return fieldValue('precipitationProbability', entries);
+}
+
+/**
  * Models say what the air should be doing, stations measure what it is doing. The stations around the place show how
  * far off the models are, and that departure moves the value. A reading is compared with the models at its own time
  * and at the altitude of the place: an hour old reading on a sunny morning is 2 °C behind for no fault of the models.
@@ -581,7 +597,7 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
     radar,
     temperature: consensus.temperature,
     expectedCode: consensus.weatherCode,
-    chance: consensus.precipitationProbability,
+    chance: rainChanceNow(settled, consensusSources, now),
   });
   consensus.weatherCode = reconcileWeatherCode(consensus.weatherCode, currentRain, consensus.temperature);
   Object.values(blended).forEach(({ entries }) => {
@@ -694,6 +710,14 @@ function rainGaugeReadings(sources, now) {
   });
 }
 
+/**
+ * A gauge counts in steps of 0.1 mm. One of them in SHMÚ's one-minute sums would be 6 mm/h, while drizzle of 1 mm/h
+ * tips it every sixth minute. Such a reading says that it rains, not how much.
+ */
+function tellsRate({ intervalMinutes }: { intervalMinutes: number | null }) {
+  return intervalMinutes === null || intervalMinutes >= SHORTEST_RATE_MINUTES;
+}
+
 function isFreshRadar(radar, now) {
   const ageMinutes = (now - Date.parse(radar?.observedAt)) / 60000;
   return ageMinutes <= RADAR_MAX_AGE_MINUTES;
@@ -702,8 +726,8 @@ function isFreshRadar(radar, now) {
 /**
  * Whether it rains right now. A dry radar picture beats a wet gauge: it rained in 9 % of such cases over a year and in
  * 30 % in December, and in no more than 40 % where the models expected rain. A wet picture needs a second witness, a
- * wet gauge or the models. Without one the state is unknown, which leaves the answer to the ten-minute rain forecast.
- * Gauges decide only without a picture.
+ * wet gauge or the models. Without one it was raining in 47 % of the visits (18-25 December): too often to announce a
+ * later start or a dry day, too rarely to claim it. Gauges decide only without a picture.
  */
 export function buildCurrentRain(
   sources,
@@ -712,7 +736,7 @@ export function buildCurrentRain(
     radar?: RadarRain | null;
     temperature?: number | null;
     expectedCode?: number | null;
-    /** Chance of rain in this hour from the models, in %. */
+    /** Chance of rain right now from the models, in %. */
     chance?: number | null;
   } = {},
 ) {
@@ -725,14 +749,15 @@ export function buildCurrentRain(
   const modelsDry = expectedCode !== null && !PRECIPITATION_WEATHER_CODES.has(expectedCode);
 
   let state = 'unknown';
-  if (picture?.raining) state = wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE ? 'raining' : 'unknown';
+  if (picture?.raining && (wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE)) state = 'raining';
+  else if (picture?.raining) state = snowPossible && (chance ?? 0) < SNOW_ECHO_MIN_CHANCE ? 'unknown' : 'maybe-raining';
   else if (picture && !snowPossible) state = 'not-raining';
   else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
   else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';
   // Readings from before the storm say nothing about it.
   else if (dry >= 2 && !snowPossible && !(expectedCode >= THUNDERSTORM_FROM_CODE)) state = 'not-raining';
 
-  const amounts = wet.map((entry) => ({
+  const amounts = wet.filter(tellsRate).map((entry) => ({
     value: entry.intervalMinutes ? entry.value * (60 / entry.intervalMinutes) : entry.value,
     weight: entry.weight,
   }));
