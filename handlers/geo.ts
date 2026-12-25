@@ -7,6 +7,9 @@ import { visitorIp } from '../src/server/visitorIp'
 
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)'
 const IP_LOOKUP_TIMEOUT_MS = 1500
+/** A first visit can ask twice, for the weather around it and for the place alone. Nothing of it is written down. */
+const LOOKUP_SHARED_MS = 5 * 60 * 1000
+const MAX_SHARED_LOOKUPS = 500
 
 /** Country → approx capital coords when headers only expose a country code. */
 const COUNTRY_FALLBACK = {
@@ -144,16 +147,38 @@ function fromEdgeCountry(req) {
   return null
 }
 
-async function fromGeoJs(ip, expectedCountry) {
-  // Bare /v1/ip/geo.json geolocates this server's egress IP (the VPS), not the visitor.
-  if (!ip) return null
+const lookups = new Map<string, { startedAt: number; answer: Promise<any> }>()
 
+/** A failed lookup is forgotten at once, so that the next request tries again. */
+function lookUp(ip: string): Promise<any> {
+  const known = lookups.get(ip)
+  const age = known ? Date.now() - known.startedAt : Infinity
+  if (known && age >= 0 && age < LOOKUP_SHARED_MS) return known.answer
+
+  const answer = askGeoJs(ip)
+  lookups.delete(ip)
+  while (lookups.size >= MAX_SHARED_LOOKUPS) lookups.delete(lookups.keys().next().value as string)
+  lookups.set(ip, { startedAt: Date.now(), answer })
+  answer.catch(() => {
+    if (lookups.get(ip)?.answer === answer) lookups.delete(ip)
+  })
+  return answer
+}
+
+async function askGeoJs(ip: string) {
   const response = await fetch(`https://get.geojs.io/v1/ip/geo/${encodeURIComponent(ip)}.json`, {
     headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
     signal: AbortSignal.timeout(IP_LOOKUP_TIMEOUT_MS),
   })
   if (!response.ok) throw new Error(`geojs ${response.status}`)
-  const data = await response.json()
+  return response.json()
+}
+
+async function fromGeoJs(ip, expectedCountry) {
+  // Bare /v1/ip/geo.json geolocates this server's egress IP (the VPS), not the visitor.
+  if (!ip) return null
+
+  const data = await lookUp(ip)
   const lat = finiteNumber(data.latitude)
   const lon = finiteNumber(data.longitude)
   if (lat == null || lon == null) return null
@@ -184,22 +209,22 @@ function clean(value) {
     .trim()
 }
 
+/** Where the visitor probably is, or null. The address is only looked up when the edge does not know. */
+export async function locateVisitor(req) {
+  const edge = fromEdgeCoordinates(req)
+  if (edge) return edge
+  const ipGeo = await fromGeoJs(visitorIp(req.headers), cloudflareCountry(req)).catch(() => null)
+  return ipGeo || fromEdgeCountry(req)
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*')
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
   res.setHeader('Cache-Control', 'private, max-age=300')
   if (req.method === 'OPTIONS') return res.status(204).end()
 
-  const edge = fromEdgeCoordinates(req)
-  if (edge) {
-    return res.status(200).json(edge)
-  }
-
-  const ipGeo = await fromGeoJs(visitorIp(req.headers), cloudflareCountry(req)).catch(() => null)
-  const best = ipGeo || fromEdgeCountry(req)
-  if (best) {
-    return res.status(200).json(best)
-  }
+  const place = await locateVisitor(req)
+  if (place) return res.status(200).json(place)
 
   return res.status(404).json({
     error: 'Polohu z IP se nepodařilo odhadnout.',

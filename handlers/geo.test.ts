@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import handler from './geo'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Handler = (req: unknown, res: unknown) => Promise<unknown>
+let handler: Handler
 
 function call(headers: Record<string, string>) {
   const result: { status?: number; body?: any } = {}
@@ -23,6 +25,12 @@ function call(headers: Record<string, string>) {
 function mockGeoJs(payload: unknown, ok = true) {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok, status: ok ? 200 : 500, json: async () => payload })))
 }
+
+// The handler remembers the addresses it has looked up.
+beforeEach(async () => {
+  vi.resetModules()
+  handler = (await import('./geo')).default
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -116,6 +124,17 @@ describe('/api/geo', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/85.70.1.1.json'), expect.any(Object))
     expect(body.name).toBe('Klatovy')
+  })
+
+  it('looks the same visitor up once, but asks again after a failure', async () => {
+    const visitor = { 'x-forwarded-for': '85.70.1.1' }
+    mockGeoJs({}, false)
+    expect((await call(visitor)).status).toBe(404)
+    mockGeoJs({ latitude: '49.39', longitude: '13.29', city: 'Klatovy', country: 'Czechia', country_code: 'CZ' })
+    const answers = [await call(visitor), await call(visitor), await call({ ...visitor, 'cf-ipcountry': 'SK' })]
+    expect(fetch).toHaveBeenCalledTimes(1)
+    // What the edge says about the visitor still decides.
+    expect(answers.map(({ body }) => body.name)).toEqual(['Klatovy', 'Klatovy', 'Bratislava'])
   })
 
   it('never looks up an edge address, even when nothing else is known', async () => {
