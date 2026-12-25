@@ -1,4 +1,4 @@
-import { formatHydroName } from './formatters'
+import { formatClock, formatHydroName } from './formatters'
 import { distanceMeters } from './locationPolicy'
 
 /** A gauge as /api/hydro sends it. Stations known only from the map have no limits, trend or history. */
@@ -25,6 +25,8 @@ export type RiverStation = {
   time?: string | null
   country?: string
   distance?: number
+  /** Time of the reading, set only when the data is old: words that calm must not go without it. */
+  oldSince?: string
 }
 
 /** On a calm day 4 of 181 gauges stand above 80 % of the first level, mostly over weirs, and none above 90 %. */
@@ -33,6 +35,8 @@ const CLOSE_TO_FIRST_LEVEL_PCT = 90
 /** The official names of the three flood levels. */
 const LEVEL_NAMES = { 1: 'bdělost', 2: 'pohotovost', 3: 'ohrožení' }
 const MAX_NAMED = 3
+/** A flood can come within an hour, so nothing older than that may say that there is none. */
+const OLD_AFTER_MS = 60 * 60 * 1000
 
 /** An older API sends 0 instead of null for gauges without any limit to compare with. */
 export function hasKnownFloodLevel(station: RiverStation) {
@@ -54,14 +58,25 @@ export function floodStateText(station: RiverStation) {
   if (!hasKnownFloodLevel(station)) return 'stupeň neznámý'
   if (isFlooded(station)) return `${station.floodLevel}. stupeň, ${LEVEL_NAMES[Number(station.floodLevel)]}`
   if (isCloseToFlood(station)) return 'blízko 1. stupně'
-  if (station.dry != null && station.height != null && station.height <= station.dry) return 'nízký stav'
-  return 'normální stav'
+  const then = station.oldSince ? ` v ${station.oldSince}` : ''
+  if (station.dry != null && station.height != null && station.height <= station.dry) return `nízký stav${then}`
+  return `normální stav${then}`
 }
 
 /** Colour of those words: the same steps as in the bar next to them. */
 export function floodStateClass(station: RiverStation) {
   if (Number(station.floodLevel) >= 3) return 'font-medium text-destructive-foreground'
   return isFlooded(station) || isCloseToFlood(station) ? 'font-medium text-warning-foreground' : 'text-muted-foreground'
+}
+
+/** Time of river data that may not hold any more: the last load failed, or it was long ago. */
+export function oldRiverTime(updatedAt: string | undefined, offline: boolean, now: number) {
+  if (!updatedAt) return undefined
+  return offline || now - Date.parse(updatedAt) > OLD_AFTER_MS ? formatClock(updatedAt) : undefined
+}
+
+export function oldRiverText(oldSince: string, offline: boolean) {
+  return `Stavy řek jsou z ${oldSince}${offline ? ', nové se nepodařilo načíst' : ''}. Od té doby se mohly změnit.`
 }
 
 export type WaterNotice = { state: 'flood' | 'close' | 'calm'; text: string }
@@ -99,6 +114,7 @@ export function waterNotice(stations: RiverStation[]): WaterNotice | null {
     return { state: 'close', text: `Blízko 1. povodňového stupně: ${list}.${rest > 0 ? ` Dalších stanic: ${rest}.` : ''}` }
   }
 
+  if (stations.some((station) => station.oldSince)) return null
   const known = stations.filter(hasKnownFloodLevel).length
   return known ? { state: 'calm', text: `Povodňový stupeň teď v okolí neplatí (hodnocené stanice: ${known}).` } : null
 }
@@ -112,7 +128,12 @@ function urgency(station: RiverStation) {
  * Every gauge around the place once: flooded ones first, then those close to the first level, whatever their
  * distance, then the rest. The nearest one leads each group.
  */
-export function rankStations(profiles: RiverStation[], mapStations: RiverStation[], place: { lat?: number; lon?: number } | null) {
+export function rankStations(
+  profiles: RiverStation[],
+  mapStations: RiverStation[],
+  place: { lat?: number; lon?: number } | null,
+  oldSince?: string,
+) {
   const byId = new Map<string, RiverStation>()
   // Profiles carry more detail, so they replace what the map knows about the same gauge.
   for (const station of [...mapStations, ...profiles]) byId.set(String(station.id), { ...byId.get(String(station.id)), ...station })
@@ -121,7 +142,7 @@ export function rankStations(profiles: RiverStation[], mapStations: RiverStation
     place?.lat == null || place.lon == null || lat == null || lon == null
       ? undefined
       : Math.round(distanceMeters({ lat: place.lat, lon: place.lon }, { lat, lon }) / 1000)
-  const stations = [...byId.values()].map((station) => ({ ...station, distance: station.distance ?? distanceTo(station) }))
+  const stations = [...byId.values()].map((station) => ({ ...station, oldSince, distance: station.distance ?? distanceTo(station) }))
   return stations.sort((a, b) => urgency(a) - urgency(b) || (a.distance ?? Infinity) - (b.distance ?? Infinity))
 }
 

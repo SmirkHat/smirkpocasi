@@ -261,7 +261,7 @@ export default function HomePage() {
 
         <section className="lg:col-span-5 lg:self-stretch" aria-label="Voda">
           <WhenNearViewport>
-            <VodaPreview location={readyLocation} />
+            <VodaPreview location={readyLocation} now={now} />
           </WhenNearViewport>
         </section>
       </div>

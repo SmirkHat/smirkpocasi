@@ -13,10 +13,11 @@ import { LazyPart } from '../components/LazyPart'
 import RiverStations, { RiverStationsSkeleton, StationRow } from '../components/RiverStations'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
+import { useNow } from '../hooks/useNow'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
-import { rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
+import { oldRiverText, oldRiverTime, rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
 import { nearestDistanceKm, resolveWaterPriority, riverStationDistance, type WaterPriorityMode } from '../utils/waterPriority'
 
 /** Brings the chart library along, the largest script of the app; the rivers do not wait for it. */
@@ -96,9 +97,10 @@ export default function HydroPage() {
   const marine = useMarine(readyLocation, 16)
   const placeName = formatPlaceName(location?.name) || 'Vybraná poloha'
 
+  const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, useNow())
   const stations = useMemo(
-    () => rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], readyLocation),
-    [hydro.data, readyLocation],
+    () => rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], readyLocation, oldSince),
+    [hydro.data, readyLocation, oldSince],
   )
   const notice = useMemo(() => waterNotice(stations), [stations])
 
@@ -133,6 +135,9 @@ export default function HydroPage() {
         }
       />
 
+      {oldSince && stations.length ? (
+        <p role="status" className="mb-3 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
+      ) : null}
       {notice ? <Notice notice={notice} /> : null}
 
       <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="mt-3 gap-4">

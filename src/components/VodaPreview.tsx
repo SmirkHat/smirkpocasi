@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
-import { floodStateClass, floodStateText, rankStations } from '../utils/riverStations'
+import { floodStateClass, floodStateText, oldRiverText, oldRiverTime, rankStations } from '../utils/riverStations'
 import { formatDecimal, formatFlow, formatHydroName } from '../utils/formatters'
 import {
   nearestDistanceKm,
@@ -38,14 +38,18 @@ function riverValue(profile) {
  */
 export default function VodaPreview({
   location,
+  now,
 }: {
   location: { lat?: number; lon?: number; name?: string } | null
+  now: number
 }) {
   const hydro = useHydro(PREVIEW_LIMIT, location, '')
   const marine = useMarine(location, PREVIEW_LIMIT)
 
+  const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, now)
+
   const preview = useMemo(() => {
-    const rivers = rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], location).slice(0, PREVIEW_LIMIT)
+    const rivers = rankStations(hydro.data?.profiles || [], hydro.data?.mapStations || [], location, oldSince).slice(0, PREVIEW_LIMIT)
     const seas = (marine.data?.spots || []).slice(0, PREVIEW_LIMIT)
     const nearestRiverKm = nearestDistanceKm(rivers.map(riverStationDistance))
     const nearestSeaKm = nearestDistanceKm([
@@ -83,7 +87,7 @@ export default function VodaPreview({
               }
             : null,
     }
-  }, [hydro.data, marine.data, location])
+  }, [hydro.data, marine.data, location, oldSince])
 
   const hydroPending = hydro.available && hydro.loading && !hydro.data
   const marinePending = marine.loading && !marine.data
@@ -140,6 +144,9 @@ export default function VodaPreview({
         </CardAction>
       </CardHeader>
       <CardPanel className="px-4 sm:px-6">
+        {oldSince && preview.mode === 'rivers' ? (
+          <p className="pb-2.5 text-sm font-medium text-warning-foreground">{oldRiverText(oldSince, hydro.offline)}</p>
+        ) : null}
         <ul className="divide-y divide-border/70">
           {rows.map((row) => (
             <li key={row.id} className="flex items-baseline justify-between gap-3 py-2.5 first:pt-0">

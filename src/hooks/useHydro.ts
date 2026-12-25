@@ -64,7 +64,8 @@ export function useHydro(limit = 20, location: any = null, query = '') {
           return response.json()
         })
         .then((hydro) => {
-          const payload = { ...hydro, updatedAt: new Date().toISOString() }
+          // The server's own time: a copy kept on the way must not pass for data from this moment.
+          const payload = { ...hydro, updatedAt: hydro.updated ?? new Date().toISOString() }
           if (!query) writeCache(key, payload)
           setState({ key, data: payload, loading: false, error: null })
         })

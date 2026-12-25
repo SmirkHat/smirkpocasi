@@ -1,7 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import type { RiverStation } from './riverStations'
-import { LEVEL_MARKS, floodStateClass, floodStateText, gaugeFill, matchesQuery, rankStations, waterNotice } from './riverStations'
+import {
+  LEVEL_MARKS,
+  floodStateClass,
+  floodStateText,
+  gaugeFill,
+  matchesQuery,
+  oldRiverText,
+  oldRiverTime,
+  rankStations,
+  waterNotice,
+} from './riverStations'
 
 const place = { lat: 50, lon: 14 }
 const calm = { floodLevel: 0, spa1: 120, spa2: 160, spa3: 220 }
@@ -81,6 +91,38 @@ describe('waterNotice', () => {
     expect(text([flood('A', 1, 1), flood('B', 5, 1), flood('C', 9, 2), flood('D', 20, 1), flood('E', 80, 3)])).toBe(
       'Povodňový stupeň: A (1. stupeň, 1 km), B (1. stupeň, 5 km), C (2. stupeň, 9 km). Nejvyšší v okolí: E (3. stupeň, 80 km). Dalších stanic: 1.',
     )
+  })
+})
+
+describe('old river data', () => {
+  // Local time, like the clock on the page.
+  const at1020 = new Date(2026, 6, 14, 10, 20).toISOString()
+  const minutesLater = (minutes: number) => Date.parse(at1020) + minutes * 60_000
+  const saved = [station('A', 1), station('B', 2, { height: 40, dry: 43 })]
+  const calmWords = /neplatí|normální stav$|nízký stav$/
+
+  it('is old after an hour, and at once when nothing newer could be loaded', () => {
+    expect(oldRiverTime(at1020, false, minutesLater(59))).toBeUndefined()
+    expect(oldRiverTime(at1020, false, minutesLater(61))).toBe('10:20')
+    expect(oldRiverTime(at1020, true, minutesLater(1))).toBe('10:20')
+    expect(oldRiverTime(undefined, true, minutesLater(1))).toBeUndefined()
+  })
+
+  it('never says that there is no flood', () => {
+    const stations = rankStations(saved, [], place, '10:20')
+    expect(waterNotice(stations)).toBeNull()
+    expect(stations.map(floodStateText)).toEqual(['normální stav v 10:20', 'nízký stav v 10:20'])
+    for (const text of stations.map(floodStateText)) expect(text).not.toMatch(calmWords)
+  })
+
+  it('still names a flood, because that one may last', () => {
+    const stations = rankStations([station('A', 1, { floodLevel: 2 })], [], place, '10:20')
+    expect(waterNotice(stations)?.state).toBe('flood')
+  })
+
+  it('says how old the data is and why', () => {
+    expect(oldRiverText('10:20', true)).toBe('Stavy řek jsou z 10:20, nové se nepodařilo načíst. Od té doby se mohly změnit.')
+    expect(oldRiverText('10:20', false)).toBe('Stavy řek jsou z 10:20. Od té doby se mohly změnit.')
   })
 })
 
