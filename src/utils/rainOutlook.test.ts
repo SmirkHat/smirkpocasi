@@ -104,7 +104,7 @@ describe('joinRainSteps', () => {
 
 describe('rainOutlook without rain', () => {
   it('says so for the whole day ahead', () => {
-    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, nowMmPerHour: null })
+    expect(rainOutlook({ steps: hours(), now: NOW })).toEqual({ text: 'Dalších 24 hodin bez deště.', wet: false, unsure: false, nowMmPerHour: null })
   })
 
   it('names the highest probability when it is worth knowing', () => {
@@ -194,7 +194,7 @@ describe('rainOutlook with a short-range source in front', () => {
 
   it('passes the doubt of the source on', () => {
     const steps = joinRainSteps(nowcast([0, 0, 1, 1, 1, 1], 30), hours())
-    expect(text(steps)).toBe('Kolem 8:40 možná začne pršet, přestat by mělo kolem 9:20.')
+    expect(rainOutlook({ steps, now: NOW })).toMatchObject({ text: 'V příštích dvou hodinách může začít pršet.', wet: true, unsure: true })
     expect(text(joinRainSteps(nowcast([0, 0, 1, 1, 1, 1], 10), hours()))).toBe('Dalších 24 hodin bez deště.')
   })
 
@@ -202,9 +202,27 @@ describe('rainOutlook with a short-range source in front', () => {
     const later = hours(spell(1, [1, 3, 3], { probability: 95 }))
     const start = (probability: number) => text(joinRainSteps(nowcast([0, 0, ...Array(10).fill(1)], probability), later))
     expect(start(29)).not.toContain('8:40')
-    expect(start(45)).toMatch(/^Kolem 8:40 možná začne/)
-    expect(start(70)).toMatch(/^Kolem 8:40 začne nejspíš/)
-    expect(start(90)).toMatch(/^Kolem 8:40 začne pršet/)
+    // An unsure start of rain that the hourly forecast is sure about still has an end and an amount.
+    const rest = 'pršet, přestat by mělo kolem 12:00. Spadne asi 7 mm.'
+    expect(start(45)).toBe(`V příštích dvou hodinách může začít ${rest}`)
+    expect(start(59)).toBe(`V příštích dvou hodinách může začít ${rest}`)
+    expect(start(60)).toBe(`Kolem 8:40 začne nejspíš ${rest}`)
+    expect(start(85)).toBe(`Kolem 8:40 začne ${rest}`)
+  })
+
+  it('names no time for an unlikely shower and never calls a shower sure', () => {
+    const shower = (probability: number) => rainOutlook({ steps: joinRainSteps(nowcast([0, 0, 1, 1, 0, 0], probability), hours()), now: NOW })
+    expect(shower(45)).toMatchObject({ text: 'V příštích dvou hodinách může krátce sprchnout.', unsure: true })
+    expect(shower(95)).toMatchObject({ text: 'Kolem 8:40 může krátce sprchnout.', unsure: true })
+  })
+
+  it('rounds the time to ten minutes, but never into the past', () => {
+    const at = (minutes: number) => {
+      const steps = nowcast([0, ...Array(11).fill(1)], 90).map((step) => ({ ...step, time: new Date(step.time.getTime() + minutes * MINUTE) }))
+      return text(joinRainSteps(steps, hours()), undefined, steps[1].time.getTime() - 3 * MINUTE)
+    }
+    expect(at(4)).toMatch(/^Kolem 8:40 začne/)
+    expect(at(8)).toMatch(/^Kolem 8:40 začne/)
   })
 
   it('names the highest chance of an hour, as the strip under it does', () => {

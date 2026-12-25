@@ -216,7 +216,7 @@ function RainLine({ outlook }: { outlook: RainOutlook }) {
   const Icon = outlook.wet ? Umbrella : UmbrellaOff;
   return (
     <p className={cn(RAIN_LINE_CLASS, 'gap-2.5 text-lg font-medium leading-snug text-pretty')}>
-      <Icon className={cn('size-5 shrink-0', outlook.wet ? 'text-info' : 'text-muted-foreground')} aria-hidden="true" />
+      <Icon className={cn('size-5 shrink-0', outlook.wet && !outlook.unsure ? 'text-info' : 'text-muted-foreground')} aria-hidden="true" />
       {outlook.text}
     </p>
   );

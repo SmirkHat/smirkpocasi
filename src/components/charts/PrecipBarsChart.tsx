@@ -1,6 +1,6 @@
 import { DEFAULT_TIME_ZONE } from '../../utils/hourlyForecast';
 import { formatClock, formatDecimal } from '../../utils/formatters';
-import type { RainStep } from '../../utils/rainOutlook';
+import { type RainStep, isUnsure } from '../../utils/rainOutlook';
 import { ChartTooltip } from './ChartTooltip';
 import { HourlyChart } from './HourlyChart';
 
@@ -23,7 +23,7 @@ export default function PrecipBarsChart({ steps, label, timeZone = DEFAULT_TIME_
       // Every bar carries its number, so the axis needs none.
       formatTick={() => ''}
       color="var(--info)"
-      mark={{ type: 'bars', radius: 3, maxWidth: 28, opacity: () => 1 }}
+      mark={{ type: 'bars', radius: 3, maxWidth: 28, opacity: (index) => (isUnsure(steps[index]) ? 0.45 : 1) }}
       valueLabels={rates.map((rate) => (rate >= 0.05 ? formatDecimal(rate) : ''))}
       valueLabelGap={5}
       tooltip={(index) => (

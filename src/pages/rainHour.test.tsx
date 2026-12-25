@@ -93,8 +93,8 @@ describe('rain in one hour, from the sources to the page', () => {
 describe('rain within the next two hours, with the radar', () => {
   it.each([
     { name: 'now', rainHour: 10, arrivesIn: -20, state: 'raining', icon: 'Slabý déšť', sentence: /^Prší, přestat by mělo kolem 11:00\./, bars: ['10:20', '10:50'] },
-    { name: 'in 40 minutes', rainHour: 11, arrivesIn: 40, state: 'not-raining', icon: 'Zataženo', sentence: /^Kolem 11:00 (možná )?začne (nejspíš )?pršet, přestat by mělo kolem 12:00\./, bars: ['11:00', '11:50'] },
-    { name: 'in 100 minutes', rainHour: 12, arrivesIn: 100, state: 'not-raining', icon: 'Zataženo', sentence: /^Kolem 12:00 (možná )?začne (nejspíš )?pršet, přestat by mělo kolem 13:00\./, bars: ['12:00', '12:10'] },
+    { name: 'in 40 minutes', rainHour: 11, arrivesIn: 40, state: 'not-raining', icon: 'Zataženo', sentence: /^Kolem 11:00 začne (nejspíš )?pršet, přestat by mělo kolem 12:00\./, bars: ['11:00', '11:50'] },
+    { name: 'in 100 minutes', rainHour: 12, arrivesIn: 100, state: 'not-raining', icon: 'Zataženo', sentence: /^V příštích dvou hodinách může začít pršet, přestat by mělo kolem 13:00\./, bars: ['12:00', '12:10'] },
   ])('tells one story when it rains $name', async ({ rainHour, arrivesIn, state, icon, sentence, bars }) => {
     const { compact, full } = await answerWithRainAt(rainHour, { rainArrivesIn: arrivesIn })
     expect(compact.radarRain.steps).toHaveLength(12)

@@ -1,4 +1,4 @@
-import { type RainStep, isWet } from '../utils/rainOutlook';
+import { type RainStep, isUnsure, isWet } from '../utils/rainOutlook';
 import PrecipBarsChart from './charts/PrecipBarsChart';
 
 /** Rain in the next hour or two. Stays away when none is coming: the sentence in the hero already says so. */
@@ -24,6 +24,7 @@ export default function NowcastBar({ steps, source, now, isRaining, timeZone }: 
         Srážky v nejbližší době <span className="font-normal text-muted-foreground">(mm/h, {source})</span>
       </h3>
       <PrecipBarsChart steps={ahead} label={`Srážky v nejbližší době podle ${source}`} timeZone={timeZone} />
+      {ahead.some(isUnsure) ? <p className="text-xs text-muted-foreground">Tlumené sloupce: pravděpodobnost pod 60 %.</p> : null}
     </div>
   );
 }
