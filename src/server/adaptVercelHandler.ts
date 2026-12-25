@@ -68,14 +68,17 @@ export function cacheHeaders(status: number, cacheControl?: string): Record<stri
   return { 'Cache-Control': 'public, max-age=0, must-revalidate', 'CDN-Cache-Control': cacheControl }
 }
 
+function queryOf(request: Request): Record<string, string> {
+  return Object.fromEntries(new URL(request.url).searchParams.entries())
+}
+
 export function adaptVercelHandler(handler: LegacyHandler) {
   return async ({ request }: StartHandlerArgs): Promise<Response> => {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(request) })
     }
 
-    const url = new URL(request.url)
-    const query = Object.fromEntries(url.searchParams.entries())
+    const query = queryOf(request)
 
     let statusCode = 200
     const headers: Record<string, string> = {}
@@ -144,9 +147,16 @@ export function adaptVercelHandler(handler: LegacyHandler) {
   }
 }
 
-/** GET + OPTIONS (+ HEAD) for every API route — needed for cross-origin VPS API. */
-export function apiHandlers(handler: LegacyHandler, { remember = false } = {}) {
-  const adapted = remember ? rememberAnswers(adaptVercelHandler(handler)) : adaptVercelHandler(handler)
+/**
+ * GET + OPTIONS (+ HEAD) for every API route — needed for cross-origin VPS API.
+ * `rememberBy` picks the parameters an answer depends on; with it, answers are remembered in this process.
+ */
+export function apiHandlers(handler: LegacyHandler, { rememberBy }: { rememberBy?: (query: Record<string, string>) => object } = {}) {
+  const plain = adaptVercelHandler(handler)
+  // An answer also carries the CORS headers, which name the asking site when it is on the allow list.
+  const questionOf = (request: Request) =>
+    JSON.stringify([corsHeaders(request)['Access-Control-Allow-Origin'], rememberBy?.(queryOf(request))])
+  const adapted = rememberBy ? rememberAnswers(plain, questionOf) : plain
   return {
     GET: adapted,
     HEAD: adapted,

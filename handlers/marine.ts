@@ -157,6 +157,11 @@ function mapSpot(spot, payload, originLat, originLon) {
   };
 }
 
+export function marineQuestion(query) {
+  const { lat, lon } = parseCoordinates(query) ?? { lat: null, lon: null };
+  return { lat, lon, limit: Math.min(40, Math.max(5, Math.round(Number(query.limit)) || 16)) };
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
@@ -164,8 +169,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
 
   try {
-    const { lat, lon } = parseCoordinates(req.query) ?? { lat: NaN, lon: NaN };
-    const limit = Math.min(40, Math.max(5, Number(req.query.limit) || 16));
+    const { lat, lon, limit } = marineQuestion(req.query);
 
     const payloads = await fetchMarineBatch(SEA_SPOTS);
     const spots = SEA_SPOTS.map((spot, i) => mapSpot(spot, payloads[i], lat, lon)).filter(Boolean);
