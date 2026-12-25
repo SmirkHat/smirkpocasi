@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
+import { saveOrForget } from '@/lib/saveOrForget'
 import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest, retryAfterFailure } from '../utils/nextRequest'
@@ -38,19 +39,11 @@ export function knownTimeZone(location): string | undefined {
   return readKnownBundle(location, Infinity)?.weather?.timezone
 }
 
-function persistBundle(bundle) {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(bundle))
-  } catch {
-    localStorage.removeItem(CACHE_KEY)
-  }
-}
-
 function rememberBundle(key, bundle) {
   recentBundles.delete(key)
   recentBundles.set(key, bundle)
   if (recentBundles.size > MAX_RECENT_BUNDLES) recentBundles.delete(recentBundles.keys().next().value as string)
-  whenIdle(() => persistBundle(bundle))
+  whenIdle(() => saveOrForget(CACHE_KEY, bundle))
 }
 
 function needsRevalidation(bundle, location, withSources) {

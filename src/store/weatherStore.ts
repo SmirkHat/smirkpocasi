@@ -40,8 +40,13 @@ export const DEFAULT_LOCATION: WeatherLocation = {
 
 const defaultLocation = DEFAULT_LOCATION
 
+/** With site data blocked, the browser throws at the mere mention of `localStorage`, in `typeof` as well. */
 function canUseStorage() {
-  return typeof window !== 'undefined' && typeof localStorage !== 'undefined'
+  try {
+    return typeof window !== 'undefined' && typeof localStorage !== 'undefined'
+  } catch {
+    return false
+  }
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -90,7 +95,8 @@ export const useWeatherStore = create<WeatherStore>((set, get) => ({
     set({ locating })
   },
   hydrateFromStorage() {
-    if (get().hydrated || !canUseStorage()) return
+    // Without storage this has to end as well: the weather is not asked for before.
+    if (get().hydrated || typeof window === 'undefined') return
     const current = get().location
     set({
       // First launch hydrates right after detection published, with state storage cannot hold.

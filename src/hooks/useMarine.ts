@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
+import { saveOrForget } from '@/lib/saveOrForget'
 
 /** The card on the home page and the page itself ask for different numbers of places. With one slot each would erase the other. */
 const cacheKey = (limit) => `smirkpocasi:last-marine:${limit}`
@@ -25,11 +26,7 @@ function readCache(limit, key, maxAgeMs) {
 }
 
 function writeCache(limit, key, payload) {
-  try {
-    localStorage.setItem(cacheKey(limit), JSON.stringify({ key, payload }))
-  } catch {
-    localStorage.removeItem(cacheKey(limit))
-  }
+  saveOrForget(cacheKey(limit), { key, payload })
 }
 
 export function useMarine(location: any = null, limit = 16) {

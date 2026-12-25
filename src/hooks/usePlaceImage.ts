@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { IMAGE_CACHE_KEY } from '@/config/placeImage'
 import { placeImageUrl, takePrefetched } from '@/lib/headPrefetch'
+import { saveOrForget } from '@/lib/saveOrForget'
 
 const CACHE_TTL = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORED_IMAGES = 30;
@@ -42,11 +43,7 @@ function storeImage(key, data) {
     .filter(([, item]: [string, any]) => Date.now() - item.updatedAt <= CACHE_TTL)
     .sort(([, a]: [string, any], [, b]: [string, any]) => b.updatedAt - a.updatedAt)
     .slice(0, MAX_STORED_IMAGES);
-  try {
-    localStorage.setItem(IMAGE_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
-  } catch {
-    localStorage.removeItem(IMAGE_CACHE_KEY);
-  }
+  saveOrForget(IMAGE_CACHE_KEY, Object.fromEntries(entries));
 }
 
 function removeOldImageCaches() {

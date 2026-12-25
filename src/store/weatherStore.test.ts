@@ -50,3 +50,24 @@ describe('taking back a removed place', () => {
     expect(names()).toEqual(['Praha', 'Lípa (okres Zlín)'])
   })
 })
+
+describe('blocked site data', () => {
+  it('starts with the default place instead of crashing or waiting for ever', () => {
+    vi.stubGlobal('window', {})
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('denied', 'SecurityError')
+      },
+    })
+    useWeatherStore.setState({ hydrated: false, location: DEFAULT_LOCATION })
+    try {
+      expect(() => useWeatherStore.getState().hydrateFromStorage()).not.toThrow()
+      expect(useWeatherStore.getState()).toMatchObject({ hydrated: true, location: { name: 'Praha' } })
+    } finally {
+      if (before) Object.defineProperty(globalThis, 'localStorage', before)
+      else Reflect.deleteProperty(globalThis, 'localStorage')
+    }
+  })
+})
