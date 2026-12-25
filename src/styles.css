@@ -62,7 +62,9 @@
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
-  --animate-skeleton: skeleton 2s ease-in-out infinite;
+  /* Placeholders stay invisible for the first 150 ms. An answer that comes sooner replaces nothing. */
+  --animate-skeleton: placeholder-in 0.2s ease-out 0.15s backwards, skeleton 2s ease-in-out 0.35s infinite;
+  --animate-pulse: placeholder-in 0.2s ease-out 0.15s backwards, pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 0.35s infinite;
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   --animate-toast-success-odd: toast-success-odd 0.32s cubic-bezier(0.5, 1, 0.89, 1);
   --animate-toast-success-even: toast-success-even 0.32s cubic-bezier(0.5, 1, 0.89, 1);
@@ -87,6 +89,11 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   /* Opacity only: it runs beside the main thread. The moving gradient this replaces restyled and
      repainted some thirty placeholders on every frame, exactly while the app was starting. */
+  @keyframes placeholder-in {
+  from {
+    opacity: 0;
+    }
+  }
   @keyframes skeleton {
   50% {
     opacity: 0.55;
