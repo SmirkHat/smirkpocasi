@@ -83,6 +83,17 @@ export const SOURCE_CONSENSUS_OPEN = 'consensus_open'
 export const SOURCE_PERSISTENCE = 'persistence'
 export const SOURCE_OPEN_METEO = 'openmeteo'
 
+/**
+ * What the code before the December 2026 fixes read wrongly: it dropped every rain window of Aladin with a dry hour
+ * sent as -0.0002 mm, and read all of Meteosource an hour late. Those results stay in the file under their own
+ * dataset name, which no page asks for, because one total of both readings would describe neither.
+ */
+export const MISREAD_FIELDS: Record<string, BenchmarkField[]> = {
+  aladin: ['rain'],
+  meteosource: ['temperature', 'wind', 'rain'],
+}
+export const MISREAD_DATASET = 'live-before-2026-12-fix'
+
 export const DERIVED_SOURCE_NAMES: Record<string, string> = {
   [SOURCE_CONSENSUS]: 'Konsenzus (všechny zdroje)',
   [SOURCE_CONSENSUS_OPEN]: 'Konsenzus (otevřené zdroje)',

@@ -3,6 +3,7 @@ import {
   DERIVED_SOURCE_NAMES,
   HORIZON_GROUPS,
   LEAD_BUCKETS,
+  MISREAD_FIELDS,
   MIN_USEFUL_ETS,
   RAIN_WINDOW_HOURS,
   SLOVAK_STATION_IDS,
@@ -14,7 +15,7 @@ import {
 import type { BenchmarkDataset, BenchmarkField } from './config'
 import { emptyCounts, observedRainWindow } from './scoring'
 import type { ScoreCell, ScoreCounts } from './scoring'
-import { getMeta, readScores } from './store'
+import { getMeta, misreadUntil, readScores } from './store'
 import type { BenchmarkDb } from './store'
 import type { HourlyObservation } from './truth'
 
@@ -102,19 +103,21 @@ export function usefulHorizon(field: BenchmarkField, curve: { bucket: number; st
   return horizon
 }
 
-function availability(db: BenchmarkDb, station: string | null) {
+function availability(db: BenchmarkDb, station: string | null, field: BenchmarkField) {
   const czechStations = STATIONS.filter((candidate) => !SLOVAK_STATION_IDS.has(candidate.id)).map(
     (candidate) => candidate.id,
   )
   const where = station ? 'WHERE station = ?' : `WHERE station IN (${czechStations.map(() => '?').join(',')})`
   const params = station ? [station] : czechStations
+  // Their old results are set aside, so the days before that must not earn the new ones a rank.
+  const misread = Object.keys(MISREAD_FIELDS).filter((source) => MISREAD_FIELDS[source].includes(field))
   const rows = db
     .prepare(
       `SELECT source, COUNT(*) AS attempts, SUM(delivered) AS delivered, MAX(reach_hours) AS reach,
-              COUNT(DISTINCT issued / ${SECONDS_PER_DAY}) AS days
+              COUNT(DISTINCT CASE WHEN issued > ? OR source NOT IN (${misread.map(() => '?').join(',')}) THEN issued / ${SECONDS_PER_DAY} END) AS days
        FROM snapshot ${where} GROUP BY source`,
     )
-    .all(...params) as unknown as { source: string; attempts: number; delivered: number; reach: number | null; days: number }[]
+    .all(misreadUntil(db), ...misread, ...params) as unknown as { source: string; attempts: number; delivered: number; reach: number | null; days: number }[]
   return new Map(rows.map((row) => [row.source, row]))
 }
 
@@ -152,7 +155,7 @@ export function benchmarkReport(
     list.push(cell)
     bySource.set(cell.source, list)
   }
-  const snapshots = filter.dataset === 'live' ? availability(db, filter.station) : new Map()
+  const snapshots = filter.dataset === 'live' ? availability(db, filter.station, filter.field) : new Map()
 
   const summarize = (list: ScoreCell[]) => {
     const total = emptyCounts()

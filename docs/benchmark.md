@@ -28,7 +28,7 @@ It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dep
 - **Lead** is the time between storing a forecast and the hour it describes, not the age of the model run. That is what a visitor experienced.
 - **Temperature and wind:** mean absolute error, bias and share of forecasts within ±2 °C or ±5 km/h, against the reading at the full hour.
 - **Rain:** six-hour totals, with an event at 0.5 mm or more. One-hour windows would count a shower one hour off as both a miss and a false alarm, and sources disagree on whether a step's rain falls before or after its timestamp. The score is ETS, shown with hit rate and false alarm ratio because ETS alone is sensitive to bias.
-- **Hours of rain:** the home page files rain under the start of its hour, the benchmark under the end. A source scored on its own keeps the hour its provider stamped, so scores stay comparable since the first snapshot. Yr (one hour early) and Aladin (one hour late) are therefore scored slightly too low: one hour costs ICON 0.04 ETS on the first day and 0.01 on the second.
+- **Hours of rain:** the home page files rain under the start of its hour, the benchmark under the end. A source scored on its own keeps the hour its provider stamped, so scores stay comparable since the first snapshot, except for the two sources under "December 2026" below. Yr (one hour early) and Aladin (one hour late) are therefore scored slightly too low: one hour costs ICON 0.04 ETS on the first day and 0.01 on the second.
 - **Cold rain is not scored:** if any hour of the window is at 2 °C or below, the window is skipped, because unheated gauges can miss snow.
 - **Reach** is how far a source forecasts at all, up to the seven days the app asks for. **Useful horizon** is how far its bucket errors stay within 2 °C, 5 km/h or ETS 0.2.
 - **Not scored:** the shift from current station readings that the home page adds to the first hours. The benchmark's stations are the ones it would be measured against, so the score would only show that a station agrees with itself.
@@ -50,6 +50,17 @@ Two consensus lines answer whether the commercial sources help: `consensus` uses
 - DWD ICON takes ICON-D2's values for as long as ICON-D2 reaches, so the two match in the first two days. Both still enter the consensus, as they do on the home page.
 - AROME returned values only for Praha, Plzeň, České Budějovice, Cheb and Doksany, so it has fewer pairs than the other models.
 - Pirate Weather's hourly block and all keyed sources were not exercised during development, because the keys live on the API host.
+
+## December 2026: results that do not continue
+
+The first start of the version with these changes moves two sets of live results to the dataset `live-before-2026-12-fix`. They stay in `benchmark.sqlite`, but no page shows or sums them, and the two sources start again from zero.
+
+- **Aladin, rain.** Dry hours often arrive as -0.0002 mm. The old code dropped them, so a window with one such hour had no total, and mostly the wetter windows were scored. That made Aladin look 0.36 mm too wet. Its temperature and wind continue.
+- **Meteosource, everything.** It answers in UTC without saying so, and the old code read that as Prague time, an hour off in winter.
+
+Forecasts of both that were stored before the start and verified after it join the old dataset too. The days for the 14-day rule count from the start. If the previous version runs in between, the next start of this one repeats the move, and the few right results collected before that go with the old ones.
+
+**The two consensus lines continue, but not with the same method.** Since the same version ICON-D2 weighs more for temperature and rain, an averaged hour below 0.1 mm counts as dry, and every source's rain is filed under the hour it falls in. Results before and after come from two different calculations and share one total for December 2026. Compare them by month, and use January 2027 as the first month of the new one. For the same reason "Proti konsenzu" of the two sources above is only fair from January on.
 
 ## Terms
 

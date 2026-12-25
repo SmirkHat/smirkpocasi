@@ -20,7 +20,7 @@ import {
 import type { BenchmarkStation } from './config'
 import { forecastRows, hourlyValues, seriesToVerify } from './series'
 import type { HourValues } from './series'
-import { getMeta, inTransaction, openBenchmarkDb, saveForecastRows, saveObservations, saveSnapshot, setMeta } from './store'
+import { getMeta, inTransaction, openBenchmarkDb, saveForecastRows, saveObservations, saveSnapshot, setLastSlot, setMeta } from './store'
 import type { BenchmarkDb } from './store'
 import { shmuObservedHours } from './shmu'
 import { fetchRecentDays } from './truth'
@@ -101,7 +101,7 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     }
 
     const saveConsensus = (source: string, series: any[]) => {
-      const values = hourlyValues({ series, hourly, utcOffsetSeconds })
+      const values = hourlyValues({ series, hourly, utcOffsetSeconds, isConsensus: true })
       if (!values.size) return
       saveForecastRows(db, station.id, source, issued, forecastRows(values, issued))
       saveSnapshot(db, { station: station.id, source, issued, delivered: true, reachHours: reachHours(values, issued) })
@@ -149,7 +149,7 @@ async function runSlot(db: BenchmarkDb, slotMs: number) {
   } catch (error) {
     errors.push(`vyhodnocení: ${errorText(error)}`)
   }
-  setMeta(db, 'last_slot', String(slotMs))
+  setLastSlot(db, slotMs)
   setMeta(db, 'last_run', new Date().toISOString())
   setMeta(db, 'last_errors', JSON.stringify(errors))
   if (errors.length) console.error('[benchmark]', errors.join('; '))

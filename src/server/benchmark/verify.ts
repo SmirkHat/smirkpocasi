@@ -1,5 +1,8 @@
 import { PROVIDERS } from '../../config/providers'
 import {
+  BENCHMARK_FIELDS,
+  MISREAD_DATASET,
+  MISREAD_FIELDS,
   RAW_RETENTION_DAYS,
   SOURCE_CONSENSUS_OPEN,
   SOURCE_PERSISTENCE,
@@ -7,9 +10,9 @@ import {
   leadBucket,
 } from './config'
 import { addForecastPairs, monthOf, persistenceHour } from './scoring'
-import type { ScoreSheet } from './scoring'
+import type { ForecastRowScore, ScoreKey, ScoreSheet } from './scoring'
 import { rainWindowTotal } from './series'
-import { inTransaction, saveScores } from './store'
+import { inTransaction, misreadUntil, saveScores } from './store'
 import type { BenchmarkDb } from './store'
 import type { HourlyObservation } from './truth'
 
@@ -69,6 +72,19 @@ function addPersistence(sheet: ScoreSheet, row: ForecastRecord, bucket: number, 
   )
 }
 
+/** A forecast stored by older code counts under the dataset of its reading, so its misread fields never join the live totals. */
+function valuesByDataset(row: ForecastRecord, readWrongUntil: number): [ScoreKey['dataset'], ForecastRowScore][] {
+  const misread = row.issued <= readWrongUntil ? MISREAD_FIELDS[row.source] : undefined
+  if (!misread) return [['live', row]]
+  const only = (isWanted: (field: string) => boolean) =>
+    Object.fromEntries(BENCHMARK_FIELDS.map((field) => [field, isWanted(field) ? row[field] : null])) as ForecastRowScore
+  const isMisread = (field: string) => misread.some((candidate) => candidate === field)
+  return [
+    ['live', only((field) => !isMisread(field))],
+    [MISREAD_DATASET, only(isMisread)],
+  ]
+}
+
 /**
  * Turns forecasts whose time has come into counted errors. A row is marked in the same
  * transaction that counts it, so running this twice can never count anything twice.
@@ -84,6 +100,7 @@ export function scoreForecasts(db: BenchmarkDb, nowSeconds: number) {
   const earliest = rows.reduce((min, row) => Math.min(min, row.valid), Infinity)
   const observations = observationLookup(db, earliest - OBSERVATION_LOOKBACK_SECONDS)
   const verifiableUntil = latestVerifiableHours(observations)
+  const readWrongUntil = misreadUntil(db)
   const sheet: ScoreSheet = new Map()
   const markScored = db.prepare('UPDATE forecast SET scored = 1 WHERE station = ? AND source = ? AND issued = ? AND valid = ?')
   let scored = 0
@@ -99,7 +116,9 @@ export function scoreForecasts(db: BenchmarkDb, nowSeconds: number) {
       const bucket = leadBucket(leadHours)
       if (bucket === null) continue
       const month = monthOf(row.valid)
-      addForecastPairs(sheet, { dataset: 'live', month, station: row.station, source: row.source, bucket }, row, row.valid, (hour) => hours.get(hour))
+      for (const [dataset, values] of valuesByDataset(row, readWrongUntil)) {
+        addForecastPairs(sheet, { dataset, month, station: row.station, source: row.source, bucket }, values, row.valid, (hour) => hours.get(hour))
+      }
       // Every snapshot has this source, so the baseline gets exactly one sample per scored hour.
       if (row.source === SOURCE_CONSENSUS_OPEN) addPersistence(sheet, row, bucket, month, leadHours, hours)
     }
