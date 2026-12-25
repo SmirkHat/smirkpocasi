@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { HiChevronDown, HiExclamationTriangle } from 'react-icons/hi2';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
+import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast';
 import { warningStart } from '../utils/warningStart';
 
 /**
@@ -59,9 +60,9 @@ function levelAndTimes(sorted, now: number) {
   return [warningLevel(worst).name, ...starts, end].filter(Boolean).join(', ');
 }
 
-/** A date never breaks in the middle. */
+/** By the clock of Prague, like the start in the title: the warnings are for Czech districts. A date never breaks in the middle. */
 function dateInText(value) {
-  return formatDateTime(value).replaceAll(' ', '\u00a0');
+  return formatDateTime(value, DEFAULT_TIME_ZONE).replaceAll(' ', '\u00a0');
 }
 
 function validity(warning) {
