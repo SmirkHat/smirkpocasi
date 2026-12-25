@@ -110,7 +110,7 @@ export function riverLine(gauge: FloodForecast | null | undefined, now: number):
         { name: 'Nejvýš v předpovědi', note: day, value: `${Math.round(peak.v)} cm` },
         ...(limit == null ? [] : [{ name: `${level}. povodňový stupeň`, value: `od ${Math.round(limit)} cm` }]),
       ],
-      text: 'Předpověď není výstraha. Tu vydává ČHMÚ zvlášť a stránka ji ukazuje úplně nahoře. Další stanice jsou na stránce Voda.',
+      text: 'Předpověď není výstraha, tu vydává ČHMÚ zvlášť. Další stanice jsou na stránce Voda.',
       credit: { text: `Data: ČHMÚ, předpověď z ${issued}`, url: 'https://hydro.chmi.cz/hpps/' },
     },
   }

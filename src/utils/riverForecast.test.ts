@@ -99,6 +99,8 @@ describe('riverLine', () => {
       { name: '1. povodňový stupeň', value: 'od 250 cm' },
     ])
     expect(line.details!.credit.text).toBe('Data: ČHMÚ, předpověď z 24. 12. 07:00')
+    // The warnings have moved on the page before, and mostly there are none to look for.
+    expect(line.details!.text).toBe('Předpověď není výstraha, tu vydává ČHMÚ zvlášť. Další stanice jsou na stránce Voda.')
   })
 
   it('leaves out a limit that ČHMÚ gives as a flow', () => {
