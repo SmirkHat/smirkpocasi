@@ -1,3 +1,4 @@
+import { FORECAST_DAYS } from './forecastSeries';
 import {
   ALADIN_RAIN_LAG_HOURS,
   aladinIconAt,
@@ -571,10 +572,11 @@ export function buildMergedForecastDays({
 }
 
 /**
- * Model runs start in the past, so from midnight until the morning run the series still open with
- * yesterday evening, which must not be presented as today.
+ * The seven days the page shows. Model runs start in the past, so from midnight until the morning run the series
+ * still open with yesterday evening, which must not be presented as today. They also end at midnight in Prague by
+ * today's clock, which leaves a few hours of an eighth day east of Prague and in the week before summer time.
  */
 export function daysFromToday(days: ForecastDay[], timeZone = DEFAULT_TIME_ZONE, now = Date.now()) {
   const today = dayKey(new Date(now), timeZone);
-  return days.filter((day) => day.key >= today);
+  return days.filter((day) => day.key >= today).slice(0, FORECAST_DAYS);
 }
