@@ -257,6 +257,16 @@ describe('/api/chmi, readings from the station map', () => {
     expect(nearby).toEqual([])
   })
 
+  it.each([
+    ['is missing', () => missing],
+    ['hangs', () => new Promise(() => undefined)],
+  ])('keeps the temperatures of the map when the humidity file %s', async (_, H) => {
+    const ask = await handlerWith({ T: () => mapFile(4.5, at('17:10')), H })
+    const { nearby } = await ask()
+    expect(nearby).toHaveLength(5)
+    expect(nearby[0]).toMatchObject({ temperature: 4.5, time: at('17:10'), humidity: null })
+  })
+
   it('believes the map when the weather has just turned', async () => {
     const ask = await handlerWith({
       T: () => mapFile(17, at('17:10')),

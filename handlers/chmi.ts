@@ -39,6 +39,8 @@ const MAX_MAP_LAG_MS = 20 * 60 * 1000;
  */
 const BOTH_SERVICES_MS = 1500;
 const LAST_MOMENT_MS = 100;
+/** The temperature does not need the humidity file. It waits this long for it, and then the dew point comes from the models. */
+const HUMIDITY_WAIT_MS = 1000;
 // Against hidden stations, five neighbours beat one by 10 % and eight added nothing.
 const NEARBY_THERMOMETERS = 5;
 const NEARBY_DISTANCE_KM = 50;
@@ -168,7 +170,9 @@ export const chmiReadings = createDataset<{ temperature: MapElement; humidity: M
   ttlMs: MAP_TTL_MS,
   keepOnErrorMs: MAP_KEEP_MS,
   load: async (previous, signal) => {
-    const [temperature, humidity] = await Promise.all([loadMapElement('T', signal), loadMapElement('H', signal)]);
+    const pendingHumidity = loadMapElement('H', signal).catch((): MapElement => new Map());
+    const temperature = await loadMapElement('T', signal);
+    const humidity = await Promise.race([pendingHumidity, after<MapElement>(HUMIDITY_WAIT_MS, new Map())]);
     if (!looksLikeTemperatures(temperature)) throw new Error('ČHMÚ map does not hold temperatures in °C');
     const readings = { temperature, humidity };
     return previous && !measuredTogether(readings) && newestAgeMs(previous.temperature) < MAX_PAIR_WAIT_MS ? previous : readings;
