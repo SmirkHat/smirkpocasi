@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishedMonths, scoreArchivedRuns } from './archive'
+import { archiveSources, finishedMonths, scoreArchivedRuns } from './archive'
 import { latestSlot, nextSlot } from './collector'
 import { leadBucket } from './config'
 import { benchmarkReport, relativeToReference, statistics, usefulHorizon } from './report'
@@ -366,6 +366,12 @@ describe('sources the page does not merge', () => {
 describe('archive', () => {
   const source = { id: 'ecmwf_ifs', weight: 3, model: 'ecmwf_ifs' }
   const second = { id: 'gfs', weight: 1, model: 'gfs_seamless' }
+
+  it('keeps the same ten models in every month, also those visitors no longer get', () => {
+    expect(Object.fromEntries(archiveSources().map(({ id, weight }) => [id, weight]))).toEqual({
+      ecmwf_ifs: 3, ecmwf_aifs: 3, icon_seamless: 3, icon_d2: 5, arome: 6, arpege: 2, gfs: 2, gem: 1, knmi_harmonie: 1, dmi_harmonie: 2,
+    })
+  })
 
   it('lists finished months only, newest first', () => {
     expect(finishedMonths(Date.UTC(2026, 9, 31), 3)).toEqual(['2026-09', '2026-08', '2026-07'])
