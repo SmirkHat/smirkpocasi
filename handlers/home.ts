@@ -345,9 +345,14 @@ async function pragueTimeView(bundle, location) {
   return { ...bundle, weather: await openMeteoBaseline(location, query) }
 }
 
+/** Pages opened before warnings were announced ahead ask without `view` and draw every warning as one in force. */
+function withoutComingWarnings(bundle) {
+  return { ...bundle, warnings: bundle.warnings.filter(({ onset }) => !(Date.parse(onset) > Date.now())) }
+}
+
 function showAs(view, bundle, location) {
   if (view === 'compact') return compactView(bundle)
-  return view === 'full' ? bundle : pragueTimeView(bundle, location)
+  return view === 'full' ? bundle : pragueTimeView(withoutComingWarnings(bundle), location)
 }
 
 /** One build per place at a time, unless the running one started before the host went to sleep. */
