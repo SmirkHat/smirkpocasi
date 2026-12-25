@@ -340,6 +340,11 @@ function publicSuggestion(item) {
   };
 }
 
+/** A web page with status 200 is a failure too. Read as an empty list, it said "no such place" for up to eight days. */
+function assertReadable(source, isExpected) {
+  if (!isExpected) throw new Error(`${source} sent an unreadable answer.`);
+}
+
 async function fetchOpenMeteoSuggestions(query) {
   const params = new URLSearchParams({
     name: query,
@@ -352,7 +357,7 @@ async function fetchOpenMeteoSuggestions(query) {
     cache: 'no-store',
     signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
   });
-  const data = await response.json().catch(() => ({}));
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
     const error: any = new Error(data?.reason || data?.error || `Open-Meteo geocoding ${response.status}`);
@@ -361,6 +366,8 @@ async function fetchOpenMeteoSuggestions(query) {
     throw error;
   }
 
+  // Without a match it leaves `results` out.
+  assertReadable('Open-Meteo geocoding', data && typeof data === 'object');
   return (data.results || []).map(formatOpenMeteoItem).filter(Boolean);
 }
 
@@ -389,7 +396,8 @@ async function fetchPhotonSuggestions(query) {
     throw error;
   }
 
-  return (data?.features || []).map(formatPhotonItem).filter(Boolean);
+  assertReadable('Photon', Array.isArray(data?.features));
+  return data.features.map(formatPhotonItem).filter(Boolean);
 }
 
 async function fetchNominatimSuggestions(query) {
@@ -419,7 +427,8 @@ async function fetchNominatimSuggestions(query) {
     throw error;
   }
 
-  return (Array.isArray(data) ? data : []).map(formatNominatimItem).filter(Boolean);
+  assertReadable('Nominatim', Array.isArray(data));
+  return data.map(formatNominatimItem).filter(Boolean);
 }
 
 function isSettlementFeature(item) {
@@ -587,10 +596,14 @@ export default async function handler(req, res) {
     }
 
     let merged = dedupeSuggestions([...openMeteo, ...photon]);
+    let incomplete = openMeteoResult.status === 'rejected' || photonResult.status === 'rejected';
 
     // Nominatim only when both primary sources miss a settlement name hit (rate-limited).
     if (merged.length === 0 || !hasStrongSettlementMatch(merged, queryNorms)) {
-      const nominatim = await fetchNominatimSuggestions(query).catch(() => []);
+      const nominatim = await fetchNominatimSuggestions(query).catch(() => {
+        incomplete = true;
+        return [];
+      });
       merged = dedupeSuggestions([...merged, ...nominatim]);
     }
 
@@ -602,8 +615,6 @@ export default async function handler(req, res) {
       throw openMeteoResult.reason || photonResult.reason || new Error('Geocoding unavailable.');
     }
 
-    // One source down and nothing from the other is not proof that the place does not exist.
-    const incomplete = openMeteoResult.status === 'rejected' || photonResult.status === 'rejected';
     const ranked = [...merged]
       .sort((a, b) => rankSuggestion(a, queryNorms) - rankSuggestion(b, queryNorms))
       .map(publicSuggestion)
@@ -611,6 +622,7 @@ export default async function handler(req, res) {
 
     res.setHeader(
       'Cache-Control',
+      // One source down and nothing from the others is not proof that the place does not exist.
       incomplete ? 'no-store' : 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800',
     );
     res.status(200).json(ranked);

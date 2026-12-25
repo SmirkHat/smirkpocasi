@@ -82,6 +82,20 @@ describe('/api/geocode search', () => {
     expect(cacheControl).toContain('max-age=86400')
   })
 
+  it.each([
+    ['the web page of Open-Meteo', 'open-meteo', 'no-store'],
+    ['the web page of Photon', 'photon', 'no-store'],
+    ['the web page of Nominatim', 'nominatim', 'no-store'],
+    ['three empty answers', 'none of them', 'public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800'],
+  ])('does not keep "no such place" because of a web page with status 200: %s', async (_name, broken, expected) => {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes(broken)) return new Response('<!doctype html><title>Údržba</title>')
+      return Response.json(url.includes('open-meteo') ? { generationtime_ms: 0.4 } : url.includes('photon') ? { features: [] } : [])
+    })
+    const { status, body, cacheControl } = await call({ q: 'Nikde nad Ničím' })
+    expect({ status, body, cacheControl }).toEqual({ status: 200, body: [], cacheControl: expected })
+  })
+
   it('does not let "no such place" stick for a day when a source was down', async () => {
     mockSearch({ openMeteoUp: false })
     const { status, body, cacheControl } = await call({ q: 'Hodonín' })
