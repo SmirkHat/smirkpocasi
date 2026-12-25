@@ -3,6 +3,8 @@ const MIRROR_URL = 'https://aladinonline.oblacno.cz/get_data.php';
 const USER_AGENT = 'SmirkPocasi/1.0 (https://smirkhat.org; weather app)';
 /** The page gives Aladin 4.5 s, so a silent point service must leave time for the mirror. */
 const POINT_SERVICE_TIMEOUT_MS = 2200;
+/** How long every place goes straight to the mirror after the point service hung or failed. */
+const POINT_SERVICE_PAUSE_MS = 3 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 /** Runs come every six hours and are out after five at the latest. Older than this, the point service is stuck. */
 const MAX_RUN_AGE_MS = 18 * HOUR_MS;
@@ -60,13 +62,41 @@ function inShapeOfMirror(answer, now) {
   };
 }
 
+/** When the point service last hung or failed. Null while it answers. */
+let failedAt: number | null = null;
+
+async function askPointService(lat, lon) {
+  try {
+    const response = await fetch(`${POINT_SERVICE_URL}?${new URLSearchParams({ x: lon, y: lat })}`, {
+      signal: AbortSignal.timeout(POINT_SERVICE_TIMEOUT_MS),
+    });
+    const body = await response.text();
+    if (response.status >= 500) throw new Error(`ČHMÚ point service: ${response.status}`);
+    failedAt = null;
+    return { ok: response.ok, status: response.status, body };
+  } catch (error) {
+    failedAt = Date.now();
+    throw error;
+  }
+}
+
 /** ČHMÚ's point forecast from its 1 km model, 72 hours ahead. It feeds ČHMÚ's own pages and is not documented. */
 async function fetchPointService(lat, lon) {
-  const response = await fetch(`${POINT_SERVICE_URL}?${new URLSearchParams({ x: lon, y: lat })}`, {
-    signal: AbortSignal.timeout(POINT_SERVICE_TIMEOUT_MS),
-  });
-  if (!response.ok) throw new Error(`ČHMÚ point service: ${response.status}`);
-  return inShapeOfMirror(await response.json(), Date.now());
+  const { ok, status, body } = await askPointService(lat, lon);
+  if (!ok) throw new Error(`ČHMÚ point service: ${status}`);
+  return inShapeOfMirror(JSON.parse(body), Date.now());
+}
+
+/** After a failure no visitor waits for the point service again until a request in the background got an answer. */
+function isPointServiceResting(lat, lon) {
+  if (failedAt === null) return false;
+  const age = Date.now() - failedAt;
+  if (age < 0 || age >= POINT_SERVICE_PAUSE_MS) {
+    // Set first, so that the visitors of the next minutes do not send one each.
+    failedAt = Date.now();
+    askPointService(lat, lon).catch(() => undefined);
+  }
+  return true;
 }
 
 /**
@@ -102,10 +132,12 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { status, body } = await fetchPointService(lat, lon).then(
-      (answer) => ({ status: 200, body: answer }),
-      () => fetchMirror(lat, lon),
-    );
+    const { status, body } = isPointServiceResting(lat, lon)
+      ? await fetchMirror(lat, lon)
+      : await fetchPointService(lat, lon).then(
+          (answer) => ({ status: 200, body: answer }),
+          () => fetchMirror(lat, lon),
+        );
     if (status === 200) res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
     res.status(status).json(body);
   } catch (error) {
