@@ -41,8 +41,8 @@ describe('HydroSparkline', () => {
 
     it('names both ends of the time axis, the source and the time of issue', () => {
       const text = drawn([level(0, 120), level(4, 126)]).replace(/<[^>]*>/g, ' ')
-      expect(text).toMatch(/^\s*2[45]\. 12\. \d\d:00\s+2[56]\. 12\. \d\d:00\s+naměřeno/)
-      expect(text).toMatch(/předpověď ČHMÚ z 24\. 12\. \d\d:00/)
+      expect(text).toMatch(/^\s*25\. 12\. 01:00\s+26\. 12\. 07:00\s+naměřeno/)
+      expect(text).toContain('předpověď ČHMÚ z 24. 12. 07:00')
     })
 
     it('needs no more than one measurement', () => {

@@ -55,6 +55,7 @@ const PROFILES = 8;
 /** Close enough to matter at home. ČHMÚ forecasts 158 gauges, about four within such a circle. */
 const HOME_KM = 25;
 const HOME_GAUGES = 4;
+const MAX_PROFILES = 16;
 const HISTORY_POINTS = 24;
 /** Rivers rise within hours, and some feeds keep the last value of a dead gauge for months. */
 const MAX_READING_AGE_MS = 6 * 60 * 60 * 1000;
@@ -320,12 +321,22 @@ function nearestGauges(stations, lat, lon, { withinKm, count }) {
     .slice(0, count);
 }
 
+function forecastGauges(stations, lat, lon) {
+  return nearestGauges(stations.filter((s) => s.hasForecast), lat, lon, { withinKm: HOME_KM, count: HOME_GAUGES });
+}
+
+/** Includes the gauges of the home page, which must not announce a flood level that the water page knows nothing about. */
+function profileGauges(stations, lat, lon) {
+  const nearest = nearestGauges(stations, lat, lon, { withinKm: MAX_STATION_KM, count: PROFILES });
+  const known = new Set(nearest.map((s) => s.objID));
+  return [...nearest, ...forecastGauges(stations, lat, lon).filter((s) => !known.has(s.objID))];
+}
+
 /** The highest flood level that ČHMÚ expects around a place, for the home page. Null also when nobody could tell. */
 export async function floodForecastNearby(lat: number, lon: number): Promise<FloodForecast | null> {
   const { stations } = await getMetadata();
-  const gauges = nearestGauges(stations.filter((s) => s.hasForecast), lat, lon, { withinKm: HOME_KM, count: HOME_GAUGES });
   const readings = await Promise.all(
-    gauges.map(async (gauge) => {
+    forecastGauges(stations, lat, lon).map(async (gauge) => {
       const reading = await fetchOpenDataStation(gauge);
       return reading && isCurrentReading(reading) && expectedFloodLevel(reading) ? { ...reading, distance: Math.round(gauge.distance) } : null;
     }),
@@ -840,17 +851,17 @@ export default async function handler(req, res) {
         // Started here so it does not wait for the station files. Failures end as an empty list inside.
         const extrasPending = fetchInpocasiHydro(lat, lon, meta);
         const stations = await Promise.all(
-          nearestGauges(meta.stations, lat, lon, { withinKm: MAX_STATION_KM, count: PROFILES }).map(async (station) => {
+          profileGauges(meta.stations, lat, lon).map(async (station) => {
             const reading = await fetchOpenDataStation(station);
             return reading && { ...reading, _dist: station.distance };
           }),
         );
 
         let profiles = stations.filter(Boolean);
-        const extras = await extrasPending;
-        if (extras.length) {
-          profiles = mergeStations(profiles, extras).slice(0, 12);
-        }
+        // Only the others may be cut off: a nearer one must not push out a gauge with a forecast.
+        const known = new Set(profiles.map(stationKey));
+        const others = (await extrasPending).filter((s) => !known.has(stationKey(s)));
+        profiles = mergeStations(profiles, others.slice(0, MAX_PROFILES - profiles.length));
         const mapStations = await fetchInpocasiMapStations(lat, lon, meta);
         return { profiles, mapStations };
       })());

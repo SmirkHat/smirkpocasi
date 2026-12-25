@@ -194,6 +194,44 @@ describe('the flood forecast for the home page', () => {
   })
 })
 
+describe('both pages', () => {
+  const gauge = (id: string, name: string, km: number, hasForecast: boolean) => {
+    const row = [...GAUGES[0]]
+    ;[row[0], row[2], row[4], row[21]] = [id, name, 50 + km / 111.2, hasForecast ? 1 : 0]
+    return row
+  }
+  // Like Zlín: the Morava with its forecast is further away than ten brooks without one.
+  const META = [...Array.from({ length: 10 }, (_, index) => gauge(`brook-${index}`, `Potok ${index}`, index + 1, false)), gauge('morava', 'Spytihněv', 20, true)]
+  const row = (dt: string, value: number) => ({ dt, value })
+  const file = {
+    objList: [
+      {
+        tsList: [
+          { tsConID: 'H', tsData: [row('2026-12-24T22:10:00Z', 470)] },
+          { tsConID: 'H_F', tsData: [row('2026-12-24T12:00:00Z', 470), row('2026-12-26T06:00:00Z', 515)] },
+        ],
+      },
+    ],
+  }
+  const inPocasi = Array.from({ length: 12 }, (_, index) => ({ ...POINTS[1], id: `p-${index}`, name: `Potok: Tůň ${index}`, lat: 50 + (index + 0.5) / 111.2, lng: 14.927934 }))
+
+  it('know the same flood forecast, however many gauges stand nearer', async () => {
+    const upstream = (url: string) => {
+      if (url.includes('meta1.json')) return { data: { data: { values: META } } }
+      if (url.includes('in-pocasi')) return { points: inPocasi }
+      return url.includes('/now/data/') ? file : undefined
+    }
+    const { profiles } = await hydroAt(50, 14.927934, upstream)
+    const { floodForecastNearby } = await import('./hydro')
+    const onHomePage = await floodForecastNearby(50, 14.927934)
+    expect(onHomePage).toMatchObject({ name: 'Spytihněv', forecast: { floodLevel: 2 } })
+    const onWaterPage = profiles.filter((station: { name: string }) => station.name === onHomePage!.name)
+    expect(onWaterPage).toHaveLength(1)
+    expect(onWaterPage[0].forecast).toMatchObject(onHomePage!.forecast)
+    expect(profiles.filter((station: { source: string }) => station.source === 'in-pocasi').length).toBeGreaterThanOrEqual(4)
+  })
+})
+
 describe('foreign gauges', () => {
   it('drops readings that are hours old or not in centimetres, and claims no flood stage', async () => {
     const stations = [

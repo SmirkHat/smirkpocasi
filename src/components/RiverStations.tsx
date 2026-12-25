@@ -6,6 +6,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { formatDateTime, formatDecimal, formatFlow, formatHydroName, formatPercent } from '../utils/formatters'
+import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast'
 import { expectedFloodLevel, forecastSummary, forecastText } from '../utils/riverForecast'
 import {
   LEVEL_MARKS,
@@ -78,7 +79,7 @@ function StationDetail({ station, now }: { station: RiverStation; now: number })
     ['Teplota vody', station.waterTemperature == null ? null : `${formatDecimal(station.waterTemperature)} °C`],
     ['Vývoj', trendText(station)],
     ['Předpověď ČHMÚ', forecastSummary(station, now)],
-    ['Měřeno', station.time ? formatDateTime(station.time) : 'čas zdroj neuvádí'],
+    ['Měřeno', station.time ? formatDateTime(station.time, station.country === 'CZ' ? DEFAULT_TIME_ZONE : undefined) : 'čas zdroj neuvádí'],
   ].filter(([, value]) => value)
 
   return (
