@@ -215,8 +215,21 @@ export default function LocationPickerDialog({
   }, [selectableItems])
 
   useEffect(() => {
-    setActiveIndex(trimmedQuery && selectableItems.length > 0 ? 0 : -1)
-  }, [trimmedQuery, selectableItems.length])
+    if (!trimmedQuery || selectableItems.length === 0) {
+      setActiveIndex(-1)
+      return
+    }
+    const firstNonCurrent = selectableItems.findIndex(
+      (item) =>
+        item.kind === 'remote' ||
+        !(
+          item.place.name === location.name &&
+          item.place.lat === location.lat &&
+          item.place.lon === location.lon
+        ),
+    )
+    setActiveIndex(firstNonCurrent >= 0 ? firstNonCurrent : 0)
+  }, [trimmedQuery, selectableItems, location.name, location.lat, location.lon])
 
   useEffect(() => {
     if (activeIndex < 0) return
@@ -368,7 +381,7 @@ export default function LocationPickerDialog({
                   highlighted ? 'text-foreground/75' : 'text-muted-foreground',
                 )}
               >
-                {detail}
+                <HighlightedText text={detail} query={trimmedQuery} />
               </span>
             ) : null}
           </span>
@@ -473,7 +486,7 @@ export default function LocationPickerDialog({
             autoComplete="off"
             autoCorrect="off"
             spellCheck={false}
-            placeholder="Hledat město nebo obec…"
+            placeholder="Hledat město…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleSearchKeyDown}
@@ -528,7 +541,7 @@ export default function LocationPickerDialog({
           </DialogClose>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2 [scrollbar-color:var(--border)_transparent] [scrollbar-width:thin]">
           {gpsError ? <NoticeBanner variant="error">{gpsError}</NoticeBanner> : null}
           {gpsNotice && !gpsError ? <NoticeBanner variant="warning">{gpsNotice}</NoticeBanner> : null}
           {error ? <NoticeBanner variant="error">{`Hledání se nepodařilo. ${error}`}</NoticeBanner> : null}
