@@ -5,16 +5,20 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import {
+  formatClock,
   formatDecimal,
   formatPercent,
   formatPrecipitation,
   formatPressure,
+  formatRainAmount,
   formatTemperature,
   formatTime,
   formatUvIndex,
   formatVisibility,
   formatWind,
 } from '../utils/formatters';
+import type { DayRain } from '../utils/dayOutlook';
+import { MIN_SHOWN_MM, fallenText, type Fallen } from '../utils/fallenRain';
 import { firstAvailable, firstDailyValue } from '../utils/forecast';
 import { formatDayMinutes, pragueMinutesInZone } from '../utils/weatherMath';
 
@@ -54,7 +58,14 @@ function measuredRain(currentRain) {
   return `právě naměřeno ${formatDecimal(currentRain.observedMm60)} mm/h`;
 }
 
-/** The total is a forecast. Models may know nothing of the rain that the radar and a gauge see, and "0,0 mm" would deny it. */
+function fallenCredit(today: DayRain['measured']) {
+  return `měřil ČHMÚ radarem a srážkoměry${today?.mayBeSnow ? ', sníh přepočtený na vodu' : ''}`;
+}
+
+/**
+ * The total is a forecast, except for the hours that somebody measured. Models may know nothing of the rain that the radar
+ * and a gauge see, and "0,0 mm" would deny it.
+ */
 function rainTotal(total, currentRain) {
   const isRaining = currentRain?.state === 'raining' || currentRain?.state === 'probably-raining';
   return isRaining && total < 0.05 ? 'pod 0,1 mm' : formatPrecipitation(total);
@@ -136,6 +147,7 @@ export default function CurrentDetails({
   consensusValues,
   currentRain = null,
   rainToday = null,
+  rainLastDay = null,
   aqi = null,
   fieldSources = null,
   sunrise = null,
@@ -146,7 +158,8 @@ export default function CurrentDetails({
   weather?: any
   consensusValues?: any
   currentRain?: { state?: string; observedMm60?: number | null } | null
-  rainToday?: { total: number; past: number } | null
+  rainToday?: DayRain | null
+  rainLastDay?: Fallen | null
   aqi?: any
   fieldSources?: FieldSourcesMap
   sunrise?: number | null
@@ -201,8 +214,12 @@ export default function CurrentDetails({
               value={rainTotal(rainToday.total, currentRain)}
               note={
                 <>
-                  {rainToday.past >= 0.05 ? <span className="block">{formatPrecipitation(rainToday.past)} už je za námi</span> : null}
                   {measured ? <span className="block">{measured}</span> : null}
+                  {!rainToday.measured && rainToday.past >= MIN_SHOWN_MM ? (
+                    <span className="block">{formatPrecipitation(rainToday.past)} už je za námi</span>
+                  ) : null}
+                  {rainToday.measured ? <span className="block">{fallenText(rainToday.measured, timeZone)}</span> : null}
+                  {rainToday.measured && !rainLastDay ? <span className="block text-xs">{fallenCredit(rainToday.measured)}</span> : null}
                 </>
               }
             />
@@ -233,6 +250,17 @@ export default function CurrentDetails({
           {fieldSources?.precipitationProbability?.length ? (
             <Detail label="Pravděpodobnost srážek teď" value={formatPercent(consensusValues?.precipitationProbability)}>
               <FieldSources formatValue={formatPercent} sources={fieldSources.precipitationProbability} />
+            </Detail>
+          ) : null}
+          {rainLastDay ? (
+            <Detail
+              className="col-span-full border-t border-border/70 pt-4"
+              label="Srážky za posledních 24 hodin"
+              value={rainLastDay.mm < MIN_SHOWN_MM ? 'téměř žádné' : `asi ${formatRainAmount(rainLastDay.mm)}`}
+            >
+              <span className="block text-xs text-muted-foreground">
+                do {formatClock(new Date(rainLastDay.until), timeZone)} {fallenCredit(rainToday?.measured ?? null)}
+              </span>
             </Detail>
           ) : null}
           {aqi ? <AirQualityDetail aqi={aqi} /> : null}

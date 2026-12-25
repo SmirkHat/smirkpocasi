@@ -30,6 +30,7 @@ import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useWeatherStore } from '../store/weatherStore'
 import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { dayRainTotal, temperatureRange } from '../utils/dayOutlook'
+import { applyFallenRain, fallenInLastHours } from '../utils/fallenRain'
 import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
@@ -159,7 +160,8 @@ export default function HomePage() {
     () => rainNowcast(home.radarRain, modelDays.flatMap((day) => day.hours), now),
     [home.radarRain, modelDays, now],
   )
-  const { days, steps } = useMemo(() => applyNowcast(modelDays, nowcast, now), [modelDays, nowcast, now])
+  const { days: expectedDays, steps } = useMemo(() => applyNowcast(modelDays, nowcast, now), [modelDays, nowcast, now])
+  const days = useMemo(() => applyFallenRain(expectedDays, home.fallenRain), [expectedDays, home.fallenRain])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
@@ -265,6 +267,7 @@ export default function HomePage() {
                 consensusValues={consensusValues}
                 currentRain={consensus?.currentRain}
                 rainToday={dayRainTotal(days[0], now)}
+                rainLastDay={fallenInLastHours(home.fallenRain, now)}
                 aqi={home.aqi}
                 fieldSources={fieldSources}
                 sunrise={sunrise}

@@ -36,6 +36,8 @@ export type HourlyPoint = {
   weatherCode: number | null;
   /** Set where radar and models decided together, step by step; elsewhere the amount and the chance decide. */
   rain?: 'dry' | 'unsure' | 'wet';
+  /** The hour is over and `precipMm` is what fell in it. */
+  isMeasured?: true;
   sources: string[];
   calculations: () => HourlyCalculations;
 };
@@ -55,6 +57,8 @@ export type HourlyCalculation = {
   observedShift?: number;
   /** `result` was corrected by the radar, the inputs are the models alone. */
   withRadar?: boolean;
+  /** `result` was measured, the inputs are what the models expected. */
+  isMeasured?: true;
   /** The result is for this moment, the inputs are for the start of the hour. */
   isCurrent?: boolean;
   inputs: HourlyCalculationInput[];

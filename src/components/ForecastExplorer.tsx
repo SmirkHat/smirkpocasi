@@ -11,7 +11,8 @@ import {
   type HourlyCalculations,
   type HourlyPoint,
 } from '../utils/hourlyForecast';
-import { dayOutlook, dayRainTotal, type DayOutlook } from '../utils/dayOutlook';
+import { dayOutlook, dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
+import { MIN_SHOWN_MM, fallenText } from '../utils/fallenRain';
 import { hasWetAmount } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
@@ -187,6 +188,7 @@ function chartRows(hours: HourlyPoint[], timeZone: string) {
     fullLabel: `${formatDay(hour.time, timeZone)} ${formatHour(hour.time, timeZone)}`,
     temperature: hour.temperature,
     precipMm: hour.precipMm ?? 0,
+    isMeasured: hour.isMeasured,
     precipProb: hour.precipProb,
     windSpeed: hour.windSpeed,
     windDirection: hour.windDirection,
@@ -223,7 +225,7 @@ function ForecastCalculationSection({
         <span className="font-semibold tabular-nums text-foreground">{formatValue(calculation.result)}</span>
       </div>
       <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
-        {calculationMethodLabel[calculation.method]}
+        {calculation.isMeasured ? 'naměřeno radarem a srážkoměry ČHMÚ, modely čekaly:' : calculationMethodLabel[calculation.method]}
         {calculation.withRadar ? ', upravený podle radaru' : null}
         {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
         {calculation.isCurrent ? ', přepočteno na tuto chvíli' : null}
@@ -368,7 +370,9 @@ function PrecipChart(props: ChartProps) {
       valueLabels={rows.map((row) => row.precipLabel)}
       valueLabelGap={6}
       tooltip={hourTooltip(props, 'precip', 'var(--info)', (row) =>
-        `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
+        row.isMeasured
+          ? `Spadlo: ${formatPrecipitation(row.precipMm)}`
+          : `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
       )}
       interactiveTooltip={showCalculations}
     />
@@ -468,7 +472,8 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
     const amounts = day.hours.flatMap((hour) => hour.precipMm ?? []);
     // With the radar, the hour in progress holds only the rain that is still to come.
     const past = (day.precipSum ?? 0) - amounts.reduce((sum, mm) => sum + mm, 0);
-    return `Denní úhrn ${formatPrecipitation(day.precipSum)} = součet ${amounts.length} hodinových výsledků${past >= 0.05 ? ` a ${formatPrecipitation(past)} za uplynulou část této hodiny` : ''}.`;
+    const measured = day.hours.filter((hour) => hour.isMeasured).length;
+    return `Denní úhrn ${formatPrecipitation(day.precipSum)} = součet ${amounts.length} hodinových výsledků${measured ? ` (${measured} naměřených)` : ''}${past >= 0.05 ? ` a ${formatPrecipitation(past)} za uplynulou část této hodiny` : ''}.`;
   }
   return null;
 }
@@ -560,9 +565,10 @@ function clocksDiffer(date: Date, timeZone: string) {
   return formatTime(date, timeZone) !== formatTime(date);
 }
 
-function rainTotalText({ total, past }: { total: number; past: number }) {
+function rainTotalText({ total, past, measured }: DayRain, timeZone: string) {
   const whole = `celý den ${formatPrecipitation(total)}`;
-  return past >= 0.05 ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
+  if (measured) return `${whole}, ${fallenText(measured, timeZone)} podle radaru a srážkoměrů ČHMÚ`;
+  return past >= MIN_SHOWN_MM ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
 }
 
 function DayDetail({
@@ -606,7 +612,7 @@ function DayDetail({
         <TabsPanel value="precip">
           <PrecipChart {...chart} />
           <p className="mt-1 text-center text-xs text-muted-foreground">
-            mm za hodinu{rain ? `, ${rainTotalText(rain)}` : ''}
+            mm za hodinu{rain ? `, ${rainTotalText(rain, timeZone)}` : ''}
           </p>
         </TabsPanel>
         <TabsPanel value="wind">

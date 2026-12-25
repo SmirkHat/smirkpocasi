@@ -1,14 +1,15 @@
 import type { ForecastDay, HourlyPoint } from './hourlyForecast';
+import { MIN_SHOWN_MM, type Fallen } from './fallenRain';
 import { hourOfDay } from './formatters';
 import { dayWeatherCode } from './hourlyForecast';
 import { hasWetAmount, hourWeatherCode, isWetCode, isWetHour, upcomingHours } from './rainOutlook';
 import { weatherCodeConsensus } from './robustAggregate';
 
+const HOUR_MS = 60 * 60 * 1000;
 /** Rain spread over more of the day than this is not tied to one part of it. */
 const MAX_WET_HOURS_FOR_PART = 8;
-/** Less would be written as "0,0 mm". */
-const MIN_SHOWN_MM = 0.05;
 const MM_WORTH_A_WORD = 1;
+const SNOW_BELOW_C = 1.5;
 
 export type DayOutlook = {
   /** Part of the day is over, so everything here describes only what is left of it. */
@@ -97,9 +98,23 @@ export function dayOutlook(day: ForecastDay, now: number, timeZone: string): Day
   };
 }
 
-/** Rain of the whole day and how much of it belongs to hours that are already over. Forecast, not measured. */
-export function dayRainTotal(day: ForecastDay | undefined, now: number) {
+export type DayRain = {
+  total: number;
+  /** Of the hours that are already over, measured or not. */
+  past: number;
+  /** The part of `past` that is no forecast. */
+  measured: (Fallen & { mayBeSnow: boolean }) | null;
+};
+
+/** Rain of the whole day and how much of it is already over. */
+export function dayRainTotal(day: ForecastDay | undefined, now: number): DayRain | null {
   if (!day || day.precipSum == null) return null;
   const ahead = sumMm(upcomingHours(day.hours, now, day.hours.length));
-  return { total: day.precipSum, past: Math.max(0, day.precipSum - ahead) };
+  const measured = day.hours.filter((hour) => hour.isMeasured);
+  const mayBeSnow = measured.some((hour) => hour.precipMm! > 0 && hour.temperature != null && hour.temperature < SNOW_BELOW_C);
+  return {
+    total: day.precipSum,
+    past: Math.max(0, day.precipSum - ahead),
+    measured: measured.length ? { mm: sumMm(measured), until: measured.at(-1)!.time.getTime() + HOUR_MS, mayBeSnow } : null,
+  };
 }
