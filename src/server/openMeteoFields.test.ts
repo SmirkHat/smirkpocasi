@@ -43,8 +43,10 @@ describe('openMeteoFields', () => {
 
   it('leaves out only what a model never sends', () => {
     expect(openMeteoFields({ id: 'gfs', endpoint: '/v1/gfs' }).current).toBe(EVERYTHING)
-    expect(openMeteoFields({ id: 'arpege', endpoint: '/v1/meteofrance' }).hourly).toBe('temperature_2m,precipitation,weather_code,wind_speed_10m,wind_direction_10m')
-    expect(openMeteoFields({ id: 'icon_eu_eps_mean' }).hourly).not.toContain('relative_humidity_2m')
+    expect(openMeteoFields({ id: 'aicon', endpoint: '/v1/dwd-icon' })).toEqual({
+      current: 'temperature_2m,dew_point_2m,precipitation,wind_speed_10m,wind_direction_10m,relative_humidity_2m,pressure_msl',
+      hourly: 'temperature_2m,precipitation,wind_speed_10m,wind_direction_10m',
+    })
   })
 
   it('gets sunrise from more than one model, but not from all', () => {

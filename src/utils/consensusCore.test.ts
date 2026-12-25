@@ -141,7 +141,7 @@ describe('radar and gauges together', () => {
   it('needs an amount of rain for a wet icon, not only drizzle codes', () => {
     const drizzle = (precipitation: number) => {
       const model = { temperature: 5, humidity: 90, weatherCode: 51, precipitation, precipitationIntervalMinutes: 60 }
-      const values: Record<string, unknown> = { ecmwf_ifs_eps_mean: model, gefs025_mean: model, ecmwf_aifs: model }
+      const values: Record<string, unknown> = { ecmwf_ifs_eps_mean: model, ecmwf_aifs_eps_mean: model, ecmwf_aifs: model }
       const settled = PROVIDERS.filter((provider) => provider.enabled).map(({ id }) => ({
         status: 'fulfilled',
         value: values[id] ?? { providerStatus: 'not-applicable' },

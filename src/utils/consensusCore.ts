@@ -672,9 +672,9 @@ export function buildResult(settled, now = Date.now(), radar: RadarRain | null =
 }
 
 const OPEN_METEO_SOURCE_IDS = new Set([
-  'ecmwf_ifs', 'ecmwf_aifs', 'icon_seamless', 'icon_d2', 'icon_eu_eps_mean', 'arome', 'arpege',
+  'ecmwf_ifs', 'ecmwf_aifs', 'ecmwf_aifs_eps_mean', 'icon_seamless', 'icon_d2', 'aicon', 'icon_eu_eps_mean', 'arome', 'arpege',
   'gfs', 'graphcast', 'gefs025_mean', 'gem', 'gem_geps_mean', 'ecmwf_ifs_eps_mean', 'jma', 'cma',
-  'knmi_harmonie', 'dmi_harmonie',
+  'knmi_harmonie', 'dmi_harmonie', 'claef',
 ]);
 
 /** mm/h, whatever interval the source reports over. */

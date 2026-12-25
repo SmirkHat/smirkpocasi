@@ -16,13 +16,36 @@ Community feedback from Python/weather API discussions strongly favors Open-Mete
 
 ## Open-Meteo NWP model endpoints
 
-Czech weights below come from a backtest against 12 ČHMÚ stations over January, April, July and September 2026, using archived runs from Open-Meteo's Previous Runs API at 0, 1, 2, 3 and 5 days ahead. Ensemble means, Aladin, Yr and the commercial APIs have no such archive, so their weights are judgement, not measurement. An ensemble mean never weighs more than its parent model.
+Czech weights below come from a backtest against 12 ČHMÚ stations over January, April, July and September 2026, using archived runs from Open-Meteo's Previous Runs API at 0, 1, 2, 3 and 5 days ahead. ICON-EU EPS, IFS EPS, Aladin, Yr and the commercial APIs were not in it, so their weights are judgement, not measurement. An ensemble mean never weighs more than its parent model.
 
-ICON-D2 has a second weight, 15, for temperature and rain. It was measured in December 2026 in the mix the home page really has: at weight 5, sixteen open sources dilute ICON to a fifth of the vote, and the consensus trailed ICON alone for the first twelve hours. Wind keeps weight 5, because every increase made it worse on the second day.
+ICON-D2 has a second weight, 15, for temperature and rain. It was measured in December 2026 in the mix the home page had before the swap below: at weight 5, sixteen open sources dilute ICON to a fifth of the vote, and the consensus trailed ICON alone for the first twelve hours. Wind keeps weight 5, because every increase made it worse on the second day.
+
+### Swap of December 2026
+
+AICON, the mean of the AIFS ensemble and C-LAEF replaced GEM, GEPS, GEFS and, in Central Europe, KNMI HARMONIE. The old runs come from Open-Meteo's public archive at AWS, which costs no quota (see below). Change of the mean error of the consensus, with 95 % intervals from resampled days, runs of 2 November to 24 December 2026:
+
+| | Today | Day 2 | Day 3 | Days 4-5 | Days 6-7 |
+| --- | --- | --- | --- | --- | --- |
+| Temperature, 24 ČHMÚ stations | -2.0 % [-2.6, -1.4] | -2.8 % [-3.2, -2.3] | -4.8 % [-6.0, -3.5] | -3.5 % [-5.8, -1.5] | -4.2 % [-6.7, -1.9] |
+| Temperature in the mix production stored, 5 stations, 22 days | -2.4 to -4.9 % | -4.7 % [-6.0, -3.5] | -10.1 % [-12.4, -7.7] | -7.7 % [-11.1, -4.1] | -6.0 % [-8.5, -3.3] |
+| Wind, 24 stations | -0.9 % [-1.4, -0.6] | -1.2 % [-1.6, -0.8] | -1.1 % [-1.7, -0.5] | -0.1 % [-0.9, +0.7] | +0.4 % [-0.6, +1.4] |
+
+- **Proven for November and December only.** From May to October (43 runs, the real AIFS ensemble from ECMWF's files, no AICON and C-LAEF because they have no archive) the swap changed nothing measurable: +0.1 % on day 1, +0.4 % on day 2, -0.4 % on day 4, +1.7 % [-0.3, +3.8] on day 6. January to April was not tested.
+- **Rain:** no measurable change in amounts or rainy days. Without GEM the chance of rain from the third day on is 1.3 % worse (Brier score, from first-day data).
+- **Abroad, temperature:** better at every distance ahead in Slovakia (4 places, -2.5 to -8.2 %), Austria (6, -1.2 to -6.4 %), Germany (7, -0.7 to -4.9 %) and Amsterdam (-1.2 to -4.9 %). New York and Boston -0.5 to -2.5 %, without the AIFS ensemble, which has no archive there. **Wind** is up to 4 % better or unchanged in Europe, but 2 to 3 % worse at the two American airports (0.1 to 0.2 km/h).
+- The weights equal those of the sister models and were not tuned. A weight for the AIFS ensemble from the third day on only is not better over the year.
+- Constants fitted on the old mix still hold: ICON-D2 at 15, the odds factor 0.4, a wet hour from 0.2 mm, 8 % for the daily extremes. The current temperature starts from values that differ by 0.06 °C on average.
+- **Open-Meteo does not correct ensemble means for height.** The old mix had four of them, the new one has three. With all of them corrected the gain is the same (-2.0, -3.0, -5.3, -4.1, -4.3 %).
+- Open question: without the IFS EPS mean the new mix is another 0.4 to 1.3 % better at 24 stations and 0.7 to 3.6 % at the five. Confirm that on forecasts issued later.
+- Tried and left out: AIGFS and HGEFS (NOAA), IFS ensemble on its own 9 km grid, ICON-D2 RUC, ALADIN at 2.3 km next to 1 km. Each makes the consensus worse or leaves it as it is. ICON-CH1/CH2 and ItaliaMeteo ICON-2I do not cover Praha.
+
+Two traps cost hours. Without a stand-in for the sources that have no archive, every new model seems to help by 2 to 7 % in the first two days, even the worst. And ICON, ICON-D2 and Best Match are one and the same number for two days: once they hold half of the vote, the robust mean returns ICON alone and the result says nothing about the mix.
+
+`s3://openmeteo/data_run/<model>/<year>/<month>/<day>/<hour>00Z/<variable>.om` (no account needed) keeps about three months of complete runs of nearly every deterministic model and of `ecmwf_aifs_europe_ensemble_mean`. GEFS, GEPS, ICON-EU EPS and WeatherNext are not there.
 
 ### Quota
 
-A request costs `variables / 10` of the 10,000 free calls a day, at least 1, and `daily` counts too ([Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/api-rate-limiting.md)). Every answer carries `X-RateLimit-Cost` and `X-RateLimit-Remaining`. A first visit to Praha costs 25.1 of them in all, measured from that header; it was 31.3 before `NEVER_SENT` in `fetchProvidersServer.ts` listed the fields a model leaves empty.
+A request costs `variables / 10` of the 10,000 free calls a day, at least 1, and `daily` counts too ([Open-Meteo](https://github.com/open-meteo/open-meteo/blob/main/docs/api-rate-limiting.md)). Every answer carries `X-RateLimit-Cost` and `X-RateLimit-Remaining`. A first visit to Praha costs 23.1 of them in all, measured from that header. It was 31.3 before `NEVER_SENT` in `fetchProvidersServer.ts` listed the fields a model leaves empty, and 25.1 before the swap of models. A page left open for an hour costs 115.5 instead of 156.5, simulated with the test upstreams and Open-Meteo's formula.
 
 ### Endpoints
 
@@ -34,22 +57,25 @@ Each row can be treated as a separate model source in the consensus engine, if t
 | --- | --- | ---: | --- | --- | --- | ---: | --- |
 | ECMWF IFS HRES | ECMWF | 9 km | 6h | 15 days | `/v1/ecmwf` | 3 | Active, use hourly fallback because `current` may be absent. |
 | ECMWF AIFS | ECMWF | 25 km | 6h | 15 days | `/v1/ecmwf?models=ecmwf_aifs025_single` | 3 | Active. Open-Meteo model id is `ecmwf_aifs025_single`. Better temperature than IFS at every tested lead. |
+| ECMWF AIFS EPS Mean | ECMWF | 25 km | 6h | 15 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=ecmwf_aifs025_ensemble_mean` | 3 | Active since December 2026. 51 members, CC BY 4.0. Complete about 7 h after the run (one run timed). No gusts, no chance of rain. |
+| DWD AICON | DWD | 13 km | 6h | 7.5 days, 5 from the 06 and 18 UTC runs | `/v1/dwd-icon?models=dwd_aicon_global_native` | 3 | Active since December 2026. Machine learning, CC BY 4.0. 3 to 4 h after the run. Only temperature, humidity, pressure, rain and wind. |
+| GeoSphere C-LAEF | GeoSphere Austria | 1 km | 3h | 2.5 days | `/v1/forecast?models=geosphere_claef_austria` | 3 | Active since December 2026, 43-51.5°N and 5-22.6°E. CC BY 4.0. About 4.5 h after the run. Replaced AROME Austria on 4 November 2026. Better than KNMI in temperature, rain and wind. |
 | DWD ICON | DWD | 2 km, then 7 km, then global | 3h | 7+ days | `/v1/dwd-icon` | 3 | Active. Deliberately overlaps ICON-D2: together they give ICON a high weight for two days and 3 after. |
 | DWD ICON-D2 | DWD | 2 km | 3h | 2 days | `/v1/dwd-icon?models=icon_d2` | 5, temperature and rain 15 | Active where data exists. Best short-range temperature of all tested models. |
 | DWD ICON-EU EPS Mean | DWD | 13 km | 6h | 5 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=dwd_icon_eu_eps_ensemble_mean` | 3 | Active. Ensemble mean source with `temperature_2m_spread` for uncertainty. |
 | Aladin / ČHMÚ | ČHMÚ | 1 km | 6h | 72 hours | `handlers/aladin.ts` | 5 | Active. ČHMÚ's own point service `data-provider.chmi.cz/api/graphs/graf.meteogram?x=<lon>&y=<lat>`, undocumented, 15 kB, no quota, CC BY 4.0. The mirror `aladinonline.oblacno.cz` (54 hours) is the fallback. Same run at nine places: temperature within 0.05 °C (0.2 where the two take another grid cell), rain within 0.05 mm from the eighth hour on. Before that the mirror puts radar in place of the model's rain. Open-Meteo has the model too (`chmi_aladin_cz_1km`), for quota. Its third day does not change the error of the consensus measurably. |
 | Météo-France AROME | Météo-France | 1.3 km | 3h | 2 days | `/v1/meteofrance?models=meteofrance_arome_france` | 6 | Active west of about 14.7°E (Prague, western Bohemia). Out of coverage further east. |
 | Météo-France ARPEGE | Météo-France | 11 km | 6h | 4 days | `/v1/meteofrance?models=arpege_europe` | 2 | Active. |
-| KNMI HARMONIE | KNMI | 2 km | 1h | 2.5 days | `/v1/forecast?models=knmi_harmonie_arome_europe` | 1 | Active. CC BY 4.0. `/v1/knmi` returns 404, `models=` works. |
+| KNMI HARMONIE | KNMI | 2 km | 1h | 2.5 days | `/v1/forecast?models=knmi_harmonie_arome_europe` | - | Active only west of 11.5°E, where it makes the wind 0.5 % better. In Czechia the consensus is the same without it. CC BY 4.0. `/v1/knmi` returns 404, `models=` works. |
 | DMI HARMONIE | DMI | 2 km | 3h | 2.5 days | `/v1/forecast?models=dmi_harmonie_arome_europe` | 2 | Active. CC BY 4.0. `/v1/dmi` returns 404, `models=` works. |
 | MET Norway | MET Norway | 1 km | 1h | 2.5 days | `/v1/forecast?models=metno_seamless` | 3 | Disabled via Open-Meteo for Czech locations: identical to ECMWF IFS here. Use Yr.no proxy instead. |
 | UK Met Office | UKMO | 10 km over CZ | 6h | 6.5 days | `/v1/forecast?models=ukmo_seamless` | - | Works, but disabled: CC BY-SA 4.0, whose share-alike could reach the whole consensus. Would cut wind errors by about 1 % at 3-5 days, with no gain in temperature. |
 | NOAA GFS | NOAA | 13–25 km | 6h | 16 days | `/v1/gfs` | 2 | Active as a broad global baseline. |
 | NOAA HRRR | NOAA | US only | 1h | 2 days | `/v1/gfs?models=hrrr` | 1 | Not useful for Czech locations. |
 | AI GFS GraphCast | NOAA + Google | 25 km | 6h | 10 days | `/v1/gfs?models=gfs_graphcast025` | 3 | Disabled. Open-Meteo currently returns only nulls for it. |
-| NOAA GEFS 0.25° Mean | NOAA | 25 km | 6h | 10 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=ncep_gefs025_ensemble_mean` | 2 | Active. Low-weight global ensemble mean. |
-| GEM Global | MSC Canada | Global | 6h | 10 days | `/v1/gem` | 1 | Active as a low-weight independent global model. |
-| GEM GEPS Mean | MSC Canada | 25 km | 12h | 16 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=cmc_gem_geps_ensemble_mean` | 1 | Active. Low-weight global ensemble mean. |
+| NOAA GEFS 0.25° Mean | NOAA | 25 km | 6h | 10 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=ncep_gefs025_ensemble_mean` | - | Disabled in December 2026: the mix is better without it. |
+| GEM Global | MSC Canada | Global | 6h | 10 days | `/v1/gem` | - | Disabled in December 2026: 1.9 °C off on the second day against 1.0 for AICON. |
+| GEM GEPS Mean | MSC Canada | 25 km | 12h | 16 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=cmc_gem_geps_ensemble_mean` | - | Disabled in December 2026: 2.1 °C off on the second day. |
 | ECMWF IFS EPS Mean | ECMWF | 25 km | 6h | 15 days | `https://ensemble-api.open-meteo.com/v1/ensemble?models=ecmwf_ifs025_ensemble_mean` | 3 | Active. Ensemble mean, separate from deterministic IFS HRES. |
 | JMA GSM/MSM | JMA | Coarse over CZ | 3–6h | 4 days | `/v1/jma` | - | Disabled: wind error 6 km/h against 3-4 for the others, and the consensus improved without it. |
 | CMA GRAPES | CMA | 15 km | 6h | 10 days | `/v1/cma` | - | Disabled: worst temperature of the tested models, and the consensus improved without it. |
@@ -212,8 +238,8 @@ These providers need no user API key and are included in the consensus or source
 | SHMÚ | Observation | `handlers/shmu.ts` | Slovak AWS near CZ–SK border; weight 0. |
 | GeoSphere Austria | Observation | `handlers/geosphere.ts` | TAWES current; weight 0 near AT border. |
 | IMGW-PIB | Observation | `handlers/imgw.ts` | Polish synop; weight 0 near PL border. |
-| Open-Meteo NWP models | Independent model endpoints | `src/server/fetchProvidersServer.ts` | ECMWF IFS/AIFS, ICON, AROME/ARPEGE, GFS, GraphCast, GEM, JMA, CMA. |
-| Open-Meteo Ensemble Mean | Probabilistic model mean | `src/server/fetchProvidersServer.ts` | ICON-EU EPS, GEFS 0.25, GEM GEPS, ECMWF IFS EPS. Uses mean values plus temperature spread. |
+| Open-Meteo NWP models | Independent model endpoints | `src/server/fetchProvidersServer.ts` | ECMWF IFS/AIFS, ICON, AICON, AROME/ARPEGE, C-LAEF, HARMONIE, GFS. |
+| Open-Meteo Ensemble Mean | Probabilistic model mean | `src/server/fetchProvidersServer.ts` | ICON-EU EPS, ECMWF IFS EPS, ECMWF AIFS EPS. Uses mean values plus temperature spread. |
 | Yr.no / MET Norway | Forecast provider | `handlers/yr.ts` | Proxied for required User-Agent. Uses Locationforecast `complete` and normalizes symbol code, precipitation range/probability, cloud layers, fog fraction, wind, pressure, dew point, and UV clear-sky. |
 | wttr.in | Simple forecast/current fallback | `handlers/wttr.ts` | Low weight. Good fallback, not a precision source. |
 | openSenseMap | Nearby station observations | `src/api/opensensemap.ts` | Observation source only; excluded from the forecast aggregate, but fresh nearby readings are blended into the current temperature, humidity and dew point (trust 0.4, as a citizen-science station). |

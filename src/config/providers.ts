@@ -84,6 +84,18 @@ export const PROVIDERS = [
     model: 'ecmwf_aifs025_single'
   },
   {
+    // AIFS EPS, AICON and C-LAEF replaced GEM, GEPS, GEFS and KNMI in December 2026. Temperature got 2 to 5 % better,
+    // proven for November and December only. From May to October a test with AIFS EPS alone found no change; AICON and
+    // C-LAEF have no older archive, and January to April was not tested. By July the benchmark will have three warm
+    // months of all three: whichever is behind GFS there needs a new test. See docs/weather-sources.md.
+    id: 'ecmwf_aifs_eps_mean',
+    name: 'ECMWF AIFS EPS Mean',
+    type: 'Ensemble mean',
+    enabled: true,
+    weight: 3,
+    model: 'ecmwf_aifs025_ensemble_mean'
+  },
+  {
     // No model means DWD's own blend: ICON-D2, then ICON-EU, then global. It repeats ICON-D2 for two days on purpose:
     // together they give the best short-range model a high weight that drops once it runs out.
     id: 'icon_seamless',
@@ -103,6 +115,15 @@ export const PROVIDERS = [
     // than 15 starts to lose on the second day, and wind gets worse with any increase.
     fieldWeights: { temperature: 15, apparentTemperature: 15, precipitation: 15, precipitationProbability: 15 },
     coverage: { latMin: 34, latMax: 72, lonMin: -12, lonMax: 45 }
+  },
+  {
+    // DWD's machine-learning model, 13 km. Alone it is as close as ICON for two days.
+    id: 'aicon',
+    name: 'DWD AICON',
+    enabled: true,
+    weight: 3,
+    endpoint: '/v1/dwd-icon',
+    model: 'dwd_aicon_global_native'
   },
   {
     id: 'icon_eu_eps_mean',
@@ -151,14 +172,17 @@ export const PROVIDERS = [
     id: 'gefs025_mean',
     name: 'NOAA GEFS 0.25° Mean',
     type: 'Ensemble mean',
-    enabled: true,
+    // The mix is better without it. GFS stays: without both the sixth day got 3 % worse from November to April, and no
+    // other model sends the UV index.
+    enabled: false,
     weight: 2,
     model: 'ncep_gefs025_ensemble_mean'
   },
   {
     id: 'gem',
     name: 'GEM Global',
-    enabled: true,
+    // Off by 1.9 °C on the second day against 1.0 for AICON and the AIFS ensemble, which replaced both GEM sources.
+    enabled: false,
     weight: 1,
     endpoint: '/v1/gem'
   },
@@ -166,7 +190,7 @@ export const PROVIDERS = [
     id: 'gem_geps_mean',
     name: 'GEM GEPS Mean',
     type: 'Ensemble mean',
-    enabled: true,
+    enabled: false,
     weight: 1,
     model: 'cmc_gem_geps_ensemble_mean'
   },
@@ -179,6 +203,16 @@ export const PROVIDERS = [
     model: 'ecmwf_ifs025_ensemble_mean'
   },
   {
+    id: 'claef',
+    name: 'GeoSphere C-LAEF',
+    enabled: true,
+    weight: 3,
+    endpoint: '/v1/forecast',
+    model: 'geosphere_claef_austria',
+    attribution: 'GeoSphere Austria přes Open-Meteo (CC BY 4.0)',
+    coverage: { latMin: 43.1, latMax: 51.4, lonMin: 5.1, lonMax: 22.5 }
+  },
+  {
     // Harmonie stops at about 60 h. The *_seamless variants carry on as a copy of ECMWF IFS, so they would count it twice.
     id: 'knmi_harmonie',
     name: 'KNMI HARMONIE',
@@ -186,7 +220,10 @@ export const PROVIDERS = [
     weight: 1,
     endpoint: '/v1/forecast',
     model: 'knmi_harmonie_arome_europe',
-    attribution: 'KNMI přes Open-Meteo (CC BY 4.0)'
+    attribution: 'KNMI přes Open-Meteo (CC BY 4.0)',
+    // In Czechia the consensus is the same without it, and C-LAEF is better. At nine places further west it still makes
+    // the wind 0.5 % better.
+    coverage: { latMin: 40, latMax: 62, lonMin: -12, lonMax: 11.5 }
   },
   {
     id: 'dmi_harmonie',
