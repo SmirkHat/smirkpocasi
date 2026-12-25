@@ -1,4 +1,4 @@
-import { useMemo, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { DEFAULT_TIME_ZONE, type HourlyPoint } from '../utils/hourlyForecast';
 import { formatDecimal, formatDegrees, formatHour, formatPercent, formatWind, hourOfDay } from '../utils/formatters';
@@ -106,6 +106,19 @@ export default function NextHours({
   sunset?: number | null;
 }) {
   const [active, setActive] = useState<number | null>(null);
+  const stripRef = useRef<HTMLElement>(null);
+  const isPicked = active != null;
+
+  // A finger neither leaves the strip nor focuses the slider, so only the next tap elsewhere says that it is done.
+  useEffect(() => {
+    if (!isPicked) return undefined;
+    const release = (event: Event) => {
+      if (!stripRef.current?.contains(event.target as Node)) setActive(null);
+    };
+    document.addEventListener('pointerdown', release);
+    return () => document.removeEventListener('pointerdown', release);
+  }, [isPicked]);
+
   const hours = useMemo(() => upcomingHours(allHours, now), [allHours, now]);
   const { y, crossesZero } = useMemo(() => temperatureScale(hours), [hours]);
   if (hours.length < MIN_HOURS) return null;
@@ -126,7 +139,7 @@ export default function NextHours({
   };
 
   return (
-    <section aria-label={`Dalších ${count} hodin`}>
+    <section ref={stripRef} aria-label={`Dalších ${count} hodin`}>
       <h2 className="sr-only">Dalších {count} hodin</h2>
       <div className="@container relative rounded-lg outline-ring has-[:focus-visible]:outline-2">
         <div aria-hidden="true">
@@ -244,6 +257,8 @@ export default function NextHours({
           onPointerDown={pick}
           onPointerMove={pick}
           onPointerLeave={(event) => event.pointerType === 'mouse' && setActive(null)}
+          // The browser took the finger over to scroll the page: nobody meant to pick an hour.
+          onPointerCancel={() => setActive(null)}
           onBlur={() => setActive(null)}
         />
       </div>
