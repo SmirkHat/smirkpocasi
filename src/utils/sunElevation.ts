@@ -14,3 +14,27 @@ export function sunElevation(time: number, lat: number, lon: number) {
   const hourAngle = 280.46 + 360.9856474 * day + lon - rightAscension;
   return toDegrees(Math.asin(sin(lat) * sin(declination) + cos(lat) * cos(declination) * cos(hourAngle)));
 }
+
+/** The top of the sun touches the horizon: half its width and the bend of light in the air. */
+const HORIZON = -0.833;
+const HALF_DAY_MS = DAY_MS / 2;
+/** Halving twelve hours this many times leaves less than a second. */
+const HALVINGS = 16;
+
+/** The moment between a time without the sun and one with it. */
+function horizonCrossing(below: number, above: number, lat: number, lon: number) {
+  for (let step = 0; step < HALVINGS; step += 1) {
+    const middle = (below + above) / 2;
+    if (sunElevation(middle, lat, lon) > HORIZON) above = middle;
+    else below = middle;
+  }
+  return above;
+}
+
+/** Sunrise and sunset around a noon, in epoch ms. Only for places where the sun rises and sets every day. */
+export function sunriseAndSunset(noon: number, lat: number, lon: number) {
+  return {
+    sunrise: horizonCrossing(noon - HALF_DAY_MS, noon, lat, lon),
+    sunset: horizonCrossing(noon + HALF_DAY_MS, noon, lat, lon),
+  };
+}
