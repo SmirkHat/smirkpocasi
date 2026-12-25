@@ -26,7 +26,7 @@ import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
-import { aladinNowcastSteps } from '../utils/nowcastSteps'
+import { rainNowcast } from '../utils/rainNowcast'
 import { hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
@@ -135,7 +135,7 @@ export default function HomePage() {
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
-  const nowcast = useMemo(() => aladinNowcastSteps(consensus?.aladin, now), [consensus?.aladin, now])
+  const nowcast = useMemo(() => rainNowcast(home.radarRain, hours, now), [home.radarRain, hours, now])
   const outlook = useMemo(
     () =>
       rainOutlook({
@@ -214,7 +214,7 @@ export default function HomePage() {
 
         <section className="lg:col-span-5" aria-label="Radar">
           <RadarPreviewCard location={showPageSkeleton ? null : readyLocation}>
-            <NowcastBar steps={nowcast} source="ČHMÚ Aladin" timeZone={timeZone} />
+            <NowcastBar steps={nowcast} source="radar ČHMÚ a modely" now={now} timeZone={timeZone} />
           </RadarPreviewCard>
         </section>
 

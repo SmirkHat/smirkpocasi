@@ -179,7 +179,7 @@ describe('rainOutlook with rain ahead', () => {
 describe('rainOutlook with a short-range source in front', () => {
   it('uses its times for the start and the forecast for the end', () => {
     const steps = joinRainSteps(nowcast([0, 0, 0.8, 1.5, 2, 2]), hours(spell(1, [1, 1])))
-    expect(text(steps)).toBe('Kolem 8:40 začne pršet, přestat by mělo kolem 11:00.')
+    expect(text(steps)).toBe('Kolem 8:40 začne nejspíš pršet, přestat by mělo kolem 11:00.')
   })
 
   it('calls half an hour or less a short shower', () => {
@@ -196,6 +196,15 @@ describe('rainOutlook with a short-range source in front', () => {
     const steps = joinRainSteps(nowcast([0, 0, 1, 1, 1, 1], 30), hours())
     expect(text(steps)).toBe('Kolem 8:40 možná začne pršet, přestat by mělo kolem 9:20.')
     expect(text(joinRainSteps(nowcast([0, 0, 1, 1, 1, 1], 10), hours()))).toBe('Dalších 24 hodin bez deště.')
+  })
+
+  it('is as sure of the start as its first hour, not as the best hour after it', () => {
+    const later = hours(spell(1, [1, 3, 3], { probability: 95 }))
+    const start = (probability: number) => text(joinRainSteps(nowcast([0, 0, ...Array(10).fill(1)], probability), later))
+    expect(start(29)).not.toContain('8:40')
+    expect(start(45)).toMatch(/^Kolem 8:40 možná začne/)
+    expect(start(70)).toMatch(/^Kolem 8:40 začne nejspíš/)
+    expect(start(90)).toMatch(/^Kolem 8:40 začne pršet/)
   })
 
   it('does not warn about a step that has already passed', () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { compactHomeBundle, decodeForecast, mergeBundleForecast } from './compactHome'
 import { formatPercent, formatPrecipitation, formatTemperature, formatWind, formatWindDirection } from './formatters'
-import { aladinNowcastSteps } from './nowcastSteps'
 
 const START = Date.parse('2026-12-24T23:00:00Z')
 const HOURS = 100
@@ -114,12 +113,8 @@ describe('compact home bundle', () => {
     expect(compact.weather).not.toHaveProperty('hourly')
   })
 
-  it('draws the same rain strip and drops the hourly Aladin values, which are merged already', () => {
-    const { aladin } = full.consensus
-    const steps = aladinNowcastSteps(aladin, START)
-    expect(steps).toHaveLength(1)
-    expect(aladinNowcastSteps(compact.consensus.aladin, START)).toEqual(steps)
-    expect(compact.consensus.aladin).toEqual({ nowCasting: aladin.nowCasting })
+  it('drops the hourly Aladin values, which are merged already, but keeps the strip older apps draw', () => {
+    expect(compact.consensus.aladin).toEqual({ nowCasting: full.consensus.aladin.nowCasting })
   })
 
   it('works without the Open-Meteo baseline', () => {

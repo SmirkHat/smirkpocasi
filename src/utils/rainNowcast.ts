@@ -18,7 +18,17 @@ export type EchoStep = {
 export type RadarRain = { observedAt: string; steps: EchoStep[] }
 
 /** Fits `RainStep` of rainOutlook.ts. */
-export type RainNowcastStep = { time: Date; minutes: number; mm: number; probability: number }
+export type RainNowcastStep = {
+  time: Date
+  minutes: number
+  /** Expected amount, with the dry outcomes averaged in. */
+  mm: number
+  /**
+   * Percent. It rains in a step when a gauge collects 0.1 mm in it, or did within 20 minutes both before and after it.
+   * Smaller than the chance for a whole hour around it, so the two need different limits.
+   */
+  probability: number
+}
 
 /** Parts of the surroundings covered by echo of at least `dbz`; the weights in BLEND follow this order. */
 export const ECHO_FEATURES = [

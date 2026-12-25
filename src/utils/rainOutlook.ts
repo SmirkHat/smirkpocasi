@@ -15,12 +15,14 @@ const WET_MM_PER_HOUR = 0.2;
  * The limits are for the chance that a gauge gets wet in one hour. A spell of several hours is likelier than its
  * best hour, so "možná" ends before 50 %.
  */
-const MIN_WET_PROBABILITY = 15;
-const LIKELY_PROBABILITY = 40;
+const HOUR_LIMITS = { wet: 15, likely: 40, certain: 65 };
+/**
+ * The chance of rain within ten minutes is a smaller number for the same shower. Over 84 days, rain came within two
+ * hours of a start named at these limits in 50, 75 and 92 % of cases.
+ */
+const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 /** Enough to say that it rains right now without a gauge to confirm it. */
 const RAINING_NOW_PROBABILITY = 60;
-/** From here on it no longer says "nejspíš". */
-const CERTAIN_PROBABILITY = 65;
 /** From here on a dry forecast names the probability as well. */
 const NOTABLE_PROBABILITY = 15;
 /** WMO intensity limits for rain. */
@@ -77,9 +79,26 @@ function mmPerHour(step: RainStep) {
   return ((step.mm ?? 0) * 60) / step.minutes;
 }
 
-function isWet(step: RainStep) {
+function limitsOf(step: RainStep) {
+  return step.minutes < 60 ? SHORT_STEP_LIMITS : HOUR_LIMITS;
+}
+
+export function isWet(step: RainStep) {
   if (mmPerHour(step) < WET_MM_PER_HOUR) return false;
-  return step.probability == null || step.probability >= MIN_WET_PROBABILITY;
+  return step.probability == null || step.probability >= limitsOf(step).wet;
+}
+
+/** How sure the first hour of a spell is: a later hour of heavy rain says nothing about when it begins. */
+function startCertainty({ start, steps }: Spell) {
+  const levels = steps
+    .filter((step) => step.time.getTime() < start.getTime() + HOUR_MS)
+    .map((step) => {
+      const { likely, certain } = limitsOf(step);
+      if (step.probability == null) return 'likely';
+      if (step.probability >= certain) return 'certain';
+      return step.probability >= likely ? 'likely' : 'possible';
+    });
+  return (['certain', 'likely'] as const).find((level) => levels.includes(level)) ?? 'possible';
 }
 
 /** Enough rain for a wet icon, however unlikely it is. */
@@ -248,7 +267,7 @@ function amountText(spell: Spell, minMm = 1) {
 }
 
 function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>) {
-  const unsure = spell.probability != null && spell.probability < LIKELY_PROBABILITY;
+  const unsure = spell.probability != null && spell.probability < HOUR_LIMITS.likely;
   const from = `${words.day(spell.start)}zhruba od ${words.clock(spell.start)}`;
   let when = `${from} do ${words.clock(spell.end)}`;
   if (spell.steps.length === 1) when = words.around(spell.start);
@@ -263,9 +282,7 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
   if (spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS) {
     return `${start} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`;
   }
-  let certainty = 'začne nejspíš';
-  if (spell.probability != null && spell.probability < LIKELY_PROBABILITY) certainty = 'možná začne';
-  else if (spell.probability != null && spell.probability >= CERTAIN_PROBABILITY) certainty = 'začne';
+  const certainty = { possible: 'možná začne', likely: 'začne nejspíš', certain: 'začne' }[startCertainty(spell)];
   const heavy = kind === 'rain' && spell.peakMmPerHour >= HEAVY_MM_PER_HOUR ? 'silně ' : '';
   const end = spell.openEnded ? '' : `, přestat by mělo ${words.around(spell.end)}`;
   const amount = amountText(spell, MIN_MM_FOR_OWN_SENTENCE);
