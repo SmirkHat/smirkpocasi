@@ -66,7 +66,8 @@ describe('/api/chmi', () => {
     full: [['full', 'T', NOW, 7.5]],
     far: [['far', 'SRA10M', NOW, 3]],
   }
-  const minutesAgo = (minutes: number) => new Date(Date.parse(NOW) - minutes * 60_000).toISOString()
+  const minutesBefore = (time: string, minutes: number) => new Date(Date.parse(time) - minutes * 60_000).toISOString()
+  const minutesAgo = (minutes: number) => minutesBefore(NOW, minutes)
 
   /** What the page would say about the rain with ČHMÚ as its only source. */
   function currentRain(body: any) {
@@ -112,6 +113,31 @@ describe('/api/chmi', () => {
     ])
     expect(body.current.temperature).toBe(7.5)
     expect(body.current.precipitation).toBeUndefined()
+  })
+
+  it.each([
+    ['00:30', ['20261029']],
+    ['01:03', ['20261029']],
+    ['01:10', ['20261030']],
+    ['17:20', ['20261030']],
+  ])('at %s UTC asks only for the day whose files are out', async (time, expected) => {
+    vi.resetModules()
+    vi.useFakeTimers({ now: new Date(`2026-10-30T${time}:00Z`), toFake: ['Date'] })
+    const measuredAt = minutesBefore(`2026-10-30T${time}:00Z`, 45)
+    const asked = new Set<string>()
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('meta1')) return feed(STATIONS)
+      if (url.includes('meta2') || url.includes('data-provider')) return { ok: false, status: 404 }
+      const [, wsi, day] = url.match(/10m-(\w+)-(\d+)/)!
+      asked.add(day)
+      const isOut = day === expected[0]
+      return isOut ? feed([[wsi, 'T', measuredAt, 7.5], [wsi, 'SRA10M', measuredAt, 0]]) : { ok: false, status: 404 }
+    })
+    const fresh = (await import('./chmi')).default
+    let body: any
+    await fresh({ query: { lat: '49.594', lon: '17.251' } }, { setHeader() {}, status: () => ({ json: (value) => (body = value) }) })
+    expect(body.current).toMatchObject({ temperature: 7.5, time: measuredAt })
+    expect([...asked]).toEqual(expected)
   })
 
   const BOTH = [['10M', 'gauge', 'SRA10M'], ['10M', 'full', 'T'], ['10M', 'full', 'SRA10M']]

@@ -8,6 +8,9 @@ const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
  */
 const MAP_BASE = 'https://data-provider.chmi.cz/api/data/map/klima/10m/';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Open data come out between hh:01 and hh:03 and end at the hour before, so the first file of a day appears after 01:01 UTC. */
+const FIRST_FILE_OF_DAY_MS = 65 * 60 * 1000;
 const META_CACHE_TTL = 24 * 60 * 60 * 1000;
 const META_RETRY_TTL = 10 * 60 * 1000;
 const META_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
@@ -213,7 +216,13 @@ function after<T>(ms: number, value: T) {
 }
 
 function dayStamp(offsetDays = 0) {
-  return new Date(Date.now() - offsetDays * 86400000).toISOString().split('T')[0].replace(/-/g, '');
+  return new Date(Date.now() - offsetDays * DAY_MS).toISOString().split('T')[0].replace(/-/g, '');
+}
+
+/** The day whose files hold the newest readings comes first. Right after midnight that is still yesterday. */
+function openDataDays() {
+  const hasTodaysFiles = Date.now() % DAY_MS >= FIRST_FILE_OF_DAY_MS;
+  return hasTodaysFiles ? [dayStamp(), dayStamp(1)] : [dayStamp(1), dayStamp()];
 }
 
 // Some listed stations publish no 10-minute file. Asking them one by one delayed the first one that does.
@@ -240,7 +249,7 @@ async function fetchStationData(station, day) {
 
 /** The first station in the given order with a fresh value of the element. */
 async function firstMeasuring(stations, element, readStation) {
-  for (const day of [dayStamp(), dayStamp(1)]) {
+  for (const day of openDataDays()) {
     for (const station of stations) {
       const values = await readStation(station, day);
       const latest = values && latestMeasurement(values);
@@ -335,7 +344,7 @@ export default async function handler(req, res) {
     };
     const gauges = nearestStations.filter((station) => station.hasGauge);
     // Usually the one that is needed, so its download need not wait for the thermometer.
-    if (gauges.length) readStation(gauges[0], dayStamp()).catch(() => undefined);
+    if (gauges.length) readStation(gauges[0], openDataDays()[0]).catch(() => undefined);
 
     // More than a third of the stations are bare rain gauges, and the closest one often is.
     const thermometers = nearestStations.filter((station) => station.hasThermometer);
