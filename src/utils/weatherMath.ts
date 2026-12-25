@@ -387,6 +387,12 @@ function epochMsToLocalDayMinutes(ms, timeZone) {
 }
 
 /** Format minutes-since-midnight as HH:MM. */
+/** Minutes of the day in Prague, which the consensus uses for every place, on the clock of the place itself. */
+export function pragueMinutesInZone(minutes: number, timeZone: string, now: number) {
+  const shift = toLocalDayMinutes(now, timeZone)! - toLocalDayMinutes(now)!;
+  return (minutes + shift + 2 * 24 * 60) % (24 * 60);
+}
+
 export function formatDayMinutes(value) {
   const mins = numberOrNull(value);
   if (mins === null) return null;

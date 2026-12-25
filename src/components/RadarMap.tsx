@@ -114,6 +114,7 @@ function LocationMarker({ position, label, interactive }) {
 function statusLabel(frame, status, now) {
   if (status === 'loading') return 'načítání…';
   if (status === 'failed') return 'nenačteno';
+  if (status === 'incomplete') return 'neúplné';
   return frameAgeLabel(frame, now);
 }
 
@@ -240,7 +241,7 @@ export default function RadarMap({ location, fullscreen = false }) {
 
   useRadarEstimate(radar, setRadar, statuses[index] === 'ready', { lat, lon });
 
-  const latestFailed = statuses[observationIndex] === 'failed';
+  const latestFailed = ['failed', 'incomplete'].includes(statuses[observationIndex]);
   useEffect(() => {
     if (radar && latestFailed && navigator.onLine) giveUpOn(radar.source);
   }, [giveUpOn, latestFailed, radar]);
@@ -353,10 +354,12 @@ export default function RadarMap({ location, fullscreen = false }) {
                 {RADAR_SOURCE_PURPOSES[wanted].label} ({RADAR_SOURCE_NAMES[wanted]}) teď neodpovídá, zobrazeno je {RADAR_SOURCE_PURPOSES[source].label} ({RADAR_SOURCE_NAMES[source]}).
               </p>
             ) : null}
-            {statuses[index] === 'failed' ? (
+            {statuses[index] === 'failed' || statuses[index] === 'incomplete' ? (
               // The time alone above a map without rain would read as "no rain".
               <p className="pb-1 text-sm" role="status">
-                Snímek se nepodařilo načíst celý, srážky na mapě chybí.
+                {statuses[index] === 'failed'
+                  ? 'Snímek se nepodařilo načíst, srážky na mapě chybí.'
+                  : 'Snímek se nepodařilo načíst celý, část srážek na mapě chybí.'}
               </p>
             ) : null}
             <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -386,6 +389,10 @@ export default function RadarMap({ location, fullscreen = false }) {
                   )}
                   <Slider
                     aria-label="Čas radaru"
+                    getAriaValueText={(_, value) => {
+                      const frame = frames[value];
+                      return frame ? `${formatTime(new Date(frame.timeMs), timeZone)}, ${statusLabel(frame, statuses[value], clock)}` : '';
+                    }}
                     min={0}
                     max={frames.length - 1}
                     step={1}

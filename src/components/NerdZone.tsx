@@ -26,6 +26,7 @@ import {
   formatWindDirection
 } from '../utils/formatters';
 import { getWeatherInfo } from '../utils/weatherCodes';
+import { pragueMinutesInZone } from '../utils/weatherMath';
 
 const observationSourceIds = new Set([
   'opensensemap',
@@ -384,8 +385,8 @@ function SourceTableRows({ source }) {
             ) : null}
           </div>
         </TableCell>
-        <TableCell className="hidden py-1.5 sm:table-cell">
-          <Badge className="max-w-full truncate" variant={statusVariant(source)}>
+        <TableCell className="py-1.5 max-sm:p-0">
+          <Badge className="max-w-full truncate max-sm:hidden" variant={statusVariant(source)}>
             {statusLabel(source)}
           </Badge>
         </TableCell>
@@ -422,7 +423,10 @@ function ApiSourcesTable({ rows }) {
       <TableHeader>
         <TableRow>
           <TableHead>Zdroj</TableHead>
-          <TableHead className="hidden w-[30%] sm:table-cell">Stav</TableHead>
+          {/* Empty on a phone but still there: the details of a source span three columns, and with two the table made up a third. */}
+          <TableHead className="w-0 max-sm:p-0 sm:w-[30%]">
+            <span className="max-sm:hidden">Stav</span>
+          </TableHead>
           <TableHead className="w-14 text-right sm:w-28">Data</TableHead>
         </TableRow>
       </TableHeader>
@@ -471,6 +475,9 @@ export default function NerdZone({
   clientMeta,
   showFieldSources = false,
   onShowFieldSourcesChange,
+  fieldSourcesError = null,
+  timeZone,
+  now,
 }: {
   consensus?: any
   updatedAt?: string | null
@@ -478,9 +485,18 @@ export default function NerdZone({
   clientMeta?: { receivedAt?: string | null; serverHttpDate?: string | null; serverUpdatedAt?: string | null } | null
   showFieldSources?: boolean
   onShowFieldSourcesChange?: (enabled: boolean) => void
+  /** Set when the switch is on but the answer with the sources did not come. */
+  fieldSourcesError?: string | null
+  timeZone: string
+  now: number
 }) {
   const [open, setOpen] = useState(false);
-  const rows = getApiRows(consensus);
+  const onLocalClock = (minutes) => (typeof minutes === 'number' ? pragueMinutesInZone(minutes, timeZone, now) : minutes);
+  const rows = getApiRows(consensus).map((source) => ({
+    ...source,
+    sunrise: onLocalClock(source.sunrise),
+    sunset: onLocalClock(source.sunset),
+  }));
   const okCount = rows.filter((source) => source.status === 'ok').length;
   const includedCount = rows.filter((source) => source.included).length;
   const unavailableCount = rows.filter((source) => source.status !== 'ok' && source.status !== 'pending').length;
@@ -534,6 +550,11 @@ export default function NerdZone({
               </Label>
             ) : null}
           </div>
+          {fieldSourcesError ? (
+            <p className="mb-5 text-sm text-warning-foreground" role="status">
+              Zdroje u hodnot se nepodařilo načíst. {fieldSourcesError}
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-5">
             <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />

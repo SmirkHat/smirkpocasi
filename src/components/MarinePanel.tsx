@@ -4,7 +4,7 @@ import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as Recharts
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatDecimal } from '../utils/formatters';
+import { formatClock, formatDecimal } from '../utils/formatters';
 import { getChartTheme } from './charts/chartTheme';
 
 /** "2026-12-24" → "24. 12." */
@@ -149,7 +149,7 @@ export default function MarinePanel({ data, loading, error }) {
           <CardTitle>Moře</CardTitle>
         </CardHeader>
         <CardPanel>
-          <p className="text-sm text-destructive">{error}</p>
+          <p className="text-sm text-destructive">Teplotu moře se nepodařilo načíst. {error}</p>
         </CardPanel>
       </Card>
     );
@@ -171,7 +171,7 @@ export default function MarinePanel({ data, loading, error }) {
         {data?.attribution ? (
           <p className="text-xs text-muted-foreground">{data.attribution}</p>
         ) : null}
-        {error ? <p className="text-xs text-warning">{error} Zobrazená data jsou starší.</p> : null}
+        {error ? <p className="text-xs text-warning">{error} Data jsou z {formatClock(data.updatedAt)}.</p> : null}
       </CardHeader>
       <CardPanel>
         {nearest ? (

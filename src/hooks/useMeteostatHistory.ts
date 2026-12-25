@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchMeteostatHistory } from '../api/meteostat';
+import { failureMessage } from '../utils/loadFailure';
 
 export function useMeteostatHistory(location) {
   const [data, setData] = useState(null);
@@ -24,7 +25,7 @@ export function useMeteostatHistory(location) {
         if (!controller.signal.aborted) setData(payload);
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(err.message);
+        if (!controller.signal.aborted) setError(failureMessage(err));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);

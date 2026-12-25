@@ -35,7 +35,7 @@ function everyPicture(count: number, chances: number[], step: (at: number) => nu
 }
 
 /** The amount shrinks as the hours pass, which is no change of mind. */
-const withoutAmount = (text: string) => text.replace(/, asi \d+ mm\.$/, '.').replace(/ Spadne asi \d+ mm\.$/, '')
+const withoutAmount = (text: string) => text.replace(/, asi [\d,]+ mm\.$/, '.').replace(/ Spadne asi [\d,]+ mm\.$/, '')
 
 describe('the end of the ten-minute steps', () => {
   it('does not push the start of rain ahead of itself', () => {

@@ -15,7 +15,13 @@ import NextHours from '../components/NextHours'
 import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
 import WarningBanner from '../components/WarningBanner'
-import WeatherHero, { WeatherHeroError, WeatherHeroSkeleton } from '../components/WeatherHero'
+import WeatherHero, {
+  CurrentWeather,
+  CurrentWeatherSkeleton,
+  HeroError,
+  HeroPanel,
+  HeroPanelSkeleton,
+} from '../components/WeatherHero'
 import { useAfterPaint } from '../hooks/useAfterPaint'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNow } from '../hooks/useNow'
@@ -171,6 +177,9 @@ export default function HomePage() {
     rainState: consensus?.currentRain?.state,
     outlook,
   })
+  const temperature = consensusValues?.temperature ?? current?.temperature_2m
+  const apparentTemperature = consensusValues?.apparentTemperature ?? current?.apparent_temperature
+  const feelsLike = temperature == null || Math.round(apparentTemperature) === Math.round(temperature) ? null : apparentTemperature
   const { label, Icon } = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
@@ -184,35 +193,41 @@ export default function HomePage() {
     <AppPage
       hero={
         <>
-          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} />
-          {showPageSkeleton ? (
-            <WeatherHeroSkeleton location={readyLocation} image={placeImage} credit={photoCredit(placeImage)} />
-          ) : nothingLoaded ? (
-            <WeatherHeroError
-              location={location}
-              image={placeImage}
-              credit={photoCredit(placeImage)}
-              message={home.error}
-              onRetry={home.refresh}
-            />
-          ) : (
-            <WeatherHero
-              location={location}
-              info={info}
-              temperature={consensusValues?.temperature ?? current?.temperature_2m}
-              apparentTemperature={consensusValues?.apparentTemperature ?? current?.apparent_temperature}
-              tempMax={range.max ?? firstDailyValue(daily, 'temperature_2m_max')}
-              tempMin={range.min ?? firstDailyValue(daily, 'temperature_2m_min')}
-              outlook={outlook}
-              image={placeImage}
-              credit={photoCredit(placeImage)}
-              staleSince={home.offline ? home.updatedAt : null}
-              temperatureSources={fieldSources?.temperature}
-              apparentTemperatureSources={fieldSources?.apparentTemperature}
-            >
-              <NextHours hours={hours} now={now} timeZone={timeZone} sunrise={sunrise} sunset={sunset} />
-            </WeatherHero>
-          )}
+          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings} isMissing={home.warningsMissing} />
+          <WeatherHero
+            location={readyLocation}
+            image={placeImage}
+            credit={photoCredit(placeImage)}
+            state={showPageSkeleton ? 'loading' : nothingLoaded ? 'failed' : 'ready'}
+            staleSince={home.offline ? home.updatedAt : null}
+            current={
+              showPageSkeleton ? (
+                <CurrentWeatherSkeleton />
+              ) : nothingLoaded ? null : (
+                <CurrentWeather
+                  info={info}
+                  temperature={temperature}
+                  feelsLike={feelsLike}
+                  tempMax={range.max ?? firstDailyValue(daily, 'temperature_2m_max')}
+                  tempMin={range.min ?? firstDailyValue(daily, 'temperature_2m_min')}
+                />
+              )
+            }
+          >
+            {showPageSkeleton ? (
+              <HeroPanelSkeleton />
+            ) : nothingLoaded ? (
+              <HeroError message={home.error!} onRetry={home.refresh} />
+            ) : (
+              <HeroPanel
+                outlook={outlook}
+                temperatureSources={fieldSources?.temperature}
+                feelsLikeSources={feelsLike == null ? null : fieldSources?.apparentTemperature}
+              >
+                <NextHours hours={hours} now={now} timeZone={timeZone} sunrise={sunrise} sunset={sunset} />
+              </HeroPanel>
+            )}
+          </WeatherHero>
         </>
       }
     >
@@ -254,6 +269,8 @@ export default function HomePage() {
                 fieldSources={fieldSources}
                 sunrise={sunrise}
                 sunset={sunset}
+                timeZone={timeZone}
+                now={now}
               />
             )}
           </section>
@@ -261,7 +278,7 @@ export default function HomePage() {
 
         <section className="lg:col-span-5 lg:self-stretch" aria-label="Voda">
           <WhenNearViewport>
-            <VodaPreview location={readyLocation} />
+            <VodaPreview location={readyLocation} now={now} />
           </WhenNearViewport>
         </section>
       </div>
@@ -275,6 +292,9 @@ export default function HomePage() {
             clientMeta={home.clientMeta}
             showFieldSources={showFieldSources}
             onShowFieldSourcesChange={setShowFieldSources}
+            fieldSourcesError={showFieldSources && home.forecast ? home.error : null}
+            timeZone={timeZone}
+            now={now}
           />
         </div>
       )}

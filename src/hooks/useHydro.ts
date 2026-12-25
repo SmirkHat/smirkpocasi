@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHMI_MAX_STATION_KM, locationInHydroCoverage } from '../utils/geo'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
-const CACHE_KEY = 'smirkpocasi:last-hydro-v9'
+/** The card on the home page and the page itself ask for different numbers of places. With one slot each would erase the other. */
+const cacheKey = (limit) => `smirkpocasi:last-hydro:${limit}`
 const FRESH_MS = 10 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
@@ -14,10 +16,10 @@ function requestKey(limit, lat, lon, query) {
   return `${limit}|${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}|${query}`
 }
 
-function readCache(key, maxAgeMs) {
+function readCache(limit, key, maxAgeMs) {
   if (typeof window === 'undefined') return null
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) as string)
+    const cached = JSON.parse(localStorage.getItem(cacheKey(limit)) as string)
     if (cached?.key !== key) return null
     return Date.now() - Date.parse(cached.payload?.updatedAt) < maxAgeMs ? cached.payload : null
   } catch {
@@ -25,11 +27,11 @@ function readCache(key, maxAgeMs) {
   }
 }
 
-function writeCache(key, payload) {
+function writeCache(limit, key, payload) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ key, payload }))
+    localStorage.setItem(cacheKey(limit), JSON.stringify({ key, payload }))
   } catch {
-    localStorage.removeItem(CACHE_KEY)
+    localStorage.removeItem(cacheKey(limit))
   }
 }
 
@@ -45,8 +47,8 @@ export function useHydro(limit = 20, location: any = null, query = '') {
   useEffect(() => {
     if (!key) return undefined
 
-    const cached = !query ? readCache(key, FRESH_MS) : null
-    setState({ key, data: cached, loading: true, error: null })
+    const showSavedWhileLoading = () => setState({ key, data: !query ? readCache(limit, key, FRESH_MS) : null, loading: true, error: null })
+    showSavedWhileLoading()
 
     const controller = new AbortController()
 
@@ -60,21 +62,22 @@ export function useHydro(limit = 20, location: any = null, query = '') {
 
       fetch(apiUrl(`/api/hydro?${params}`), { signal: controller.signal })
         .then((response) => {
-          if (!response.ok) throw new Error('Hydrologická data se nepodařilo načíst.')
+          if (!response.ok) throw badAnswer(response)
           return response.json()
         })
         .then((hydro) => {
-          const payload = { ...hydro, updatedAt: new Date().toISOString() }
-          if (!query) writeCache(key, payload)
+          // The server's own time: a copy kept on the way must not pass for data from this moment.
+          const payload = { ...hydro, updatedAt: hydro.updated ?? new Date().toISOString() }
+          if (!query) writeCache(limit, key, payload)
           setState({ key, data: payload, loading: false, error: null })
         })
         .catch((fetchError) => {
           if (fetchError.name === 'AbortError') return
           setState({
             key,
-            data: !query ? readCache(key, OFFLINE_MAX_AGE_MS) : null,
+            data: !query ? readCache(limit, key, OFFLINE_MAX_AGE_MS) : null,
             loading: false,
-            error: fetchError.message,
+            error: failureMessage(fetchError),
           })
         })
     }
@@ -82,8 +85,24 @@ export function useHydro(limit = 20, location: any = null, query = '') {
     if (timerRef.current) clearTimeout(timerRef.current)
     timerRef.current = setTimeout(fetchData, query ? 300 : 0)
 
+    const refresh = () => {
+      if (document.visibilityState === 'visible') fetchData()
+    }
+    // A phone waking the page up hours later must not present the rivers of the morning.
+    const onResume = () => {
+      if (document.visibilityState !== 'visible' || (!query && readCache(limit, key, FRESH_MS))) return
+      showSavedWhileLoading()
+      fetchData()
+    }
+    const interval = setInterval(refresh, FRESH_MS)
+    document.addEventListener('visibilitychange', onResume)
+    window.addEventListener('online', onResume)
+
     return () => {
       controller.abort()
+      clearInterval(interval)
+      document.removeEventListener('visibilitychange', onResume)
+      window.removeEventListener('online', onResume)
       if (timerRef.current) clearTimeout(timerRef.current)
     }
   }, [key, limit, query, lat, lon])

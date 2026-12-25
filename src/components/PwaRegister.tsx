@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { removeRetiredStorage } from '@/lib/retiredStorage'
 import { watchShell } from '@/lib/shellHealth'
 import { useUiStore } from '@/store/uiStore'
 import { whenIdle } from '@/utils/whenIdle'
@@ -17,7 +18,10 @@ export function PwaRegister() {
 
   useEffect(() => {
     // After the load event: that is when the head script registers the worker.
-    const start = () => whenIdle(() => void watchShell())
+    const start = () => whenIdle(() => {
+        removeRetiredStorage()
+        void watchShell()
+      })
     if (document.readyState === 'complete') start()
     else window.addEventListener('load', start, { once: true })
     return () => window.removeEventListener('load', start)

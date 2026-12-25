@@ -64,7 +64,7 @@ function HeroPhoto({ image, credit }) {
       <div
         aria-hidden="true"
         className={cn(
-          'pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.1)_0%,rgb(0_0_0/0.3)_35%,rgb(0_0_0/0.72)_75%,var(--card)_100%)] transition-opacity duration-300',
+          'pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgb(0_0_0/0.1)_0%,rgb(0_0_0/0.45)_35%,rgb(0_0_0/0.72)_75%,var(--card)_100%)] transition-opacity duration-300',
           loaded ? 'opacity-100' : 'opacity-0',
         )}
       />
@@ -134,45 +134,32 @@ function Placeholder({ className }: { className: string }) {
   return <div className={cn('animate-pulse rounded-md bg-white/15', className)} aria-hidden="true" />;
 }
 
-/** The place and its photo are known before the weather is, so only the numbers are placeholders. */
-export function WeatherHeroSkeleton({ location = null, image = null, credit = null }: { location?: any; image?: any; credit?: string | null }) {
+export function CurrentWeatherSkeleton() {
   return (
-    <HeroFrame aria-busy="true" aria-label="Načítání aktuálního počasí">
-      <div className={PHOTO_CLASS}>
-        {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} /> : null}
-        <div className={PHOTO_TEXT_CLASS}>
-          {location ? (
-            <PlaceName placeName={formatPlaceName(location.name)} />
-          ) : (
-            <Placeholder className="my-2 h-7 w-40 sm:w-52" />
-          )}
-          <div className="flex items-end justify-between gap-4">
-            <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
-            <Placeholder className="size-16 shrink-0 rounded-full sm:size-24" />
-          </div>
-          <Placeholder className="mt-1.5 h-7 w-48" />
-        </div>
+    <>
+      <div className="flex items-end justify-between gap-4">
+        <Placeholder className="h-[clamp(4rem,13vw,6.5rem)] w-32 sm:w-44" />
+        <Placeholder className="size-16 shrink-0 rounded-full sm:size-24" />
       </div>
-      <div className={PANEL_CLASS}>
-        <div className={RAIN_LINE_CLASS}>
-          <Placeholder className="h-6 w-64 max-w-full" />
-        </div>
-        <NextHoursSkeleton />
+      <Placeholder className="mt-1.5 h-7 w-48" />
+    </>
+  );
+}
+
+export function HeroPanelSkeleton() {
+  return (
+    <div className={PANEL_CLASS}>
+      <div className={RAIN_LINE_CLASS}>
+        <Placeholder className="h-6 w-64 max-w-full" />
       </div>
-    </HeroFrame>
+      <NextHoursSkeleton />
+    </div>
   );
 }
 
 /** Nothing to show for this place: say why and offer the one thing that helps. */
-export function WeatherHeroError({ location, image, credit, message, onRetry }: {
-  location?: any
-  image?: any
-  credit?: string | null
-  message: string
-  onRetry: () => Promise<unknown>
-}) {
+export function HeroError({ message, onRetry }: { message: string; onRetry: () => Promise<unknown> }) {
   const [retrying, setRetrying] = useState(false);
-  const placeName = formatPlaceName(location?.name) || 'Vybraná poloha';
 
   async function retry() {
     setRetrying(true);
@@ -181,24 +168,16 @@ export function WeatherHeroError({ location, image, credit, message, onRetry }: 
   }
 
   return (
-    <HeroFrame aria-label={`Počasí pro ${placeName}`}>
-      <div className={PHOTO_CLASS}>
-        {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} /> : null}
-        <div className={PHOTO_TEXT_CLASS}>
-          <PlaceName placeName={placeName} />
-        </div>
+    <div className={cn(PANEL_CLASS, 'flex flex-col items-start gap-3 pt-3')} role="alert">
+      <div>
+        <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
+        <p className="mt-1 text-sm text-muted-foreground">{message}</p>
       </div>
-      <div className={cn(PANEL_CLASS, 'flex flex-col items-start gap-3 pt-3')} role="alert">
-        <div>
-          <p className="text-lg font-semibold">Počasí se nepodařilo načíst</p>
-          <p className="mt-1 text-sm text-muted-foreground">{message}</p>
-        </div>
-        <Button type="button" size="xl" onClick={() => void retry()} loading={retrying}>
-          <RefreshCw aria-hidden="true" />
-          Zkusit znovu
-        </Button>
-      </div>
-    </HeroFrame>
+      <Button type="button" size="xl" onClick={() => void retry()} loading={retrying}>
+        <RefreshCw aria-hidden="true" />
+        Zkusit znovu
+      </Button>
+    </div>
   );
 }
 
@@ -222,92 +201,107 @@ function RainLine({ outlook }: { outlook: RainOutlook }) {
   );
 }
 
-/** Now, whether it will rain, and the next 24 hours: everything most visits are about. */
-export default function WeatherHero({
-  location,
-  info,
-  temperature,
-  apparentTemperature,
-  tempMax,
-  tempMin,
-  outlook,
-  image,
-  credit,
-  staleSince = null,
-  temperatureSources = null,
-  apparentTemperatureSources = null,
-  children,
-}: {
-  location?: any
+export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin }: {
   info: { label: string; Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }> }
   temperature?: number | null
-  apparentTemperature?: number | null
+  /** Null when it is the temperature itself. */
+  feelsLike?: number | null
   tempMax?: number | null
   tempMin?: number | null
-  outlook?: RainOutlook | null
-  image?: any
-  credit?: string | null
-  /** Set when the last request failed and these are saved numbers. */
-  staleSince?: string | null
-  temperatureSources?: FieldSourceEntry[] | null
-  apparentTemperatureSources?: FieldSourceEntry[] | null
-  children?: ReactNode
 }) {
-  const locating = useWeatherStore((state) => state.locating);
-  const placeName = formatPlaceName(location?.name) || 'Vybraná poloha';
-  const precisionLabel = locationPrecisionLabel(location, locating);
   const WeatherIcon = info.Icon;
-  const feelsDifferent =
-    apparentTemperature != null && temperature != null && Math.round(apparentTemperature) !== Math.round(temperature);
 
   return (
-    <HeroFrame aria-label={`Počasí pro ${placeName}`}>
+    <>
+      <div className="flex items-end justify-between gap-4 text-white">
+        <p className="text-[clamp(4rem,13vw,6.5rem)] font-bold leading-none tracking-tighter tabular-nums [text-shadow:0_4px_24px_rgb(0_0_0/0.5)]">
+          <span className="sr-only">Teď </span>
+          {formatDegrees(temperature)}
+        </p>
+        <WeatherIcon
+          aria-hidden="true"
+          className="size-[clamp(4.5rem,12vw,7rem)] shrink-0 drop-shadow-[0_4px_20px_rgb(0_0_0/0.5)]"
+        />
+      </div>
+
+      <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]">
+        <p className="text-lg font-semibold">
+          {info.label}
+          {feelsLike == null ? null : <span className="font-normal">, pocitově {formatDegrees(feelsLike)}</span>}
+        </p>
+        <p className="text-base tabular-nums">
+          <span className="sr-only">V dalších 24 hodinách nejvýš </span>
+          <span aria-hidden="true">↑ </span>
+          {formatDegrees(tempMax)}
+          <span className="sr-only">, nejníž </span>
+          <span aria-hidden="true" className="ml-2.5">↓ </span>
+          {formatDegrees(tempMin)}
+        </p>
+      </div>
+    </>
+  );
+}
+
+/** Whether it will rain, and the next 24 hours. */
+export function HeroPanel({ outlook, temperatureSources = null, feelsLikeSources = null, children }: {
+  outlook?: RainOutlook | null
+  temperatureSources?: FieldSourceEntry[] | null
+  feelsLikeSources?: FieldSourceEntry[] | null
+  children?: ReactNode
+}) {
+  return (
+    <div className={PANEL_CLASS}>
+      {outlook ? <RainLine outlook={outlook} /> : null}
+      {children}
+      <SourceRow label="Zdroje teploty" sources={temperatureSources} />
+      <SourceRow label="Zdroje pocitové teploty" sources={feelsLikeSources} />
+    </div>
+  );
+}
+
+/**
+ * The place with its photo, known before the weather is, and room for whatever the page has to say about it. One
+ * component for every state of the page: a hero of its own for each would take the place name away in the moment when
+ * the closing dialog gives the keyboard focus back to it.
+ */
+export default function WeatherHero({ location, image, credit, state, staleSince = null, current, children }: {
+  /** Null until the saved place has been read. */
+  location?: any
+  image?: any
+  credit?: string | null
+  state: 'loading' | 'failed' | 'ready'
+  /** Set when the last request failed and these are saved numbers. */
+  staleSince?: string | null
+  /** Under the place name, over the photo. */
+  current?: ReactNode
+  children?: ReactNode
+}) {
+  const locating = useWeatherStore((store) => store.locating);
+  const placeName = formatPlaceName(location?.name) || 'Vybraná poloha';
+  const precisionLabel = state === 'ready' ? locationPrecisionLabel(location, locating) : null;
+  const isLoading = state === 'loading';
+
+  return (
+    <HeroFrame aria-busy={isLoading || undefined} aria-label={isLoading ? 'Načítání aktuálního počasí' : `Počasí pro ${placeName}`}>
       <div className={PHOTO_CLASS}>
         {image?.imageUrl ? <HeroPhoto key={image.imageUrl} image={image} credit={credit} /> : null}
         <div className={PHOTO_TEXT_CLASS}>
-          <PlaceName placeName={placeName}>
-            {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
-            {precisionLabel ? (
-              <span className="shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white/90">
-                {precisionLabel}
-              </span>
-            ) : null}
-          </PlaceName>
-
-          <div className="flex items-end justify-between gap-4 text-white">
-            <p className="text-[clamp(4rem,13vw,6.5rem)] font-bold leading-none tracking-tighter tabular-nums [text-shadow:0_4px_24px_rgb(0_0_0/0.5)]">
-              <span className="sr-only">Teď </span>
-              {formatDegrees(temperature)}
-            </p>
-            <WeatherIcon
-              aria-hidden="true"
-              className="size-[clamp(4.5rem,12vw,7rem)] shrink-0 drop-shadow-[0_4px_20px_rgb(0_0_0/0.5)]"
-            />
-          </div>
-
-          <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-4 text-white [text-shadow:0_1px_8px_rgb(0_0_0/0.6)]">
-            <p className="text-lg font-semibold">
-              {info.label}
-              {feelsDifferent ? <span className="font-normal">, pocitově {formatDegrees(apparentTemperature)}</span> : null}
-            </p>
-            <p className="text-base tabular-nums">
-              <span className="sr-only">V dalších 24 hodinách nejvýš </span>
-              <span aria-hidden="true">↑ </span>
-              {formatDegrees(tempMax)}
-              <span className="sr-only">, nejníž </span>
-              <span aria-hidden="true" className="ml-2.5">↓ </span>
-              {formatDegrees(tempMin)}
-            </p>
-          </div>
+          {location ? (
+            <PlaceName placeName={placeName}>
+              {staleSince ? <Badge variant="warning" className="bg-black/60! text-warning-foreground">Data z {formatClock(staleSince)}</Badge> : null}
+              {precisionLabel ? (
+                <span className="shrink-0 rounded-md bg-black/60 px-1.5 py-0.5 text-xs font-medium text-white/90">
+                  {precisionLabel}
+                </span>
+              ) : null}
+            </PlaceName>
+          ) : (
+            <Placeholder className="my-2 h-7 w-40 sm:w-52" />
+          )}
+          {current}
         </div>
       </div>
-
-      <div className={PANEL_CLASS}>
-        {outlook ? <RainLine outlook={outlook} /> : null}
-        {children}
-        <SourceRow label="Zdroje teploty" sources={temperatureSources} />
-        <SourceRow label="Zdroje pocitové teploty" sources={feelsDifferent ? apparentTemperatureSources : null} />
-      </div>
+      {children}
     </HeroFrame>
   );
 }

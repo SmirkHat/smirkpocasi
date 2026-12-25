@@ -5,6 +5,7 @@ export type WeatherLocation = {
   lat: number
   lon: number
   label?: string
+  /** The name the photo is looked up by, when it says more than `name` or came first. */
   fullName?: string
   source?: string
   accuracyMeters?: number

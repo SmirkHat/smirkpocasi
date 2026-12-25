@@ -1,7 +1,11 @@
 type Coordinates = { lat: number; lon: number }
 type RankedLocation = Coordinates & { source?: string; accuracyMeters?: number }
+type NamedLocation = RankedLocation & { name: string; label?: string; fullName?: string; pendingName?: boolean }
 
-export const GPS_PLACEHOLDER_NAME = 'Moje poloha'
+/** Stands in the heading until the coordinates get a name. */
+export const PLACEHOLDER_NAME = 'Moje poloha'
+/** What the server calls a network estimate without a city. */
+const UNNAMED_ESTIMATE = 'Přibližná poloha'
 
 const RANK_BY_SOURCE: Record<string, number> = {
   default: 0,
@@ -18,6 +22,7 @@ const RANK_BY_SOURCE: Record<string, number> = {
 /** A place the user picked by hand: automatic detection never overrides it. */
 const MANUAL_RANK = 4
 const GPS_RANK = RANK_BY_SOURCE.gps
+const NETWORK_RANK = RANK_BY_SOURCE.ip
 
 const MIN_GPS_MOVE_M = 400
 // IP lookups jump between nearby towns from one day to the next; that must not move the forecast.
@@ -90,6 +95,34 @@ export function decidePublish(current: RankedLocation, next: RankedLocation): 'm
 
 export function canKeepPlaceName(current: RankedLocation, next: Coordinates) {
   return locationRank(current) > 0 && distanceMeters(current, next) < KEEP_NAME_WITHIN_M
+}
+
+/**
+ * A place found from the network. The databases behind it know only English city names ("Prague"), so that name serves
+ * the photo, which can start at once, and never the heading.
+ */
+export function networkEstimate(coordinates: Coordinates, city: string | undefined, source: string) {
+  const known = city && city !== UNNAMED_ESTIMATE ? city : undefined
+  return { ...coordinates, name: PLACEHOLDER_NAME, fullName: known, pendingName: !known, source }
+}
+
+/** Coordinates without a Czech name: never looked up, or the lookup failed the last time. */
+export function needsPlaceName(location: NamedLocation) {
+  const rank = locationRank(location)
+  if (rank !== NETWORK_RANK && rank !== GPS_RANK) return false
+  return location.name === PLACEHOLDER_NAME || (rank === NETWORK_RANK && !location.fullName)
+}
+
+export function withPlaceName<T extends NamedLocation>(location: T, place: { name: string; label?: string } | null): T {
+  if (locationRank(location) !== NETWORK_RANK) {
+    return { ...location, ...(place ? { name: place.name, label: place.label } : {}), pendingName: false }
+  }
+  const isUnnamed = location.name === PLACEHOLDER_NAME || location.name === UNNAMED_ESTIMATE
+  const city = location.fullName ?? (isUnnamed ? undefined : location.name)
+  // An English name is still better than none. Without `fullName` the next visit tries again.
+  if (!place) return { ...location, name: city ?? PLACEHOLDER_NAME, fullName: undefined, pendingName: false }
+  // The district in `label` would claim more than an estimate knows.
+  return { ...location, name: place.name, fullName: city ?? place.name, label: undefined, pendingName: false }
 }
 
 export function guessLocationFromTimezone(timeZone: string | undefined) {

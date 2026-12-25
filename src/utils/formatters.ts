@@ -35,6 +35,11 @@ export function formatPressure(value) {
   return value === null || value === undefined ? '—' : `${Math.round(value)} hPa`;
 }
 
+/** Rain of a spell or a day. Whole millimetres would make 2 mm of the 1,5 mm that the opened day shows. */
+export function formatRainAmount(mm: number) {
+  return `${formatDecimal(mm, mm < 9.95 ? 1 : 0, { trim: true })} mm`;
+}
+
 export function formatPrecipitation(value) {
   return value === null || value === undefined ? '—' : `${formatDecimal(value)} mm`;
 }
@@ -160,6 +165,14 @@ export function formatDateTime(value) {
   const date = parseDate(value);
   if (isNaN(date.getTime())) return String(value);
   return dateTimeFormat(date);
+}
+
+/** "před 45 minutami"; the clock time next to it is exact, so these may be round. */
+export function formatAge(ageMs: number) {
+  const minutes = Math.round(ageMs / 60_000);
+  if (minutes < 2) return 'před chvílí';
+  if (minutes < 90) return `před ${minutes} minutami`;
+  return `před ${Math.round(minutes / 60)} hodinami`;
 }
 
 /** Full stamp with seconds — for data-freshness footers. */

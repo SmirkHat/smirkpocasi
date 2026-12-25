@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { apiUrl } from '@/lib/apiBase'
 
-const CACHE_KEY = 'smirkpocasi:last-marine-v3'
+/** The card on the home page and the page itself ask for different numbers of places. With one slot each would erase the other. */
+const cacheKey = (limit) => `smirkpocasi:last-marine:${limit}`
 const FRESH_MS = 10 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 
@@ -11,10 +13,10 @@ function requestKey(limit, lat, lon) {
   return `${limit}|${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`
 }
 
-function readCache(key, maxAgeMs) {
+function readCache(limit, key, maxAgeMs) {
   if (typeof window === 'undefined') return null
   try {
-    const cached = JSON.parse(localStorage.getItem(CACHE_KEY) as string)
+    const cached = JSON.parse(localStorage.getItem(cacheKey(limit)) as string)
     if (cached?.key !== key) return null
     return Date.now() - Date.parse(cached.payload?.updatedAt) < maxAgeMs ? cached.payload : null
   } catch {
@@ -22,11 +24,11 @@ function readCache(key, maxAgeMs) {
   }
 }
 
-function writeCache(key, payload) {
+function writeCache(limit, key, payload) {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ key, payload }))
+    localStorage.setItem(cacheKey(limit), JSON.stringify({ key, payload }))
   } catch {
-    localStorage.removeItem(CACHE_KEY)
+    localStorage.removeItem(cacheKey(limit))
   }
 }
 
@@ -43,24 +45,24 @@ export function useMarine(location: any = null, limit = 16) {
     if (!key) return undefined
 
     const controller = new AbortController()
-    const cached = readCache(key, FRESH_MS)
+    const cached = readCache(limit, key, FRESH_MS)
     setState({ key, data: cached, loading: !cached, error: null })
 
     const params = new URLSearchParams({ limit: String(limit), lat: String(lat), lon: String(lon) })
 
     fetch(apiUrl(`/api/marine?${params}`), { signal: controller.signal })
       .then((response) => {
-        if (!response.ok) throw new Error('Teplotu moře se nepodařilo načíst.')
+        if (!response.ok) throw badAnswer(response)
         return response.json()
       })
       .then((payload) => {
         const next = { ...payload, updatedAt: new Date().toISOString() }
-        writeCache(key, next)
+        writeCache(limit, key, next)
         setState({ key, data: next, loading: false, error: null })
       })
       .catch((fetchError) => {
         if (fetchError.name === 'AbortError') return
-        setState({ key, data: readCache(key, OFFLINE_MAX_AGE_MS), loading: false, error: fetchError.message })
+        setState({ key, data: readCache(limit, key, OFFLINE_MAX_AGE_MS), loading: false, error: failureMessage(fetchError) })
       })
 
     return () => controller.abort()

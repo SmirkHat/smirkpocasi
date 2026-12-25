@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type TouchEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { contiguousRuns, fixedTicks, monotonePath, niceTicks } from '../../utils/chartScale';
 
 type Mark =
@@ -206,13 +206,15 @@ export function HourlyChart({
   return (
     <div
       ref={ref}
-      className="relative w-full"
+      className="relative w-full touch-pan-y touch-pinch-zoom"
       style={{ height }}
       role="img"
       aria-label={label}
       onMouseMove={(event: MouseEvent) => trackPointer(event.clientX, event.clientY)}
       onMouseLeave={() => setPointer(null)}
-      onTouchMove={(event: TouchEvent) => trackPointer(event.changedTouches[0].clientX, event.changedTouches[0].clientY)}
+      onPointerMove={(event: PointerEvent) => event.pointerType !== 'mouse' && trackPointer(event.clientX, event.clientY)}
+      // The browser took the finger over to scroll the page.
+      onPointerCancel={() => setPointer(null)}
     >
       {width > 0 ? (
         <svg width={width} height={height} className="block overflow-hidden" fontSize={AXIS_FONT_SIZE}>

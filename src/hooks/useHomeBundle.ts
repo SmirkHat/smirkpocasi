@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { homeUrl, takePrefetched } from '@/lib/headPrefetch'
 import { bundleAge, isSameCell, isSamePlace, locationKey, pickBundle, withClientMeta } from '../utils/homeBundles'
+import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
 
 const CACHE_KEY = 'smirkpocasi:last-home:v2'
-const LEGACY_CACHE_KEY = 'smirkpocasi:last-home:v1'
 /** Older data is never shown as current: skeleton until fresh numbers arrive. */
 const INSTANT_MAX_AGE_MS = 5 * 60 * 1000
 const OFFLINE_MAX_AGE_MS = 12 * 60 * 60 * 1000
@@ -41,7 +41,6 @@ export function knownTimeZone(location): string | undefined {
 function persistBundle(bundle) {
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(bundle))
-    localStorage.removeItem(LEGACY_CACHE_KEY)
   } catch {
     localStorage.removeItem(CACHE_KEY)
   }
@@ -70,11 +69,6 @@ const emptyConsensus = () => ({
   precipitationGroups: null,
 })
 
-/** Browsers report a lost connection in English and only as "Failed to fetch". */
-function failureMessage(error) {
-  return error instanceof TypeError ? 'Server není dostupný, nejspíš chybí připojení k internetu.' : error.message
-}
-
 async function requestHome(url, signal) {
   const started = takePrefetched('home', url)
   const prefetched = started && (await untilAborted(started.catch(() => null), signal))
@@ -83,10 +77,7 @@ async function requestHome(url, signal) {
 
 async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
   const response = await requestHome(homeUrl(location, withSources, isFollowUp), signal)
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null)
-    throw new Error(payload?.error || 'Home data se nepodařilo načíst.')
-  }
+  if (!response.ok) throw badAnswer(response)
   const payload = await untilAborted(response.json(), signal)
   return withClientMeta(payload, response.headers)
 }
@@ -210,11 +201,13 @@ export function useHomeBundle(location, { withSources = false } = {}) {
   return {
     loading,
     error,
-    offline: Boolean(error && bundle),
+    // Within five minutes the page calls data current, so one failed request more says nothing about them.
+    offline: Boolean(error && bundle) && bundleAge(bundle) >= INSTANT_MAX_AGE_MS,
     weather: bundle?.weather ?? null,
     weatherUpdatedAt: bundle?.updatedAt ?? null,
     warnings: bundle?.warnings ?? [],
     warningsAttribution: bundle?.warningsAttribution ?? null,
+    warningsMissing: Boolean(bundle?.warningsMissing),
     aqi: bundle?.aqi ?? null,
     consensus,
     forecast: bundle?.forecast ?? null,

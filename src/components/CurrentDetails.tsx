@@ -16,7 +16,7 @@ import {
   formatWind,
 } from '../utils/formatters';
 import { firstAvailable, firstDailyValue } from '../utils/forecast';
-import { formatDayMinutes } from '../utils/weatherMath';
+import { formatDayMinutes, pragueMinutesInZone } from '../utils/weatherMath';
 
 type FieldSourcesMap = Record<string, FieldSourceEntry[] | undefined> | null | undefined;
 
@@ -140,6 +140,8 @@ export default function CurrentDetails({
   fieldSources = null,
   sunrise = null,
   sunset = null,
+  timeZone,
+  now,
 }: {
   weather?: any
   consensusValues?: any
@@ -149,9 +151,12 @@ export default function CurrentDetails({
   fieldSources?: FieldSourcesMap
   sunrise?: number | null
   sunset?: number | null
+  timeZone: string
+  now: number
 }) {
   const current = weather?.current;
   const daily = weather?.daily;
+  const formatSunTime = (minutes) => (minutes == null ? '—' : formatDayMinutes(pragueMinutesInZone(minutes, timeZone, now)));
 
   const windSpeed = consensusValues?.windSpeed ?? current?.windspeed_10m;
   const windGust = consensusValues?.windGust ?? firstAvailable(current, ['windgusts_10m', 'wind_gusts_10m']);
@@ -213,8 +218,8 @@ export default function CurrentDetails({
             <FieldSources formatValue={formatUvIndex} sources={fieldSources?.uvIndex} />
           </Detail>
           <Detail label="Slunce" value={`${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`} note="východ a západ">
-            <FieldSources formatValue={formatTime} sources={fieldSources?.sunrise} />
-            <FieldSources formatValue={formatTime} sources={fieldSources?.sunset} />
+            <FieldSources formatValue={formatSunTime} sources={fieldSources?.sunrise} />
+            <FieldSources formatValue={formatSunTime} sources={fieldSources?.sunset} />
           </Detail>
           <Detail label="Oblačnost" value={formatPercent(cloudCover)}>
             <FieldSources formatValue={formatPercent} sources={fieldSources?.cloudCover} />

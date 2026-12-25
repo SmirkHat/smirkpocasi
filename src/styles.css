@@ -218,6 +218,13 @@ html {
   text-size-adjust: 100%;
 }
 
+/* What the keyboard focus scrolls to must not end up under the bottom bar. */
+@media (width < 40rem) {
+  html {
+    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
 body {
   min-height: 100%;
   margin: 0;

@@ -9,7 +9,7 @@ export function Spinner(
 ) {
   return (
     <Loader2Icon
-      aria-label="Loading"
+      aria-label="Načítání"
       className={cn("animate-spin", className)}
       role="status"
       {...props} />
