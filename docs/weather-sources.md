@@ -233,6 +233,7 @@ These providers need no user API key and are included in the consensus or source
 | --- | --- | --- | --- |
 | Aladin / ČHMÚ | Model | `handlers/aladin.ts` | ČHMÚ's point service, the mirror as fallback. |
 | ČHMÚ stations | Observation | `handlers/chmi.ts` | Weight 0. Temperature and humidity "now" come from the feed behind ČHMÚ's own station map (`data-provider.chmi.cz/api/data/map/klima/10m/T/<YYYYMMDDHHmm>`, one file per element for the whole country, median age 26 minutes when seen). It is not documented, so the per-station open data stay as the fallback and as the source of rain and wind; they are published once an hour. chmi.cz states CC BY 4.0. |
+| ČHMÚ snow depth | Observation | - | November to April. `data-provider.chmi.cz/api/data/map/klima/dly/SCE/<YYYYMMDD>0000`, one file a day for the country, measured at 7:00. Undocumented like the station map; without it the line about snow is missing. CC BY 4.0. |
 | Aviation METAR/TAF | Observation | `handlers/aviation.ts` | METAR in consensus; TAF surfaced in attribution. |
 | Brightsky / DWD | Observation | `src/api/brightsky.ts` | Border DE stations; weight 0. |
 | SHMÚ | Observation | `handlers/shmu.ts` | Slovak AWS near CZ–SK border; weight 0. |

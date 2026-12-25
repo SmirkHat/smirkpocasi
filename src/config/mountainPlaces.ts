@@ -1,0 +1,43 @@
+/**
+ * ČHMÚ stations at places in the mountains where people go, with the phrase that follows a sentence like "leží 30 cm
+ * sněhu", because station names cannot be declined by rule. Picked by hand: stations in closed parts of the national
+ * parks (Rokytská slať, Zlatý stoleček, Blatný vrch) must never be offered as a trip.
+ */
+export const MOUNTAIN_PLACES: Record<string, { name: string; where: string }> = {
+  C1CHUR01: { name: 'Churáňov', where: 'na Churáňově' },
+  C1HKVI01: { name: 'Horská Kvilda', where: 'na Horské Kvildě' },
+  C1KHUT01: { name: 'Kubova Huť', where: 'v Kubově Huti' },
+  L1HOJS01: { name: 'Hojsova Stráž', where: 'v Hojsově Stráži' },
+  L2MLAV01: { name: 'Mariánské Lázně', where: 'v Mariánských Lázních' },
+  L3KLIN01: { name: 'Klínovec', where: 'na Klínovci' },
+  L3PREB01: { name: 'Přebuz', where: 'v Přebuzi' },
+  L4PERK01: { name: 'Pernink', where: 'v Perninku' },
+  U1KLIN01: { name: 'Klíny', where: 'na Klínech' },
+  U1MEDE01: { name: 'Měděnec', where: 'v Měděnci' },
+  U1MILE01: { name: 'Milešovka', where: 'na Milešovce' },
+  U2BEDR01: { name: 'Bedřichov', where: 'v Bedřichově' },
+  U2SMED01: { name: 'Smědava', where: 'na Smědavě' },
+  P2KORE01: { name: 'Jizerka', where: 'na Jizerce' },
+  P2JDUL01: { name: 'Josefův Důl', where: 'v Josefově Dole' },
+  P4PRIC01: { name: 'Příchovice', where: 'v Příchovicích' },
+  P2HARR01: { name: 'Harrachov', where: 'v Harrachově' },
+  P2VYSK01: { name: 'Vysoké nad Jizerou', where: 've Vysokém nad Jizerou' },
+  P2DVOR01: { name: 'Dvoračky', where: 'na Dvoračkách' },
+  H1LBOU01: { name: 'Labská bouda', where: 'na Labské boudě' },
+  H1LUCB01: { name: 'Luční bouda', where: 'na Luční boudě' },
+  H1PECS01: { name: 'Pec pod Sněžkou', where: 'v Peci pod Sněžkou' },
+  H4RBOU01: { name: 'Richtrovy boudy', where: 'u Richtrových bud' },
+  H4CEHO01: { name: 'Černá hora v Krkonoších', where: 'na Černé hoře v Krkonoších' },
+  H1POMB01: { name: 'Horní Malá Úpa', where: 'v Horní Malé Úpě' },
+  H4VDES01: { name: 'Velká Deštná', where: 'na Velké Deštné' },
+  H2DEST01: { name: 'Deštné v Orlických horách', where: 'v Deštném v Orlických horách' },
+  H4SUVR01: { name: 'Suchý vrch', where: 'na Suchém vrchu' },
+  O2SLAM01: { name: 'Dolní Morava', where: 'na Dolní Moravě' },
+  O4PAPR01: { name: 'Paprsek', where: 'na Paprsku' },
+  O1BECS01: { name: 'Červenohorské sedlo', where: 'na Červenohorském sedle' },
+  O1PRAD01: { name: 'Praděd', where: 'na Pradědu' },
+  O1LYSA01: { name: 'Lysá hora', where: 'na Lysé hoře' },
+  O4BIKR01: { name: 'Bílý Kříž', where: 'na Bílém Kříži' },
+  O4CANT01: { name: 'Velká Čantoryje', where: 'na Velké Čantoryji' },
+  O4KOHU01: { name: 'Kohútka', where: 'na Kohútce' },
+}

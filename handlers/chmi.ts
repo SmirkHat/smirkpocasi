@@ -6,7 +6,7 @@ const DATA_BASE = 'https://opendata.chmi.cz/meteorology/climate/now/data/';
  * The feed behind ČHMÚ's own station map: one file per element for the whole country, readings 10 to 30 minutes old.
  * The open data hold the same readings, but come out once an hour, so theirs are 12 to 72 minutes old.
  */
-const MAP_BASE = 'https://data-provider.chmi.cz/api/data/map/klima/10m/';
+const MAP_BASE = 'https://data-provider.chmi.cz/api/data/map/klima/';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Open data come out between hh:01 and hh:03 and end at the hour before, so the first file of a day appears after 01:01 UTC. */
@@ -20,11 +20,11 @@ const MAX_STATION_ATTEMPTS = 20;
 const MAX_STATION_DISTANCE_KM = 80;
 const MAX_MEASUREMENT_AGE_MS = 6 * 60 * 60 * 1000;
 const MAX_GAUGE_LAG_MS = 10 * 60 * 1000;
-const MAP_STEP_MS = 10 * 60 * 1000;
+export const MAP_STEP_MS = 10 * 60 * 1000;
 /** Clocks differ by moments. A reading further ahead carries a wrong time, such as local time marked as UTC. */
 const MAX_CLOCK_DIFFERENCE_MS = 5 * 60 * 1000;
 /** New readings were on the map 15 to 16.5 minutes after they were taken. */
-const MAP_DELAY_MS = 16.5 * 60 * 1000;
+export const MAP_DELAY_MS = 16.5 * 60 * 1000;
 const MAP_TTL_MS = 15 * 60 * 1000;
 const MAP_KEEP_MS = 60 * 60 * 1000;
 // About 270 stations answer. Far fewer means a broken file, which must not replace the last good one.
@@ -82,7 +82,7 @@ function measurementsFromValues(values) {
   return measurements;
 }
 
-function distanceKm(lat1, lon1, lat2, lon2) {
+export function distanceKm(lat1, lon1, lat2, lon2) {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
   const dLon = ((lon2 - lon1) * Math.PI) / 180;
@@ -134,23 +134,34 @@ export const chmiStations = createDataset<{ knowsSensors: boolean; stations: any
 });
 
 /** Station id -> its latest value of the element and the time it was measured. */
-type MapElement = Map<string, { value: number; time: string }>;
+export type MapElement = Map<string, { value: number; time: string }>;
+
+/** One file of the station map, or null when it is not there. `path` is like "10m/T/202612241150". */
+export async function readMapFile(path: string, signal: AbortSignal): Promise<MapElement | null> {
+  const response = await fetch(`${MAP_BASE}${path}`, { signal });
+  if (response.status !== 200) return null;
+  const readings: MapElement = new Map();
+  for (const { properties } of (await response.json()).features || []) {
+    const value = Number(String(properties.value ?? '').replace(',', '.') || NaN);
+    const measuredAt = timestampMs(properties.lastMeasurement);
+    if (Number.isFinite(value) && measuredAt !== null && measuredAt <= Date.now() + MAX_CLOCK_DIFFERENCE_MS) {
+      readings.set(properties.id, { value, time: properties.lastMeasurement });
+    }
+  }
+  return readings.size >= MIN_MAP_STATIONS ? readings : null;
+}
+
+/** The time in the addresses of the station map, in UTC. */
+export function mapStamp(time: number) {
+  return new Date(time).toISOString().slice(0, 16).replace(/\D/g, '');
+}
 
 async function loadMapElement(element, signal) {
   // The file of the running ten minutes can still be missing.
   for (const stepsBack of [0, 1, 2]) {
-    const slot = new Date(Math.floor(Date.now() / MAP_STEP_MS - stepsBack) * MAP_STEP_MS);
-    const response = await fetch(`${MAP_BASE}${element}/${slot.toISOString().slice(0, 16).replace(/\D/g, '')}`, { signal });
-    if (response.status !== 200) continue;
-    const readings: MapElement = new Map();
-    for (const { properties } of (await response.json()).features || []) {
-      const value = Number(String(properties.value ?? '').replace(',', '.') || NaN);
-      const measuredAt = timestampMs(properties.lastMeasurement);
-      if (Number.isFinite(value) && measuredAt !== null && measuredAt <= Date.now() + MAX_CLOCK_DIFFERENCE_MS) {
-        readings.set(properties.id, { value, time: properties.lastMeasurement });
-      }
-    }
-    if (readings.size >= MIN_MAP_STATIONS) return readings;
+    const slot = Math.floor(Date.now() / MAP_STEP_MS - stepsBack) * MAP_STEP_MS;
+    const readings = await readMapFile(`10m/${element}/${mapStamp(slot)}`, signal);
+    if (readings) return readings;
   }
   throw new Error(`ČHMÚ map has no ${element}`);
 }

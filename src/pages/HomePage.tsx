@@ -40,6 +40,7 @@ import { pickQuietLines } from '../utils/quietLines'
 import { rainNowcast } from '../utils/rainNowcast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
+import { snowLine } from '../utils/snowLine'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -171,7 +172,9 @@ export default function HomePage() {
     [steps, consensus?.currentRain, now, timeZone],
   )
 
-  const quietLines = pickQuietLines([])
+  const quietLines = pickQuietLines([
+    snowLine(home.mountains?.snow, now),
+  ])
 
   // The consensus keeps Prague time, the weather block the time of the place.
   const sunrise = toLocalDayMinutes(firstDailyValue(daily, 'sunrise')) ?? consensusValues?.sunrise ?? null

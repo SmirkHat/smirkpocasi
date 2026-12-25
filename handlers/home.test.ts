@@ -18,6 +18,7 @@ vi.mock('../src/server/runLegacyHandler', () => ({
 }))
 vi.mock('../src/server/radarRain', () => ({ radarRainAhead: radar }))
 vi.mock('../src/server/fallenRain', () => ({ fallenRainAt: fallen }))
+vi.mock('../src/server/mountains', () => ({ mountainFiles: async () => null, mountainReport: () => null }))
 vi.mock('../src/api/aqi', () => ({ fetchAQI: async () => null }))
 
 vi.mock('./warnings', () => ({ default: warningsHandler }))

@@ -53,6 +53,9 @@ function fullBundle() {
     },
     radarRain: { observedAt: new Date(NOW).toISOString(), steps: Array(12).fill({ logOdds: 0, mmPerHour: 4 }) },
     fallenRain: { until: '2026-12-25T09:00:00.000Z', hourlyMm: Array(24).fill(0.39) },
+    mountains: {
+      snow: { measuredAt: '2026-12-25T06:00:00.000Z', isHere: true, stations: [{ name: 'Churáňov', where: 'na Churáňově', elevation: 1118, distanceKm: 1, cm: 30, change: 8 }] },
+    },
     updatedAt: new Date(NOW).toISOString(),
   }
 }

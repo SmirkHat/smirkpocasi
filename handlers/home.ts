@@ -11,6 +11,7 @@ import { fallenRainAt } from '../src/server/fallenRain'
 import { radarRainAhead } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
+import { mountainFiles, mountainReport } from '../src/server/mountains'
 import { compactHomeBundle } from '../src/utils/compactHome'
 import { newestDownloadAt } from '../src/utils/consensusCore'
 import { numberOrNull, parsePragueTime } from '../src/utils/weatherMath'
@@ -259,7 +260,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
   }
   const isCzech = inCzechia(lat, lon)
 
-  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains] = await Promise.all([
     optional(openMeteoBaseline(location, query), 'Weather'),
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, { patient, waitedMs }),
@@ -269,6 +270,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     // Without it the page reads rain from the hourly forecast, so a radar outage does not make the bundle partial.
     radarRainAhead(lat, lon),
     isCzech ? fallenRainAt(lat, lon) : null,
+    isCzech ? mountainFiles() : null,
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
@@ -285,6 +287,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     consensus,
     radarRain,
     fallenRain,
+    mountains: mountainReport(mountains, { lat, lon, elevation: weather?.elevation }),
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,
