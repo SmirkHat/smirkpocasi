@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { decodePalettePng, readTar } from './radarImage'
-import { palettePng, tar } from './radarPicture.testing'
+import { decodePalettePng, decodeRgbaPng, readTar } from './radarImage'
+import { palettePng, rgbaPng, tar } from './radarPicture.testing'
 
 function tarHeader(name: string, size: string) {
   const header = Buffer.alloc(512)
@@ -38,6 +38,21 @@ describe('decodePalettePng', () => {
 
   it('does not believe a header that promises a giant picture', () => {
     expect(() => decodePalettePng(promising(100_000, 100_000, 10), { width: 680, height: 460 })).toThrow('size')
+  })
+})
+
+describe('decodeRgbaPng', () => {
+  const at = (col: number, row: number) => [col * 7, row * 11, (col + row) * 5, col % 2 ? 255 : 0].map((value) => value % 256)
+
+  it('reads every PNG row filter with four bytes per pixel', () => {
+    const size = { width: 30, height: 15 }
+    const expected = Array.from({ length: 450 }, (_, index) => at(index % 30, Math.floor(index / 30))).flat()
+    expect([...decodeRgbaPng(rgbaPng(at, size), size)]).toEqual(expected)
+  })
+
+  it('refuses a picture of another kind', () => {
+    const size = { width: 4, height: 4 }
+    expect(() => decodeRgbaPng(palettePng(() => 0, size), size)).toThrow('kind')
   })
 })
 

@@ -26,29 +26,45 @@ function predict(filter: number, left: number, up: number, upLeft: number) {
   return b <= c ? up : upLeft
 }
 
-/** A PNG like ČHMÚ's. `at` gives the palette index of a pixel; rows take turns in using the five PNG filters. */
-export function palettePng(at: (col: number, row: number) => number, { width = 680, height = 460, palette = PALETTE } = {}) {
+type Size = { width: number; height: number }
+
+/** `at` gives the bytes of a pixel; rows take turns in using the five PNG filters. */
+function png(at: (col: number, row: number) => number[], { width, height }: Size, colorType: number, extra: Buffer[] = []) {
   const header = Buffer.alloc(13)
   header.writeUInt32BE(width, 0)
   header.writeUInt32BE(height, 4)
-  header.set([8, 3, 0, 0, 0], 8)
-  const pixel = (col: number, row: number) => (col < 0 || row < 0 ? 0 : at(col, row))
-  const raw = Buffer.alloc((width + 1) * height)
+  header.set([8, colorType, 0, 0, 0], 8)
+  const step = at(0, 0).length
+  const pixel = (col: number, row: number, channel: number) => (col < 0 || row < 0 ? 0 : at(col, row)[channel])
+  const rowBytes = width * step + 1
+  const raw = Buffer.alloc(rowBytes * height)
   for (let row = 0; row < height; row += 1) {
     const filter = row % 5
-    raw[row * (width + 1)] = filter
+    raw[row * rowBytes] = filter
     for (let col = 0; col < width; col += 1) {
-      const predicted = predict(filter, pixel(col - 1, row), pixel(col, row - 1), pixel(col - 1, row - 1))
-      raw[row * (width + 1) + 1 + col] = (at(col, row) - predicted) & 255
+      for (let channel = 0; channel < step; channel += 1) {
+        const predicted = predict(filter, pixel(col - 1, row, channel), pixel(col, row - 1, channel), pixel(col - 1, row - 1, channel))
+        raw[row * rowBytes + 1 + col * step + channel] = (at(col, row)[channel] - predicted) & 255
+      }
     }
   }
   return Buffer.concat([
     Buffer.alloc(8),
     chunk('IHDR', header),
-    chunk('PLTE', Buffer.from(palette.flat())),
+    ...extra,
     chunk('IDAT', deflateSync(raw)),
     chunk('IEND', Buffer.alloc(0)),
   ])
+}
+
+/** A PNG like ČHMÚ's. `at` gives the palette index of a pixel. */
+export function palettePng(at: (col: number, row: number) => number, { width = 680, height = 460, palette = PALETTE } = {}) {
+  return png((col, row) => [at(col, row)], { width, height }, 3, [chunk('PLTE', Buffer.from(palette.flat()))])
+}
+
+/** A PNG like EUMETSAT's. `at` gives red, green, blue and alpha of a pixel. */
+export function rgbaPng(at: (col: number, row: number) => number[], size: Size) {
+  return png(at, size, 6)
 }
 
 /** A plain tar like the one ČHMÚ packs a forecast into. */
