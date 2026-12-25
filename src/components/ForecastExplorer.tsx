@@ -11,6 +11,7 @@ import {
   type HourlyCalculations,
   type HourlyPoint,
 } from '../utils/hourlyForecast';
+import { rainAxisTop } from '../utils/chartScale';
 import { dayOutlook, dayRainTotal, type DayOutlook } from '../utils/dayOutlook';
 import { hasWetAmount } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
@@ -366,7 +367,7 @@ function PrecipChart(props: ChartProps) {
       nowIndex={nowIndex}
       showLabel={isEvery3h}
       values={rows.map((row) => row.precipMm)}
-      max={Math.max(MIN_PRECIP_SCALE_MM, Math.ceil(peak * 1.15))}
+      max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
       formatTick={(value) => formatDecimal(value, 1, { trim: true })}
       color="var(--info)"
       mark={{ type: 'bars', radius: 3, maxWidth: 18, opacity: () => 1 }}

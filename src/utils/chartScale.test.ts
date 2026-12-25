@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { curveMonotoneX, line } from 'd3-shape';
 import { getNiceTickValues, getTickValuesFixedDomain } from 'recharts-scale';
-import { contiguousRuns, fixedTicks, monotonePath, niceTicks } from './chartScale';
+import { contiguousRuns, fixedTicks, monotonePath, niceTicks, rainAxisTop } from './chartScale';
 
 /** The hydro and benchmark charts still use recharts, so both kinds of axis must read the same. */
 describe('axis ticks match recharts', () => {
@@ -24,6 +24,14 @@ describe('axis ticks match recharts', () => {
       expect(fixedTicks(0, max), `0..${max}`).toEqual(getTickValuesFixedDomain([0, max], 5, true));
     }
   });
+});
+
+it('labels a rain axis with values that need no rounding', () => {
+  for (let tenths = 0; tenths <= 400; tenths += 1) {
+    const top = rainAxisTop(tenths / 10, 2);
+    expect(top).toBeGreaterThanOrEqual(tenths / 10);
+    for (const tick of fixedTicks(0, top)) expect(Number(tick.toFixed(1)), `${tick} of ${top}`).toBe(tick);
+  }
 });
 
 describe('monotonePath', () => {
