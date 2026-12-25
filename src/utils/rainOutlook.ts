@@ -309,7 +309,7 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>) {
 function describeDry(steps: RainStep[], hoursAhead: number) {
   const cold = steps.some((step) => step.temperature != null && step.temperature <= COLD_ENOUGH_FOR_SNOW);
   const without = cold ? 'beze srážek' : 'bez deště';
-  const highest = maxProbability(steps.map((step) => ({ ...step, probability: Math.max(step.hourProbability ?? 0, step.probability ?? 0) })));
+  const highest = maxProbability(steps.map((step) => ({ ...step, probability: step.hourProbability ?? step.probability })));
   const span = hoursAhead < 5 ? `Další ${hoursAhead} hodiny` : `Dalších ${hoursAhead} hodin`;
   if (highest != null && highest >= NOTABLE_PROBABILITY) {
     return `${span} nejspíš ${without}, pravděpodobnost nejvýš ${Math.round(highest)} %.`;

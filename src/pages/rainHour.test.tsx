@@ -6,7 +6,6 @@ import { decodeForecast, mergeBundleForecast } from '../utils/compactHome'
 import { dayOutlook, dayRainTotal } from '../utils/dayOutlook'
 import { DEFAULT_TIME_ZONE, type ForecastDay, daysFromToday } from '../utils/hourlyForecast'
 import { formatClock } from '../utils/formatters'
-import { withNowcast } from '../utils/nowcastHours'
 import { rainNowcast } from '../utils/rainNowcast'
 import { hourlyRainSteps, isWet, isWetHour, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import HomePage from './HomePage'
@@ -102,12 +101,11 @@ describe('rain within the next two hours, with the radar', () => {
 
     for (const bundle of [compact, full]) {
       const days = bundle.forecast ? decodeForecast(bundle.forecast) : mergeBundleForecast(bundle).days
-      const nowcast = rainNowcast(bundle.radarRain, days.flatMap((day) => day.hours), NOW)
-      const { strip, days: shownDays } = readings(withNowcast(days, nowcast))
+      const { strip, rainyHours, days: shownDays } = readings(days)
+      expect(rainyHours).toHaveLength(1)
       expect(strip).toEqual([hourAt(rainHour).toISOString()])
-      expect(dayOutlook(shownDays[0], NOW, DEFAULT_TIME_ZONE).amount).toBeGreaterThan(0.2)
 
-      const wet = nowcast.filter(isWet)
+      const wet = rainNowcast(bundle.radarRain, shownDays.flatMap((day) => day.hours), NOW).filter(isWet)
       expect([wet[0], wet.at(-1)].map((step) => formatClock(step!.time, DEFAULT_TIME_ZONE))).toEqual(bars)
 
       expect(bundle.consensus.currentRain.state).toBe(state)

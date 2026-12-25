@@ -26,7 +26,6 @@ import { firstDailyValue } from '../utils/forecast'
 import { hourOfDay } from '../utils/formatters'
 import { DEFAULT_TIME_ZONE, daysFromToday } from '../utils/hourlyForecast'
 import { measuredNote } from '../utils/measuredNote'
-import { withNowcast } from '../utils/nowcastHours'
 import { rainNowcast } from '../utils/rainNowcast'
 import { currentWeatherCode, hourlyRainSteps, joinRainSteps, rainOutlook, upcomingHours } from '../utils/rainOutlook'
 import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
@@ -132,22 +131,20 @@ export default function HomePage() {
         : mergeBundleForecast({ weather: home.weather, consensus: home.consensus }),
     [home.forecast, home.weather, home.consensus],
   )
-  const forecastDays = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
-  const forecastHours = useMemo(() => forecastDays.flatMap((day) => day.hours), [forecastDays])
-  const nowcast = useMemo(() => rainNowcast(home.radarRain, forecastHours, now), [home.radarRain, forecastHours, now])
-  const days = useMemo(() => withNowcast(forecastDays, nowcast), [forecastDays, nowcast])
+  const days = useMemo(() => daysFromToday(allDays, timeZone, now), [allDays, timeZone, now])
   const hours = useMemo(() => days.flatMap((day) => day.hours), [days])
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = useMemo(() => temperatureRange(days, upcomingHours(hours, now)), [days, hours, now])
+  const nowcast = useMemo(() => rainNowcast(home.radarRain, hours, now), [home.radarRain, hours, now])
   const outlook = useMemo(
     () =>
       rainOutlook({
-        steps: joinRainSteps(nowcast, hourlyRainSteps(forecastHours)),
+        steps: joinRainSteps(nowcast, hourlyRainSteps(hours)),
         currentRain: consensus?.currentRain,
         now,
         timeZone,
       }),
-    [forecastHours, nowcast, consensus?.currentRain, now, timeZone],
+    [hours, nowcast, consensus?.currentRain, now, timeZone],
   )
 
   // The consensus keeps Prague time, the weather block the time of the place.
