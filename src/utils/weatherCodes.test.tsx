@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { getWeatherInfo } from './weatherCodes'
+import { getWeatherInfo, isCalmWeather } from './weatherCodes'
 
 const CODES = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]
 const SUN = '#ffac33'
@@ -29,5 +29,20 @@ describe('weather icons', () => {
     for (const pair of [[0, 1], [2, 3], [51, 61], [61, 71], [61, 63], [63, 65], [63, 95], [95, 96], [3, 45]]) {
       for (const night of [false, true]) expect(draw(pair[0], night), pair.join()).not.toBe(draw(pair[1], night))
     }
+  })
+})
+
+describe('the smirk', () => {
+  const FACE = '#292f33'
+  const face = (code: number) => renderToStaticMarkup(createElement(getWeatherInfo(code).Icon, { face: true }))
+
+  it('appears only when asked for', () => {
+    expect(face(3)).toContain(FACE)
+    for (const code of CODES) expect(draw(code), `${code}`).not.toContain(FACE)
+  })
+
+  it('has no place in ice, downpours, heavy snow, storms or weather nobody knows', () => {
+    expect(CODES.filter((code) => !isCalmWeather(code))).toEqual([48, 56, 57, 65, 66, 67, 75, 82, 86, 95, 96, 99])
+    for (const code of [null, undefined, 42]) expect(isCalmWeather(code)).toBe(false)
   })
 })

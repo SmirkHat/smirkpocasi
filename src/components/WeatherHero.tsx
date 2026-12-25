@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { HeroLandscape } from './HeroLandscape';
 import { NextHoursSkeleton } from './NextHours';
+import type { WeatherIconProps } from './WeatherIcons';
 import { useUiStore } from '../store/uiStore';
 import { useWeatherStore } from '../store/weatherStore';
 import { formatClock, formatDegrees, formatPlaceName, formatTemperature } from '../utils/formatters';
@@ -235,7 +236,8 @@ function RainLine({ outlook }: { outlook: RainOutlook }) {
 }
 
 export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin }: {
-  info: { label: string; Icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }> }
+  /** `calm` lets the icon smirk. */
+  info: { label: string; calm: boolean; Icon: React.ComponentType<WeatherIconProps> }
   temperature?: number | null
   /** Null when it is the temperature itself. */
   feelsLike?: number | null
@@ -252,6 +254,7 @@ export function CurrentWeather({ info, temperature, feelsLike, tempMax, tempMin 
           {formatDegrees(temperature)}
         </p>
         <WeatherIcon
+          face={info.calm}
           aria-hidden="true"
           className={cn(ICON_SIZE_CLASS, 'shrink-0 drop-shadow-[0_2px_12px_rgb(0_0_0/0.35)]')}
         />

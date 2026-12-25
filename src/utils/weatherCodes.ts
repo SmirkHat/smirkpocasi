@@ -46,6 +46,13 @@ export function getWeatherInfo(code, { night = false } = {}) {
   return { label, Icon: (night && NIGHT_ICONS.get(Icon)) || Icon };
 }
 
+/** Ice, downpours, heavy snow and storms: nothing to smirk at. */
+const HARSH_CODES = new Set([48, 56, 57, 65, 66, 67, 75, 82, 86, 95, 96, 99]);
+
+export function isCalmWeather(code) {
+  return code in WEATHER_CODES && !HARSH_CODES.has(code);
+}
+
 /** Sunrise and sunset in minutes since midnight, on the same clock as `hour`. */
 export function isNightHour(hour, sunrise, sunset) {
   if (sunrise == null || sunset == null) return false;

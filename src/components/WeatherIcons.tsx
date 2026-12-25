@@ -1,5 +1,10 @@
 import type { ComponentProps, ReactNode } from 'react';
 
+export type WeatherIconProps = ComponentProps<'svg'> & {
+  /** The smirk of the logo, for sizes where it can be read. Left out when the weather is no laughing matter. */
+  face?: boolean;
+};
+
 /** The cloud and the sun of our own logo, so every icon belongs to the same family. 20 × 11 units. */
 const CLOUD =
   'M15.6 2.2c-.45 0-.89.07-1.3.2A3.58 3.58 0 0 0 10.93 0C9.25 0 7.85 1.15 7.46 2.71A2.45 2.45 0 0 0 5.97 2.2 2.48 2.48 0 0 0 3.49 4.68c0 .33.07.65.19.94A2.75 2.75 0 1 0 2.75 11H15.6a4.4 4.4 0 1 0 0-8.8Z';
@@ -10,8 +15,22 @@ const MOON = '#f7dc93';
 const RAIN = 'var(--info)';
 const RAYS = Array.from({ length: 8 }, (_, index) => index * 45);
 
-function Cloud({ x, y, scale, dark }: { x: number; y: number; scale: number; dark?: boolean }) {
-  return <path d={CLOUD} fill={dark ? DARK : LIGHT} transform={`translate(${x} ${y}) scale(${scale})`} />;
+function Face({ x, y, scale }: { x: number; y: number; scale: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`} fill="#292f33" stroke="#292f33" strokeLinecap="round">
+      <path strokeWidth=".7" fill="none" d="M6.1 5.5Q7 4.2 8.6 4M12.9 3.9q1.5.1 2.6 1.4M6.75 6.7q.85-.5 2.4-.45M11.1 6.6q.85-.5 2.4-.45" />
+      <path stroke="none" d="M8.2 6.3h1.4v.4a.7.7 0 0 1-1.4 0ZM12.5 6.2h1.4v.4a.7.7 0 0 1-1.4 0ZM8.7 9.8c1.7.05 2.5-.05 3.9-.8.2-.1.4.05.3.25-.4.8-.9 1.1-1.6 1.1l-2.6-.2c-.2 0-.2-.35 0-.35Z" />
+    </g>
+  );
+}
+
+function Cloud({ x, y, scale, dark, face }: { x: number; y: number; scale: number; dark?: boolean; face?: boolean }) {
+  return (
+    <>
+      <path d={CLOUD} fill={dark ? DARK : LIGHT} transform={`translate(${x} ${y}) scale(${scale})`} />
+      {face ? <Face x={x} y={y} scale={scale} /> : null}
+    </>
+  );
 }
 
 function Sun({ x, y, r }: { x: number; y: number; r: number }) {
@@ -57,8 +76,8 @@ function Falling({ kind, count }: { kind: Fall; count: number }) {
 
 type Scene = { sky?: 'sun' | 'moon'; cloud?: 'small' | 'light' | 'dark' | 'double' | 'unknown'; fog?: boolean; fall?: Fall; count?: number };
 
-function scene({ sky, cloud, fog, fall, count = 3 }: Scene): ReactNode {
-  if (!cloud) return sky === 'moon' ? <Moon x={11.8} y={12.2} scale={1.12} /> : <Sun x={12} y={12} r={5.6} />;
+function scene({ sky, cloud, fog, fall, count = 3 }: Scene, face?: boolean): ReactNode {
+  if (!cloud) return sky === 'moon' ? <Moon x={11.8} y={12.2} scale={1.12} /> : <><Sun x={12} y={12} r={5.6} />{face ? <Face x={4.2} y={6.6} scale={0.75} /> : null}</>;
   if (cloud === 'small') {
     return (
       <>
@@ -74,7 +93,7 @@ function scene({ sky, cloud, fog, fall, count = 3 }: Scene): ReactNode {
       <>
         {sky === 'moon' ? <Moon x={7} y={6.2} scale={0.55} /> : null}
         {sky === 'sun' ? <Sun x={7.6} y={6.7} r={3.1} /> : null}
-        <Cloud x={sky ? 4.6 : 2} y={sky ? 4.7 : 2.6} scale={sky ? 0.9 : 1} dark={dark} />
+        <Cloud x={sky ? 4.6 : 2} y={sky ? 4.7 : 2.6} scale={sky ? 0.9 : 1} dark={dark} face={face} />
         {fall ? <Falling kind={fall} count={count} /> : null}
         {fog ? <path stroke={DARK} strokeWidth="1.8" strokeLinecap="round" d="M3.4 17h12.4M19.4 17h1.2M6.4 20.9h13.4M3.4 20.9h.2" /> : null}
       </>
@@ -84,23 +103,23 @@ function scene({ sky, cloud, fog, fall, count = 3 }: Scene): ReactNode {
     return (
       <>
         {sky === 'moon' ? <Moon x={8.2} y={9} scale={0.74} /> : <Sun x={8.6} y={8.8} r={3.9} />}
-        <Cloud x={4.8} y={10} scale={0.94} />
+        <Cloud x={4.8} y={10} scale={0.94} face={face} />
       </>
     );
   }
   return (
     <>
       <Cloud x={9} y={4.4} scale={0.72} dark />
-      <Cloud x={1.4} y={7.6} scale={1} />
+      <Cloud x={1.4} y={7.6} scale={1} face={face} />
     </>
   );
 }
 
 function icon(parts: Scene) {
-  return function WeatherIcon(props: ComponentProps<'svg'>) {
+  return function WeatherIcon({ face, ...props }: WeatherIconProps) {
     return (
       <svg viewBox="0 0 24 24" fill="none" {...props}>
-        {scene(parts)}
+        {scene(parts, face)}
       </svg>
     );
   };

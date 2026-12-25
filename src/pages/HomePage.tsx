@@ -38,7 +38,7 @@ import { measuredNote } from '../utils/measuredNote'
 import { applyNowcast } from '../utils/nowcastDays'
 import { rainNowcast } from '../utils/rainNowcast'
 import { currentWeatherCode, currentWeatherLabel, rainOutlook, upcomingHours } from '../utils/rainOutlook'
-import { getWeatherInfo, isNightHour } from '../utils/weatherCodes'
+import { getWeatherInfo, isCalmWeather, isNightHour } from '../utils/weatherCodes'
 import { toLocalDayMinutes } from '../utils/weatherMath'
 import { whenIdle } from '../utils/whenIdle'
 
@@ -185,7 +185,12 @@ export default function HomePage() {
   const { label, Icon } = getWeatherInfo(weatherCode, {
     night: isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset),
   })
-  const info = { label: currentWeatherLabel(label, weatherCode, outlook), Icon }
+  const info = {
+    label: currentWeatherLabel(label, weatherCode, outlook),
+    // No smirk without knowing that no warning is in force.
+    calm: !home.warnings?.length && !home.warningsMissing && isCalmWeather(weatherCode),
+    Icon,
+  }
 
   useEffect(() => {
     if (!showPageSkeleton) whenIdle(() => loadRadarMap().catch(() => {}))
