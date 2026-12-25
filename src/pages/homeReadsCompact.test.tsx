@@ -52,6 +52,7 @@ function fullBundle() {
       aladin: { forecastTimeIso: '2026-12-25 10:00:00', parameterValues: { TEMPERATURE: every(3) } },
     },
     radarRain: { observedAt: new Date(NOW).toISOString(), steps: Array(12).fill({ logOdds: 0, mmPerHour: 4 }) },
+    yesterday: { date: '2026-12-24', station: 'Praha Ruzyně', temperature: { forecast: 6.2, measured: 6.8 }, rain: { forecast: null, measured: null } },
     updatedAt: new Date(NOW).toISOString(),
   }
 }
@@ -93,6 +94,7 @@ function draw(bundle) {
     consensus: bundle.consensus,
     forecast: bundle.forecast,
     radarRain: bundle.radarRain,
+    yesterday: bundle.yesterday,
     updatedAt: bundle.updatedAt,
     loading: false,
     error: null,
@@ -108,7 +110,7 @@ it('draws the home page from the compact answer alone', () => {
   const missed = readOnlyInFull((bundle) => {
     html = draw(bundle)
   })
-  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50']) expect(html).toContain(part)
+  for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', 'Včera ve 14:00 mělo být 6° a bylo 7°.', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50']) expect(html).toContain(part)
   expect(missed).toEqual([])
 })
 
