@@ -15,7 +15,7 @@ import NerdZone from '../components/NerdZone'
 import NextHours from '../components/NextHours'
 import NowcastBar from '../components/NowcastBar'
 import VodaPreview from '../components/VodaPreview'
-import WarningBanner from '../components/WarningBanner'
+import WarningBanner, { MissingWarnings } from '../components/WarningBanner'
 import WeatherHero, {
   CurrentWeather,
   CurrentWeatherSkeleton,
@@ -182,6 +182,7 @@ export default function HomePage() {
     [steps, currentRain, now, timeZone],
   )
 
+  const warnings = home.warnings.filter((warning) => !(Date.parse(warning.expires) <= now))
   const quietLines = pickQuietLines([
     riverLine(home.river, now),
     avalancheLine(home.mountains?.avalanche, now),
@@ -228,7 +229,7 @@ export default function HomePage() {
     <AppPage
       hero={
         <>
-          <WarningBanner attribution={home.warningsAttribution} warnings={home.warnings.filter((warning) => !(Date.parse(warning.expires) <= now))} isMissing={home.warningsMissing} now={now} />
+          {home.warningsMissing && !warnings.length ? <MissingWarnings /> : null}
           <WeatherHero
             location={readyLocation}
             image={placeImage}
@@ -257,6 +258,7 @@ export default function HomePage() {
               <HeroError message={home.error!} onRetry={home.refresh} />
             ) : (
               <HeroPanel
+                warnings={<WarningBanner attribution={home.warningsAttribution} warnings={warnings} now={now} />}
                 outlook={outlook}
                 quietLines={quietLines}
                 temperatureSources={fieldSources?.temperature}
