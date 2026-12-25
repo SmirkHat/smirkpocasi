@@ -1,12 +1,10 @@
 import { ECHO_FEATURES, STEP_MINUTES, echoLogOdds, type RadarRain } from '../utils/rainNowcast'
 import { createDataset } from './dataset'
-import { readTar } from './radarImage'
+import { FORECAST_LEADS_MIN, PICTURE_INTERVAL_MS, forecastFile, nextPictureAt, observationFile, radarImageFile } from './radarFiles'
 import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
 import { echoMotion } from './radarMotion'
 
-const BASE = 'https://opendata.chmi.cz/meteorology/weather/radar/composite/'
 const MINUTE_MS = 60_000
-const PICTURE_INTERVAL_MS = 5 * MINUTE_MS
 /** ČHMÚ publishes a picture within about a minute, so one older than this means an outage. */
 const MAX_PICTURE_AGE_MS = 20 * MINUTE_MS
 /** Radar only improves the page. Without a picture in memory a visitor waits no longer than for the other sources. */
@@ -19,7 +17,7 @@ const RAIN_RADIUS_KM = 3
 const RAIN_SHARE = 0.5
 
 /** ČHMÚ moves the picture ahead by 10 to 60 minutes; the second hour carries its last one on. */
-const FORECAST_PICTURES = 6
+const FORECAST_PICTURES = FORECAST_LEADS_MIN.length
 const FORECAST_STEPS = 12
 const MOTION_PICTURE = 3
 
@@ -27,47 +25,42 @@ type RadarPicture = { observedAt: number; map: Uint8Array }
 /** `maps` starts with the measured picture and continues in steps of ten minutes. */
 type RadarForecast = { picture: RadarPicture; maps: Uint8Array[] }
 
-function stamp(time: number) {
-  const digits = new Date(time).toISOString().replace(/\D/g, '')
-  return `${digits.slice(0, 8)}.${digits.slice(8, 12)}`
-}
-
-async function download(path: string, signal: AbortSignal) {
-  const response = await fetch(`${BASE}${path}`, { signal })
-  if (response.status === 404) return null
-  if (!response.ok) throw new Error(`ČHMÚ radar ${response.status}`)
-  return new Uint8Array(await response.arrayBuffer())
-}
-
 /** File names follow the clock, so the newest one is asked for directly instead of reading a list of 2,300 files. */
-async function loadNewest(previous: RadarPicture | null, signal: AbortSignal): Promise<RadarPicture> {
+async function loadNewest(previous: RadarPicture | null): Promise<RadarPicture> {
   const newest = Math.floor(Date.now() / PICTURE_INTERVAL_MS) * PICTURE_INTERVAL_MS
   for (let observedAt = newest; observedAt >= newest - MAX_PICTURE_AGE_MS; observedAt -= PICTURE_INTERVAL_MS) {
     if (previous?.observedAt === observedAt) return previous
-    const file = await download(`maxz/png_masked/pacz2gmaps3.z_max3d.${stamp(observedAt)}.0.png`, signal)
+    const file = await radarImageFile(observationFile(observedAt))
     if (file) return { observedAt, map: readRadarMap(file) }
   }
   throw new Error('ČHMÚ has not published a radar picture for 20 minutes.')
 }
 
-export const radarPicture = createDataset({ ttlMs: MINUTE_MS, keepOnErrorMs: MAX_PICTURE_AGE_MS, load: loadNewest })
+export const radarPicture = createDataset({
+  ttlMs: PICTURE_INTERVAL_MS + MINUTE_MS,
+  renewsAt: ({ observedAt }) => nextPictureAt(observedAt),
+  keepOnErrorMs: MAX_PICTURE_AGE_MS,
+  load: loadNewest,
+})
 
-async function loadForecast(previous: RadarForecast | null, signal: AbortSignal): Promise<RadarForecast> {
+async function loadForecast(previous: RadarForecast | null): Promise<RadarForecast> {
   const picture = await radarPicture.current()
   if (previous?.picture === picture) return previous
-  const archive = await download(`fct_maxz/png_masked/pacz2gmaps3.fct_z_max.${stamp(picture.observedAt)}.ft60s10.tar`, signal)
-  if (!archive) throw new Error('ČHMÚ has not published this radar forecast yet.')
-  const files = readTar(archive)
   const maps = [picture.map]
-  for (let lead = STEP_MINUTES; lead <= FORECAST_PICTURES * STEP_MINUTES; lead += STEP_MINUTES) {
-    const file = files.get(`pacz2gmaps3.fct_z_max.${stamp(picture.observedAt + lead * MINUTE_MS)}.${lead}.png`)
-    if (!file) throw new Error(`ČHMÚ radar forecast lacks minute ${lead}.`)
+  for (const lead of FORECAST_LEADS_MIN) {
+    const file = await radarImageFile(forecastFile(picture.observedAt, lead))
+    if (!file) throw new Error(`ČHMÚ has not published the radar forecast for minute ${lead}.`)
     maps.push(readRadarMap(file))
   }
   return { picture, maps }
 }
 
-export const radarForecast = createDataset({ ttlMs: MINUTE_MS, keepOnErrorMs: MAX_PICTURE_AGE_MS, load: loadForecast })
+export const radarForecast = createDataset({
+  ttlMs: PICTURE_INTERVAL_MS + MINUTE_MS,
+  renewsAt: ({ picture }) => nextPictureAt(picture.observedAt),
+  keepOnErrorMs: MAX_PICTURE_AGE_MS,
+  load: loadForecast,
+})
 
 /** What a dataset has within the time a visitor may wait, or null. Never rejects. */
 async function withoutLongWait<T>(value: Promise<T>) {
