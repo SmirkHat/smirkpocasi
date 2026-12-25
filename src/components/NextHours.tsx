@@ -198,10 +198,11 @@ export default function NextHours({
               hour.temperature == null ? null : (
                 <span
                   key={hour.key}
-                  className={cn('absolute -translate-x-1/2 pb-1 text-base leading-none font-semibold tabular-nums', labelVisibility(index, count, peak))}
+                  className={cn('absolute -translate-x-1/2 text-base leading-none font-semibold tabular-nums', labelVisibility(index, count, peak))}
                   style={{ left: labelPosition(index, count), bottom: percent(labelHeight(index)) }}
                 >
-                  {formatDegrees(hour.temperature)}
+                  {/* On its own ground, because the line of zero runs behind it. */}
+                  <span className="mb-1 block bg-background px-0.5">{formatDegrees(hour.temperature)}</span>
                 </span>
               ),
             )}

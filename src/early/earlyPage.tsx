@@ -14,7 +14,7 @@ export function earlyPage({ stage, place, bundle }: { stage: HomeStage; place: a
       <div className={HOME_GRID_CLASS}>
         <div className={COLUMN_CLASS}>
           <section className="order-1 min-w-0" aria-label="Předpověď na týden">
-            <WeekList days={view.days} now={now} timeZone={view.timeZone} notes={view.notes} />
+            <WeekList days={view.days} now={now} timeZone={view.timeZone} isEvening={view.isEvening} notes={view.notes} />
           </section>
         </div>
       </div>

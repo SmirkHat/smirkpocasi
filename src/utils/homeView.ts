@@ -83,7 +83,8 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
     rainState: currentRain?.state,
     outlook,
   })
-  const isNight = isNightHour(hourOfDay(new Date(now), timeZone), sunrise, sunset)
+  const hour = hourOfDay(new Date(now), timeZone)
+  const isNight = isNightHour(hour, sunrise, sunset)
   const { label, Icon } = getWeatherInfo(weatherCode, { night: isNight })
 
   return {
@@ -104,6 +105,8 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
     currentRain,
     sunrise,
     sunset,
+    /** Nothing but night is left of today. */
+    isEvening: isNight && hour >= 12,
     temperature,
     feelsLike: temperature === null || apparentTemperature == null || Math.round(apparentTemperature) === Math.round(temperature) ? null : apparentTemperature,
     tempMax: range.max ?? firstDailyValue(weather?.daily, 'temperature_2m_max'),

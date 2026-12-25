@@ -93,16 +93,17 @@ function TemperatureRange({ day, scale }: { day: DayOutlook; scale: Scale }) {
   );
 }
 
-function DayRow({ id, outlook, label, scale, open, onToggle, children }: {
+function DayRow({ id, outlook, label, night, scale, open, onToggle, children }: {
   id: string;
   outlook: DayOutlook;
   label: string;
+  night: boolean;
   scale: Scale;
   open: boolean;
   onToggle?: () => void;
   children: ReactNode;
 }) {
-  const info = getWeatherInfo(outlook.weatherCode);
+  const info = getWeatherInfo(outlook.weatherCode, { night });
   const { label: condition } = getWeatherInfo(outlook.briefRainCode ?? outlook.weatherCode);
   const panelId = `${DAY_PANEL_PREFIX}${id}`;
   const isKnown = outlook.weatherCode != null;
@@ -138,11 +139,13 @@ function clocksDiffer(now: number, timeZone: string) {
 }
 
 /** The week as a list. What an opened day shows is up to the page, which loads it only then. */
-export function WeekList({ days, now, timeZone, notes = [], openKey = null, onToggle, renderDay, footer = null }: {
+export function WeekList({ days, now, timeZone, isEvening = false, notes = [], openKey = null, onToggle, renderDay, footer = null }: {
   /** From today on. */
   days: ForecastDay[];
   now: number;
   timeZone: string;
+  /** The rest of today is night, so its picture shows the moon. */
+  isEvening?: boolean;
   /** What is worth knowing before reading the list; nothing on an ordinary day. */
   notes?: Array<string | null>;
   openKey?: string | null;
@@ -171,6 +174,7 @@ export function WeekList({ days, now, timeZone, notes = [], openKey = null, onTo
               id={day.key}
               outlook={outlook}
               label={label}
+              night={isEvening && index === 0}
               scale={scale}
               open={openKey === day.key}
               onToggle={onToggle && (() => onToggle(day.key))}

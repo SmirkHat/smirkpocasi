@@ -550,6 +550,7 @@ export default function ForecastExplorer({
   days,
   now,
   timeZone = DEFAULT_TIME_ZONE,
+  isEvening = false,
   normalMaxima = null,
   writtenForecast = NO_WORDS,
   notes = [],
@@ -562,6 +563,8 @@ export default function ForecastExplorer({
   days: ForecastDay[];
   now: number;
   timeZone?: string;
+  /** The rest of today is night. */
+  isEvening?: boolean;
   /** Normal daily maximum of the twelve months, where it is known. */
   normalMaxima?: number[] | null;
   /** What ČHMÚ's meteorologists wrote for the place. */
@@ -595,6 +598,7 @@ export default function ForecastExplorer({
       days={days}
       now={now}
       timeZone={timeZone}
+      isEvening={isEvening}
       notes={notes}
       footer={footer}
       openKey={openKey}

@@ -1,9 +1,18 @@
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin, type Rollup } from 'vite'
 
 const EARLY_PAGE = 'virtual:early-page'
 const PAGE_STYLES = 'virtual:page-styles'
-const atRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url))
+const atRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url)).replaceAll('\\', '/')
+
+const STYLES = atRoot('./src/styles.css')
+
+/** Only the browser's build puts files where the browser finds them, so it has to meet the fonts the styles ask for. */
+async function fontImports() {
+  const styles = await readFile(STYLES, 'utf8')
+  return [...styles.matchAll(/url\("\.\/([^"]+)"\)/g)].map(([, file]) => `import '${atRoot(`./src/${file}`)}'`).join('\n')
+}
 
 /** The components of the first screen with a tiny stand-in for React, as one plain script. */
 async function buildEarlyPage(mode: string) {
@@ -49,7 +58,7 @@ export function pageHead(): Plugin {
     },
     async load(id) {
       const isBrowser = this.environment.name === 'client'
-      if (id === `\0${PAGE_STYLES}`) return isBrowser ? "export default ''" : `export { default } from '${atRoot('./src/styles.css').replaceAll('\\', '/')}?inline'`
+      if (id === `\0${PAGE_STYLES}`) return isBrowser ? `${await fontImports()}\nexport default ''` : `export { default } from '${STYLES}?inline'`
       if (id !== `\0${EARLY_PAGE}`) return undefined
       return `export default ${JSON.stringify(isBrowser ? '' : (await buildEarlyPage(mode)).replaceAll('</script', '<\\/script'))}`
     },

@@ -132,6 +132,7 @@ function Weather({ location }: { location: any }) {
                 days={view.days}
                 now={now}
                 timeZone={view.timeZone}
+                isEvening={view.isEvening}
                 normalMaxima={home.normalMaxima}
                 writtenForecast={home.writtenForecast}
                 notes={view.notes}
