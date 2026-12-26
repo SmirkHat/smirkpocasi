@@ -34,7 +34,9 @@ function page(temperatures: number[], echo: number[]) {
 describe('the ten-minute forecast in the cold', () => {
   it('leaves snow the radar does not see to the hourly forecast', () => {
     // The blend said "Kolem 12:50 možná začne sněžit" under an overcast icon.
-    expect(page([-3], NO_ECHO)).toMatchObject({ text: 'Nejspíš sněží, přestat by mělo kolem 17:00.', icon: 73, bars: 0 })
+    expect(page([-3], NO_ECHO)).toMatchObject({ icon: 73, bars: 0 })
+    expect(page([-3], NO_ECHO).text).toMatch(/^Nejspíš sněží.*17:00/)
+    expect(page([-3], NO_ECHO).text).not.toMatch(/po dešti/i)
     expect(page([-3], ECHO).text).toBe(page([-3], NO_ECHO).text)
   })
 
@@ -46,9 +48,12 @@ describe('the ten-minute forecast in the cold', () => {
   it('goes on as one spell when rain turns to snow', () => {
     const shown = page([4, 1, -1], ECHO)
     expect(shown.bars).toBe(4)
-    expect(shown.text).toMatch(/^Nejspíš prší, přestat by mělo kolem 17:00\./)
+    expect(shown.text).toMatch(/^Nejspíš prší.*17:00\./)
     // A dry radar keeps its say in the warm hour, and the cold one starts by the hourly forecast.
-    expect(page([4, 1, -1], NO_ECHO)).toMatchObject({ icon: 3, text: 'Sněžení zhruba od 12:00 do 17:00.' })
+    const cold = page([4, 1, -1], NO_ECHO)
+    expect(cold.icon).toBe(3)
+    expect(cold.text).toMatch(/sněžení.*12:00.*17:00/i)
+    expect(cold.text).not.toMatch(/vytrvalý sněžení/i)
   })
 
   it('hands over from the forecast to the radar when snow turns to rain', () => {
@@ -56,7 +61,8 @@ describe('the ten-minute forecast in the cold', () => {
     expect(shown.near[0]).toMatchObject({ time: new Date(NOW), minutes: 40, restOfHour: true, probability: 95 })
     expect(shown.near[0].mm).toBeCloseTo(40 / 60)
     expect(shown.bars).toBe(8)
-    expect(shown.text).toMatch(/^Nejspíš sněží, přestat by mělo kolem 17:00\./)
+    expect(shown.text).toMatch(/^Nejspíš sněží.*17:00/)
+    expect(shown.text).not.toMatch(/po dešti/i)
   })
 
   it('changes the source once at most and never leaves a gap', () => {

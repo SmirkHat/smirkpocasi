@@ -25,7 +25,7 @@ it('names the time radar sees the rain arrive when the models expect it too', ()
 })
 
 it('does not announce echo the models know nothing about', () => {
-  expect(sentence(40, 3, 0)).toBe('Dalších 24 hodin bez deště.')
+  expect(sentence(40, 3, 0)).toMatch(/bez deště/i)
 })
 
 it('says it is raining when radar and models agree on it', () => {

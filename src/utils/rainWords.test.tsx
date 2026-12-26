@@ -38,32 +38,35 @@ function words(models: ForecastDay, nowcast: RainStep[] = [], wetHour = 4) {
 describe('the word for rain', () => {
   // 1.8 mm an hour for four hours, 7 mm together, was called "Mrholení".
   it.each([
-    { mm: 0.3, hour: 'Mrholení', row: 'Mrholení odpoledne', sentence: 'Mrholení zhruba od 12:00 do 16:00, asi 1,2 mm.' },
-    { mm: 1.8, hour: 'Slabý déšť', row: 'Déšť odpoledne', sentence: 'Slabý déšť zhruba od 12:00 do 16:00, asi 7,2 mm.' },
-    { mm: 3, hour: 'Déšť', row: 'Déšť odpoledne', sentence: 'Déšť zhruba od 12:00 do 16:00, asi 12 mm.' },
-    { mm: 9, hour: 'Silný déšť', row: 'Silný déšť odpoledne', sentence: 'Silný déšť zhruba od 12:00 do 16:00, asi 36 mm.' },
-  ])('follows the amount and not the code of the models at $mm mm/h', ({ mm, hour, row, sentence }) => {
+    { mm: 0.3, hour: 'Mrholení', row: 'Mrholení odpoledne', sentence: 'Mrholení', amount: 'asi 1,2 mm' },
+    { mm: 1.8, hour: 'Slabý déšť', row: 'Déšť odpoledne', sentence: 'Slabý déšť', amount: 'asi 7,2 mm' },
+    { mm: 3, hour: 'Déšť', row: 'Déšť odpoledne', sentence: 'Déšť', amount: 'asi 12 mm' },
+    { mm: 9, hour: 'Silný déšť', row: 'Silný déšť odpoledne', sentence: 'Silný déšť', amount: 'asi 36 mm' },
+  ])('follows the amount and not the code of the models at $mm mm/h', ({ mm, hour, row, sentence, amount }) => {
     for (const code of [53, 61, 63]) {
       const shown = words(day(mm, code))
       if (mm < 0.5 && code !== 53) continue
       expect(shown.hour).toBe(hour)
       expect(shown.row).toContain(row)
-      expect(shown.sentence).toBe(sentence)
+      expect(shown.sentence.toLowerCase()).toContain(sentence.toLowerCase())
+      expect(shown.sentence).toContain('12:00 do 16:00')
+      expect(shown.sentence).toContain(amount)
     }
   })
 
   // In millimetres of water: one of them is about a centimetre of snow.
   it.each([
-    { mm: 0.5, hour: 'Slabé sněžení', row: 'Sněžení odpoledne', sentence: 'Slabé sněžení zhruba od 12:00 do 16:00.' },
-    { mm: 1, hour: 'Sněžení', row: 'Sněžení odpoledne', sentence: 'Sněžení zhruba od 12:00 do 16:00.' },
-    { mm: 5, hour: 'Silné sněžení', row: 'Silné sněžení odpoledne', sentence: 'Silné sněžení zhruba od 12:00 do 16:00.' },
+    { mm: 0.5, hour: 'Slabé sněžení', row: 'Sněžení odpoledne', sentence: 'Slabé sněžení' },
+    { mm: 1, hour: 'Sněžení', row: 'Sněžení odpoledne', sentence: 'Sněžení' },
+    { mm: 5, hour: 'Silné sněžení', row: 'Silné sněžení odpoledne', sentence: 'Silné sněžení' },
   ])('follows the amount in snow as well, at $mm mm/h', ({ mm, hour, row, sentence }) => {
     // The last two are what models without a snow code of their own send in a frost.
     for (const code of [71, 73, 75, 3, 63]) {
       const shown = words(day(mm, code, 4, 4, -4))
       expect(shown.hour).toBe(hour)
       expect(shown.row).toContain(row)
-      expect(shown.sentence).toBe(sentence)
+      expect(shown.sentence.toLowerCase()).toContain(sentence.toLowerCase())
+      expect(shown.sentence).toContain('12:00 do 16:00')
     }
   })
 
@@ -80,7 +83,7 @@ describe('the word for rain', () => {
     const now = (mm: number, code: number, observedMm60: number | null = null) => {
       const { steps } = applyNowcast([day(mm, code, 0, 4)], [], NOW)
       const outlook = rainOutlook({ steps, currentRain: { state: 'raining', observedMm60 }, now: NOW })!
-      return [getWeatherInfo(currentWeatherCode({ code, temperature: 15, rainState: 'raining', outlook })).label, outlook.text.split(',')[0]]
+      return [getWeatherInfo(currentWeatherCode({ code, temperature: 15, rainState: 'raining', outlook })).label, outlook.text.split(/[,\u2014]/)[0].trim()]
     }
     expect(now(0.3, 53)).toEqual(['Mrholení', 'Mrholí'])
     expect(now(1.8, 53)).toEqual(['Slabý déšť', 'Prší'])

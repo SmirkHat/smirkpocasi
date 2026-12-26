@@ -1,6 +1,27 @@
 import type { HourlyPoint } from './hourlyForecast';
 import { DEFAULT_TIME_ZONE, WET_HOUR_MM, dayKey } from './hourlyForecast';
 import { formatClock, formatRainAmount, hourOfDay } from './formatters';
+import {
+  NOW_VERBS,
+  START_VERBS,
+  type PrecipKind,
+  type StartCertainty,
+  briefStartPhrases,
+  dayPartLabel,
+  dryBonePhrases,
+  dryClearPhrases,
+  dryLikelyUnclearPhrases,
+  dryMaybeShowerPhrases,
+  formatHoursSpan,
+  heavyBurstPhrases,
+  intermittentShowersPhrases,
+  longSteadySpellPhrases,
+  nowEndingSoonPhrases,
+  nowOpenEndedPhrases,
+  nowWithEndPhrases,
+  pickVariant,
+  singleSpellPhrases,
+} from './rainPhrases';
 
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -20,6 +41,8 @@ const SHORT_STEP_LIMITS = { wet: 30, likely: 60, certain: 85 };
 const RAINING_NOW_PROBABILITY = 60;
 /** From this chance of the ten minutes in progress on, it rained in 53 % of the visits under a dry radar picture. */
 const MAYBE_RAINING_NOW_PROBABILITY = 45;
+/** Below this hourly chance, the forecast is treated as bone dry. */
+const BONE_DRY_PROBABILITY = 5;
 /** From here on a dry forecast mentions that a shower may come. */
 const NOTABLE_PROBABILITY = 15;
 /** mm of water an hour. Rain as the American Meteorological Society divides it; the WMO calls it heavy from 10 mm. */
@@ -32,6 +55,7 @@ const DRIZZLE_BELOW_MM_PER_HOUR = 0.5;
 const MAX_PAUSE_MS = HOUR_MS;
 const MIN_MM_FOR_OWN_SENTENCE = 3;
 const SHORT_SHOWER_MS = 30 * MINUTE_MS;
+const LONG_SPELL_MS = 5 * HOUR_MS;
 
 const OVERCAST_CODE = 3;
 const FIRST_PRECIPITATION_CODE = 51;
@@ -46,8 +70,6 @@ const SNOWFALL_CODES = [71, 73, 75];
 /** There is no code for heavy snow showers of its own. */
 const SNOW_SHOWER_CODES = [85, 86, 86];
 const COLD_ENOUGH_FOR_SNOW = 2;
-
-type PrecipKind = 'drizzle' | 'rain' | 'snow' | 'mixed' | 'freezing' | 'storm';
 
 /**
  * Precipitation over one stretch of time, from any source: ten-minute steps of a nowcast and the hours
@@ -309,26 +331,8 @@ function spellNoun(spell: Spell) {
   return ['slabý déšť', 'déšť', 'silný déšť'][intensity(spell.peakMmPerHour, RAIN_LIMITS)];
 }
 
-const NOW_VERBS: Record<PrecipKind, string> = {
-  drizzle: 'mrholí',
-  rain: 'prší',
-  snow: 'sněží',
-  mixed: 'prší se sněhem',
-  freezing: 'padá mrznoucí déšť',
-  // The rain is what a gauge or the radar sees; thunder comes from the forecast alone.
-  storm: 'prší, může i hřmět',
-};
-
-const START_VERBS: Record<Exclude<PrecipKind, 'storm'>, string> = {
-  drizzle: 'mrholit',
-  rain: 'pršet',
-  snow: 'sněžit',
-  mixed: 'pršet se sněhem',
-  freezing: 'padat mrznoucí déšť',
-};
-
 /** How a start is announced, by how sure it is. Rain begins, but a storm arrives. */
-function startPhrase(kind: PrecipKind, certainty: ReturnType<typeof startCertainty>, isHeavy = false) {
+function startPhrase(kind: PrecipKind, certainty: StartCertainty, isHeavy = false) {
   if (kind === 'storm') {
     const verb = { possible: 'může přijít', likely: 'přijde nejspíš', certain: 'přijde' }[certainty];
     return `${verb} bouřka${isHeavy ? ' s lijákem' : ''}`;
@@ -362,7 +366,12 @@ function clockWords(now: number, timeZone: string) {
     const shown = toTenMinutes(time, now, timeZone);
     return `${day(shown)}kolem ${clock(shown)}`;
   };
-  return { clock, around, day, now };
+  const part = (time: Date) => {
+    const label = dayPartLabel(hourOfDay(time, timeZone));
+    if (dayKey(time, timeZone) === dayKey(new Date(now), timeZone) || label === 'v noci') return label;
+    return `zítra ${label}`;
+  };
+  return { clock, around, day, part, now };
 }
 
 /** Snowfall is reported as melted water, which nobody expects when reading about snow. */
@@ -371,15 +380,39 @@ function amountText(spell: Spell, minMm = 1) {
   return `asi ${formatRainAmount(spell.totalMm)}`;
 }
 
-function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
+function describeSpell(spell: Spell, words: ReturnType<typeof clockWords>, seed: string): SentencePart {
   const unsure = spell.probability != null && spell.probability < HOUR_LIMITS.likely;
+  const kind = spellKind(spell.steps);
   const start = namedStart(spell, words.now);
+  const durationMs = spell.end.getTime() - start.getTime();
   const from = `${words.day(start)}zhruba od ${words.clock(start)}`;
+  const amount = amountText(spell);
+  const spellSeed = `${seed}:${start.getTime()}:${kind}`;
+
+  const isHeavyBurst =
+    !unsure &&
+    durationMs <= 2 * HOUR_MS &&
+    (kind === 'rain' || kind === 'storm') &&
+    spell.peakMmPerHour >= RAIN_LIMITS.heavy;
+  if (isHeavyBurst) {
+    return { text: pickVariant(spellSeed, heavyBurstPhrases(capitalize(words.around(start)), amount, kind)), unsure: false };
+  }
+
+  if (durationMs >= LONG_SPELL_MS && (kind === 'rain' || kind === 'snow' || kind === 'mixed')) {
+    const text = capitalize(
+      pickVariant(
+        spellSeed,
+        longSteadySpellPhrases(kind, words.day(start), words.clock(start), words.clock(spell.end), amount, spell.openEnded, unsure),
+      ),
+    );
+    return { text, unsure };
+  }
+
   let when = `${from} do ${words.clock(spell.end)}`;
   if (spell.steps.length === 1) when = words.around(start);
   else if (spell.openEnded) when = from;
-  const amount = amountText(spell);
-  return { text: capitalize(`${unsure ? 'možná ' : ''}${spellNoun(spell)} ${when}${amount ? `, ${amount}` : ''}.`), unsure };
+  const text = capitalize(pickVariant(spellSeed, singleSpellPhrases(spellNoun(spell), when, amount, unsure, kind)));
+  return { text, unsure };
 }
 
 type SentencePart = Pick<RainOutlook, 'text' | 'unsure'>;
@@ -407,7 +440,7 @@ function startTime({ start }: Spell, certainty: ReturnType<typeof startCertainty
 }
 
 /** Rain that is the first thing to come and that the short-range source sees, so its start is known to ten minutes. */
-function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): SentencePart {
+function describeStart(spell: Spell, words: ReturnType<typeof clockWords>, seed: string): SentencePart {
   const { kind, stormLater } = startKind(spell);
   const certainty = startCertainty(spell);
   const brief = spell.end.getTime() - spell.start.getTime() <= SHORT_SHOWER_MS;
@@ -417,8 +450,7 @@ function describeStart(spell: Spell, words: ReturnType<typeof clockWords>): Sent
 
   if (brief) {
     // Showers this short came in 45 % of cases, whatever the probability.
-    if (kind === 'storm') return { text: `${when} může přijít krátká bouřka.`, unsure: true };
-    return { text: `${when} může krátce ${kind === 'rain' ? 'sprchnout' : START_VERBS[kind]}.`, unsure: true };
+    return { text: pickVariant(`${seed}:${kind}:${when}`, briefStartPhrases(when, kind)), unsure: true };
   }
 
   const known = certainty !== 'possible' || isConfirmed(spell);
@@ -443,7 +475,7 @@ function endAndAmount(spell: Spell, words: ReturnType<typeof clockWords>, kind: 
  * hourly forecast expects right behind the steps is the same rain. A start of its own would move away with every
  * radar picture.
  */
-function describeDoubt(covered: RainStep[], next: Spell | undefined, words: ReturnType<typeof clockWords>): SentencePart {
+function describeDoubt(covered: RainStep[], next: Spell | undefined, words: ReturnType<typeof clockWords>, seed: string): SentencePart {
   const kind = stepKind(covered.find((step) => stepKind(step) === 'storm') ?? covered[0]);
   const soon = `V příštích dvou hodinách ${startPhrase(kind, 'possible')}`;
   if (!next) return { text: `${soon}.`, unsure: true };
@@ -452,7 +484,7 @@ function describeDoubt(covered: RainStep[], next: Spell | undefined, words: Retu
     const totalMm = sumMm([...new Set([...covered, ...next.counted])]);
     return { text: `${soon}${known ? endAndAmount({ ...next, totalMm }, words, kind) : '.'}`, unsure: !known };
   }
-  const then = describeSpell(next, words);
+  const then = describeSpell(next, words, `${seed}:then`);
   return { text: `${soon}. ${then.text}`, unsure: then.unsure };
 }
 
@@ -467,20 +499,30 @@ function likeliestStep(steps: RainStep[]) {
  * would read as too small: with a best hour of 15 to 40 %, some hour was wet in 59 % of 3,411 cases, and in 76 % with a
  * better one. In nine of ten of those it never rained for more than three hours in a row.
  */
-function describeDry(steps: RainStep[], hoursAhead: number): SentencePart & Pick<RainOutlook, 'wet'> {
+function describeDry(
+  steps: RainStep[],
+  hoursAhead: number,
+  words: ReturnType<typeof clockWords>,
+  seed: string,
+): SentencePart & Pick<RainOutlook, 'wet'> {
   const cold = steps.some((step) => step.temperature != null && step.temperature <= COLD_ENOUGH_FOR_SNOW);
   const without = cold ? 'beze srážek' : 'bez deště';
-  const span = hoursAhead < 5 ? `Další ${hoursAhead} hodiny` : `Dalších ${hoursAhead} hodin`;
+  const span = formatHoursSpan(hoursAhead, true);
   const { step, probability } = likeliestStep(steps);
-  if (probability < NOTABLE_PROBABILITY) return { text: `${span} ${without}.`, wet: false, unsure: false };
+  if (probability < BONE_DRY_PROBABILITY) {
+    return { text: pickVariant(`${seed}:bone:${cold}`, dryBonePhrases(span, without, cold)), wet: false, unsure: false };
+  }
+  if (probability < NOTABLE_PROBABILITY) {
+    return { text: pickVariant(`${seed}:clear:${cold}`, dryClearPhrases(span, without)), wet: false, unsure: false };
+  }
 
   const kind = stepKind(step);
   const verb = kind === 'rain' || kind === 'storm' ? null : START_VERBS[kind];
   if (probability < HOUR_LIMITS.likely) {
-    return { text: `${span} většinou ${without}, může ale krátce ${verb ?? 'sprchnout'}.`, wet: false, unsure: false };
+    const whenPart = words.part(step.time);
+    return { text: pickVariant(`${seed}:maybe:${kind}:${whenPart}`, dryMaybeShowerPhrases(span, without, verb, whenPart)), wet: false, unsure: false };
   }
-  const shower = verb ? `bude krátce ${verb}` : 'krátce sprchne';
-  return { text: `V příštích ${hoursAhead} hodinách nejspíš ${shower}, není ale jasné kdy.`, wet: true, unsure: true };
+  return { text: pickVariant(`${seed}:likely:${kind}:${cold}`, dryLikelyUnclearPhrases(hoursAhead, verb, cold)), wet: true, unsure: true };
 }
 
 /** Without a gauge it takes a confident step, or two wet ones in a row, to say that it rains right now. */
@@ -516,6 +558,7 @@ export function rainOutlook({
   if (hoursAhead < 2) return null;
 
   const words = clockWords(now, timeZone);
+  const baseSeed = `${dayKey(new Date(now), timeZone)}:${hoursAhead}`;
   const measured = currentRain?.state === 'raining';
   const raining =
     measured ||
@@ -530,28 +573,47 @@ export function rainOutlook({
     const start = measured ? capitalize(verb) : `${raining ? 'Nejspíš' : 'Právě teď možná'} ${verb}`;
     const rainingNow = { wet: true, unsure: !raining, nowMmPerHour: raining ? intensity : null, maybeNow: raining ? null : verb };
     const current = findSpells(steps).find((spell) => spell.start.getTime() <= now + HOUR_MS);
-    if (!current) return { text: `${start}, ale brzy by mělo přestat.`, ...rainingNow };
+    const nowSeed = `${baseSeed}:now:${kind}`;
+    if (!current) return { text: pickVariant(nowSeed, nowEndingSoonPhrases(start, kind)), ...rainingNow };
     const storm = kind !== 'storm' && spellKind(current.steps) === 'storm' ? STORM_LATER : '';
-    if (current.openEnded) return { text: `${start} a dalších ${hoursAhead} hodin to nejspíš nepřestane.${storm}`, ...rainingNow };
+    if (current.openEnded) {
+      return { text: `${pickVariant(nowSeed, nowOpenEndedPhrases(start, formatHoursSpan(hoursAhead, false), kind))}${storm}`, ...rainingNow };
+    }
     const rest = amountText(current, MIN_MM_FOR_OWN_SENTENCE);
-    return { text: `${start}, přestat by mělo ${words.around(current.end)}.${rest ? ` Ještě spadne ${rest}.` : ''}${storm}`, ...rainingNow };
+    return { text: `${pickVariant(nowSeed, nowWithEndPhrases(start, words.around(current.end), rest, kind))}${storm}`, ...rainingNow };
   }
 
   // Not raining, so whatever the step in progress promised did not come.
   const notNow = { nowMmPerHour: null, maybeNow: null };
   const ahead = steps.slice(1);
-  const [next, ...later] = findSpells(ahead);
+  const spells = findSpells(ahead);
+  const [next, ...later] = spells;
   const doubtful = next && isShort(next.steps[0]) ? undefined : ahead.find((step) => isShort(step) && step.hourMayBeWet);
   if (doubtful) {
     const covered = ahead.filter((step) => isShort(step) && step.time >= doubtful.time);
-    return { ...describeDoubt(covered, next, words), ...notNow, wet: true };
+    return { ...describeDoubt(covered, next, words, `${baseSeed}:doubt`), ...notNow, wet: true };
   }
-  if (!next) return { ...describeDry(steps, hoursAhead), ...notNow };
+  if (!next) return { ...describeDry(steps, hoursAhead, words, `${baseSeed}:dry`), ...notNow };
 
-  const first = isShort(next.steps[0]) ? describeStart(next, words) : describeSpell(next, words);
+  // Summarize 3+ separate spells instead of reporting only the first one.
+  if (spells.length >= 3 && !isShort(next.steps[0])) {
+    const kind = spellKind(spells.flatMap((spell) => spell.steps));
+    const totalMm = spells.reduce((sum, spell) => sum + spell.totalMm, 0);
+    const totalAmount = totalMm >= 1 && kind !== 'snow' ? `asi ${formatRainAmount(totalMm)}` : null;
+    const firstWhen = words.around(namedStart(next, now));
+    const nightSpells = spells.filter((spell) => dayPartLabel(hourOfDay(namedStart(spell, now), timeZone)) === 'v noci').length;
+    const isMostlyNight = nightSpells * 2 >= spells.length;
+    const unsure = spells.every((spell) => spell.probability != null && spell.probability < HOUR_LIMITS.likely);
+    const text = pickVariant(`${baseSeed}:multi:${kind}:${spells.length}`, intermittentShowersPhrases(firstWhen, totalAmount, kind, isMostlyNight));
+    return { text, unsure, ...notNow, wet: true };
+  }
+
+  const first = isShort(next.steps[0])
+    ? describeStart(next, words, `${baseSeed}:start`)
+    : describeSpell(next, words, `${baseSeed}:spell1`);
   const heavier = later.find((spell) => spell.totalMm >= 2 && spell.totalMm >= next.totalMm * 3);
   if (!heavier) return { ...first, ...notNow, wet: true };
-  const second = describeSpell(heavier, words);
+  const second = describeSpell(heavier, words, `${baseSeed}:spell2`);
   return { text: `${first.text} ${second.text}`, unsure: first.unsure && second.unsure, ...notNow, wet: true };
 }
 

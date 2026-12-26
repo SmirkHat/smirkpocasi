@@ -85,7 +85,9 @@ describe('applyNowcast', () => {
     const highest = Math.max(...shown.hours.map((hour) => hour.precipProb!))
     expect(highest).toBeCloseTo(chanceOfWholeHour(14))
     expect(highest).toBeGreaterThan(15)
-    expect(outlook.text).toMatch(/^Dalších \d+ hodin většinou bez deště, může ale krátce sprchnout\.$/)
+    expect(outlook.text).toMatch(/bez deště/i)
+    expect(outlook.text).toMatch(/dopoledne/)
+    expect(outlook.text).toMatch(/sprchn|přeháňk|pršet/)
   })
 
   it('does not call an hour dry that is wet every second time, though none of its steps is', () => {
@@ -100,7 +102,11 @@ describe('applyNowcast', () => {
     const models = day(9, 0)
     for (const index of [6, 7]) Object.assign(models.hours[index], { precipMm: 2, precipProb: 80 })
     const { outlook } = page(models, nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
-    expect(outlook).toMatchObject({ text: 'V příštích dvou hodinách může začít pršet. Slabý déšť zhruba od 14:00 do 16:00, asi 4 mm.', unsure: false })
+    expect(outlook.unsure).toBe(false)
+    expect(outlook.text).toMatch(/^V příštích dvou hodinách může začít pršet\. /)
+    expect(outlook.text).toContain('slabý déšť')
+    expect(outlook.text).toContain('14:00 do 16:00')
+    expect(outlook.text).toContain('asi 4 mm')
   })
 
   it('counts only the steps that are left of the hour in progress', () => {
