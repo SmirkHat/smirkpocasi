@@ -307,3 +307,32 @@ The app normalizes provider output and fills safe missing fields where the sourc
 | Weatherbit | Better saved for AQI scope; not a top forecast source in benchmark. |
 | Visual Crossing | Needs a key and its accuracy is unknown. Only its normalizer is kept, for `scripts/weather-source-test.js`. |
 | Meteomatics, Meteoblue, Oikolab, GribStream | Powerful but better suited for paid/server-side ingestion features. |
+
+### Survey findings (26 December 2026)
+
+Verified live against public endpoints and license terms:
+
+**Added:**
+- **Google WeatherNext 3** (`google_weathernext3_ensemble_mean` via Open-Meteo ensemble, 0.1° hourly to 15 d, CC BY 4.0) — orthogonal diffusion AI architecture.
+- **MeteoSwiss ICON-CH2 EPS** (`meteoswiss_icon_ch2_ensemble_mean` via Open-Meteo ensemble, 2 km / 120 h, CC BY 4.0) — bbox-gated to `lat <= 49.9, lon <= 17.3` (covers Brno/Plzeň/ČB/Alps, skips Praha/Ostrava).
+- **Sensor.Community** (`src/api/sensorcommunity.ts`, keyless, ODC-DbCL 1.0) — dense outdoor community measurements (trust 0.4).
+- **Open-Meteo CAMS pollen** (piggybacked in `src/api/aqi.ts`, zero extra quota) — shown only when active (`> 0`).
+- **NOAA SWPC Kp index** (`src/server/spaceWeather.ts`, keyless, US public domain) — shown only at `Kp >= 4`.
+- **EUMETView live Meteosat satellite clouds** (`mtg_fd:rgb_truecolour`, CC BY 4.0, CORS `*`) — opt-in toggle on fullscreen radar.
+
+**Candidate next step:**
+- **MeteoAlarm Atom / MeteoGate EDR** + **DWD CAP** (`opendata.dwd.de/weather/alerts/cap/`) — warnings for DE/SK/AT/PL border regions (Brightsky has no `/alerts`). Needs EMMA_ID / polygon lookup so warnings match the exact district.
+- **NDIC / ŘSD DATEX II** (`mobilitydata.rsd.cz`) — free Czech road weather contract (push receiver).
+
+**Verified dead, blocked, or unusable (do not re-evaluate):**
+- **HungaroMet / OMSZ (`odp.met.hu`)** — hard no-modification licence clause + northernmost station 146 km from CZ.
+- **ČHMÚ ArcGIS Hub** — 31 datasets are basin boundaries/wells/springs, no realtime meteorology.
+- **WIS2 SYNOP (`meteocore.app.meteo.fi`)** — 0 Czech WIGOS stations published.
+- **Blitzortung** — raw data restricted to detector operators and non-commercial use.
+- **APRS-IS / CWOP** — requires amateur callsign login; `aprs.fi` requires per-end-user keys.
+- **WAQI `demo` token** — silently ignores location and returns Shanghai data.
+- **EEA AirQuality** — HTTP 503 outage; **JRC PVGIS** — maintenance until 4 January.
+- **NASA GIBS `VIIRS_SNPP_CorrectedReflectance_TrueColor`** — stale (ended 2026-11-02); use `VIIRS_NOAA20_` / `MODIS_Aqua_` instead.
+- **Google Weather API** — Maps Platform ToS forbids non-Google basemaps (conflicts with OSM/CARTO).
+- **DWD GeoServer WMS radar** — 13–25 s per tile (server-cached backup only, not interactive).
+- **`geosphere_arome_austria`**, **`bom_access_*`**, **`kma_*`**, **`ecmwf_ifs01`** — retired or return nulls; **`metno_seamless`** is identical to `ecmwf_ifs`.

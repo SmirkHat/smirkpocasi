@@ -23,6 +23,7 @@ import { normalizeXweather } from '../api/normalizers/xweather'
 import { normalizeYr } from '../api/normalizers/yr'
 import { fetchBrightsky } from '../api/brightsky'
 import { fetchOpenSenseMap } from '../api/opensensemap'
+import { fetchSensorCommunity } from '../api/sensorcommunity'
 import { PROVIDERS } from '../config/providers'
 import { buildResult, locationInCoverage, OBSERVATION_SOURCE_IDS } from '../utils/consensusCore'
 import { OPEN_METEO_TIMEOUT_MS, openMeteoSlot } from './openMeteoLimit'
@@ -143,7 +144,9 @@ const NEVER_SENT: Record<string, string[]> = {
   arome: ['precipitation_probability', 'visibility', 'uv_index'],
   arpege: ['precipitation_probability', 'visibility', 'uv_index'],
   ecmwf_ifs_eps_mean: ['precipitation_probability', 'visibility', 'uv_index'],
+  weathernext3: ['precipitation_probability', 'wind_gusts_10m', 'visibility', 'uv_index'],
   claef: ['precipitation_probability', 'visibility', 'uv_index'],
+  icon_ch2_eps_mean: ['precipitation_probability', 'visibility', 'uv_index'],
   knmi_harmonie: ['precipitation_probability', 'pressure_msl', 'uv_index'],
   dmi_harmonie: ['precipitation_probability', 'uv_index'],
 }
@@ -280,11 +283,12 @@ async function fetchOneProvider(provider: (typeof PROVIDERS)[number], location: 
   if (!locationInCoverage(provider, location)) return NO_COVERAGE
   if (isOpenMeteoModel(provider)) return fetchOpenMeteoProvider(provider, location)
 
-  const controller = provider.id === 'opensensemap' ? new AbortController() : null
+  const controller = provider.id === 'opensensemap' || provider.id === 'sensorcommunity' ? new AbortController() : null
   const run = async () => {
     const downloaded = (value: any) => value && { ...value, fetchedAt: value.fetchedAt ?? new Date().toISOString() }
     if (provider.id === 'brightsky') return downloaded(await fetchBrightsky(location))
     if (provider.id === 'opensensemap') return downloaded(await fetchOpenSenseMap(location, { signal: controller?.signal }))
+    if (provider.id === 'sensorcommunity') return downloaded(await fetchSensorCommunity(location, { signal: controller?.signal }))
 
     const wired = PROXY_PROVIDERS[provider.id]
     if (!wired) throw new Error(`No server fetch for ${provider.id}`)

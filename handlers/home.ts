@@ -17,6 +17,7 @@ import { radarRainAhead, radarRainAheadAtHand } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
 import { mountainFiles, mountainFilesAtHand, mountainReport } from '../src/server/mountains'
+import { currentSpaceWeather, spaceWeatherAtHand } from '../src/server/spaceWeather'
 import { writtenForecastAt } from '../src/server/writtenForecast'
 import { compactHomeBundle } from '../src/utils/compactHome'
 import { newestDownloadAt } from '../src/utils/consensusCore'
@@ -201,6 +202,7 @@ export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
     no2: round(blendNumber(chmi.no2, model.no2, chmiWeight), 1),
     o3: round(blendNumber(chmi.o3, model.o3, chmiWeight), 1),
     so2: round(blendNumber(chmi.so2, model.so2, chmiWeight), 1),
+    pollen: openPayload?.pollen ?? null,
     updatedAt: openPayload?.updatedAt || owmPayload?.updatedAt || chmiPayload?.updatedAt || null,
     attribution: sources.length ? `Data: ${sources.join(' + ')}` : null,
     nearestKm: nearestKm != null ? round(nearestKm, 1) : null,
@@ -301,6 +303,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
         normalMaxima: normalMaximaAt(lat, lon, latestWeather?.elevation),
         yesterday: null,
         river: null,
+        spaceWeather: spaceWeatherAtHand(),
         partial: true,
         sideSourceFailed: false,
         stationsMissing: earlyConsensus.stationsMissing,
@@ -317,7 +320,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     return result
   })
 
-  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, river] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, river, spaceWeather] = await Promise.all([
     weatherPromise,
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, {
@@ -341,6 +344,8 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     writtenForecastAt(lat, lon, patient ? UPSTREAM_TIMEOUT_MS : OPTIONAL_BUDGET_MS),
     // It adds one line on a few days a year, so neither its delay nor its failure counts as a missing source.
     isCzech ? withTimeout(floodForecastNearby(lat, lon), OPTIONAL_BUDGET_MS, 'Rivers').catch(() => null) : null,
+    // Global bonus feed (only rendered at Kp >= 4), so never slows down or invalidates the bundle.
+    withTimeout(currentSpaceWeather(), OPTIONAL_BUDGET_MS, 'SWPC').catch(() => null),
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
@@ -363,6 +368,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     normalMaxima: normalMaximaAt(lat, lon, weather?.elevation),
     yesterday: await yesterdayNear({ lat, lon, elevation: numberOrNull(weather?.elevation) }),
     river,
+    spaceWeather,
     partial: sideSourceLate || consensus.partial,
     sideSourceFailed,
     stationsMissing: consensus.stationsMissing,

@@ -30,6 +30,7 @@ import { icons } from './WeatherIcons';
 
 const observationSourceIds = new Set([
   'opensensemap',
+  'sensorcommunity',
   'chmi',
   'aviation',
   'brightsky',

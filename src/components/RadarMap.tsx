@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconBoltFilled, IconMapPinFilled, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@/components/ui/icons';
-import { CircleMarker, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { IconBoltFilled, IconCloudFilled, IconMapPinFilled, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@/components/ui/icons';
+import { CircleMarker, MapContainer, Pane, TileLayer, Tooltip, WMSTileLayer, useMap } from 'react-leaflet';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Tabs, TabsList, TabsTab } from '@/components/ui/tabs';
@@ -291,6 +291,7 @@ export default function RadarMap({ location, fullscreen = false }) {
 
   const [lightningOn, setLightningOn] = useState(rememberedLightning);
   const [lightningAsked, setLightningAsked] = useState(false);
+  const [cloudsOn, setCloudsOn] = useState(false);
   const hasLightningPicture = isInLightningArea({ lat, lon });
   // After the radar itself: the flashes explain its picture and must not delay it.
   const { lightning, isMissing } = useLightning(
@@ -364,18 +365,32 @@ export default function RadarMap({ location, fullscreen = false }) {
           ))}
         </TabsList>
       </Tabs>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xl"
-        className="min-w-0 shrink border border-border bg-background px-3 text-base"
-        onClick={openLocationPicker}
-        aria-haspopup="dialog"
-        aria-label={`Změnit místo: ${placeName}`}
-      >
-        <IconMapPinFilled aria-hidden="true" />
-        <span className="truncate">{placeName}</span>
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button
+          type="button"
+          variant={cloudsOn ? 'default' : 'ghost'}
+          size="xl"
+          className={cn('shrink-0 border px-3 text-sm', cloudsOn ? 'border-primary' : 'border-border bg-background')}
+          onClick={() => setCloudsOn((value) => !value)}
+          aria-pressed={cloudsOn}
+          title="Živá oblačnost z družice Meteosat (EUMETSAT, CC BY 4.0)"
+        >
+          <IconCloudFilled aria-hidden="true" />
+          <span className="max-sm:sr-only">Satelit</span>
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xl"
+          className="min-w-0 shrink border border-border bg-background px-3 text-base"
+          onClick={openLocationPicker}
+          aria-haspopup="dialog"
+          aria-label={`Změnit místo: ${placeName}`}
+        >
+          <IconMapPinFilled aria-hidden="true" />
+          <span className="truncate">{placeName}</span>
+        </Button>
+      </div>
     </div>
   );
 
@@ -407,6 +422,18 @@ export default function RadarMap({ location, fullscreen = false }) {
           maxNativeZoom={BASEMAP.maxNativeZoom}
           maxZoom={MAP_MAX_ZOOM}
         />
+        {fullscreen && cloudsOn ? (
+          <Pane name="satellite-clouds" style={{ zIndex: 350, pointerEvents: 'none' }}>
+            <WMSTileLayer
+              url="https://view.eumetsat.int/geoserver/wms"
+              layers="mtg_fd:rgb_truecolour"
+              format="image/png"
+              transparent
+              opacity={0.45}
+              pane="satellite-clouds"
+            />
+          </Pane>
+        ) : null}
         <RadarPicture
           frames={frames}
           index={index}
@@ -534,7 +561,9 @@ export default function RadarMap({ location, fullscreen = false }) {
             ) : null}
           </RadarLegend>
         ) : null}
-        {lightning && (lightning.pictures.length || lightningAsked) ? <LightningCredit newestMs={lightning.newestMs} /> : null}
+        {(lightning && (lightning.pictures.length || lightningAsked)) || (fullscreen && cloudsOn) ? (
+          <LightningCredit newestMs={lightning?.newestMs ?? now} />
+        ) : null}
       </div>
     </div>
   );

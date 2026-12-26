@@ -36,6 +36,7 @@ export function homeFields(bundle) {
     normalMaxima: bundle?.normalMaxima ?? null,
     yesterday: bundle?.yesterday ?? null,
     river: bundle?.river ?? null,
+    spaceWeather: bundle?.spaceWeather ?? null,
     updatedAt: (bundle?.updatedAt ?? null) as string | null,
     clientMeta: bundle?.clientMeta ?? null,
   }

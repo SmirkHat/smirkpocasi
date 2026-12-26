@@ -203,6 +203,16 @@ export const PROVIDERS = [
     model: 'ecmwf_ifs025_ensemble_mean'
   },
   {
+    // Orthogonal diffusion AI architecture (0.1° hourly to 15 d) — complements physics & GNN/AIFS models.
+    id: 'weathernext3',
+    name: 'Google WeatherNext 3',
+    type: 'Ensemble mean',
+    enabled: true,
+    weight: 2,
+    model: 'google_weathernext3_ensemble_mean',
+    attribution: 'Google DeepMind WeatherNext 3 přes Open-Meteo (CC BY 4.0)'
+  },
+  {
     id: 'claef',
     name: 'GeoSphere C-LAEF',
     enabled: true,
@@ -211,6 +221,17 @@ export const PROVIDERS = [
     model: 'geosphere_claef_austria',
     attribution: 'GeoSphere Austria přes Open-Meteo (CC BY 4.0)',
     coverage: { latMin: 43.1, latMax: 51.4, lonMin: 5.1, lonMax: 22.5 }
+  },
+  {
+    // 2 km / 120 h Alpine/Central European ensemble; northern edge ~49.9°N (covers Brno/Plzeň/ČB, skips Praha/Ostrava).
+    id: 'icon_ch2_eps_mean',
+    name: 'MeteoSwiss ICON-CH2 EPS',
+    type: 'Ensemble mean',
+    enabled: true,
+    weight: 2,
+    model: 'meteoswiss_icon_ch2_ensemble_mean',
+    attribution: 'MeteoSwiss přes Open-Meteo (CC BY 4.0)',
+    coverage: { latMin: 43.1, latMax: 49.9, lonMin: 5.1, lonMax: 17.3 }
   },
   {
     // Harmonie stops at about 60 h. The *_seamless variants carry on as a copy of ECMWF IFS, so they would count it twice.
@@ -339,6 +360,15 @@ export const PROVIDERS = [
     enabled: true,
     weight: 0,
     url: 'https://opensensemap.org/'
+  },
+  {
+    id: 'sensorcommunity',
+    name: 'Sensor.Community',
+    type: 'Kontrolní data',
+    attribution: 'Sensor.Community (ODC-DbCL 1.0)',
+    enabled: true,
+    weight: 0,
+    url: 'https://sensor.community/'
   },
   {
     id: 'inpocasi',

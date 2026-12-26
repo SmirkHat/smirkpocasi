@@ -105,14 +105,35 @@ function Detail({
   );
 }
 
+const POLLEN_LABELS: Record<string, string> = {
+  alder_pollen: 'olše',
+  birch_pollen: 'bříza',
+  grass_pollen: 'trávy',
+  mugwort_pollen: 'pelyněk',
+  olive_pollen: 'oliva',
+  ragweed_pollen: 'ambrózie',
+};
+
+function formatPollen(pollen: Record<string, number> | null | undefined) {
+  if (!pollen) return null;
+  const active = Object.entries(pollen)
+    .filter(([, value]) => Number.isFinite(value) && value > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([key, value]) => `${POLLEN_LABELS[key] ?? key} ${Math.round(value)}`);
+  return active.length ? `Pyl: ${active.join(', ')} zrn/m³` : null;
+}
+
 function AirQualityDetail({ aqi }) {
   // The word is the class ČHMÚ reports. The number is ours: that class placed on the European scale and
   // averaged with the CAMS model, so it must not be called the European index itself.
   const label = aqi.label ?? europeanAqiLabel(aqi.aqi) ?? '—';
+  const pollenText = formatPollen(aqi.pollen);
   const readings = [
     aqi.pm25 == null ? null : `PM2,5 ${formatDecimal(aqi.pm25)} µg/m³`,
     aqi.pm10 == null ? null : `PM10 ${formatDecimal(aqi.pm10)} µg/m³`,
     aqi.aqi == null ? null : `náš odhad na evropské stupnici EAQI ${aqi.aqi}`,
+    pollenText,
   ].filter(Boolean);
 
   return (
@@ -129,6 +150,25 @@ function AirQualityDetail({ aqi }) {
   );
 }
 
+function SpaceWeatherDetail({ spaceWeather }: { spaceWeather: { kp: number; observedAt?: string } }) {
+  const note =
+    spaceWeather.kp >= 6
+      ? 'Silná geomagnetická bouře — možná viditelná polární záře i v Česku'
+      : spaceWeather.kp >= 5
+        ? 'Geomagnetická bouře — šance na polární záři na severním obzoru'
+        : 'Zvýšená geomagnetická aktivita';
+  return (
+    <Detail
+      className="col-span-full border-t border-border pt-4"
+      label="Polární záře"
+      value={`Kp ${formatDecimal(spaceWeather.kp)}`}
+      note={note}
+    >
+      <span className="block text-xs text-muted-foreground">NOAA SWPC</span>
+    </Detail>
+  );
+}
+
 const GRID_CLASS = 'grid grid-cols-2 gap-4 sm:grid-cols-4';
 
 /** Everything measured or computed for this moment that the hero does not already say. */
@@ -140,6 +180,7 @@ export default function CurrentDetails({
   rainToday = null,
   rainLastDay = null,
   aqi = null,
+  spaceWeather = null,
   fieldSources = null,
   sunrise = null,
   sunset = null,
@@ -153,6 +194,7 @@ export default function CurrentDetails({
   rainToday?: DayRain | null
   rainLastDay?: Fallen | null
   aqi?: any
+  spaceWeather?: { kp: number; observedAt?: string } | null
   fieldSources?: FieldSourcesMap
   sunrise?: number | null
   sunset?: number | null
@@ -256,6 +298,7 @@ export default function CurrentDetails({
             </Detail>
           ) : null}
           {aqi ? <AirQualityDetail aqi={aqi} /> : null}
+          {spaceWeather && spaceWeather.kp >= 4 ? <SpaceWeatherDetail spaceWeather={spaceWeather} /> : null}
         </dl>
       </CardPanel>
     </Card>

@@ -153,6 +153,7 @@ function Weather({ location }: { location: any }) {
                 rainToday={hasDetails ? dayRainTotal(view.days[0], now) : null}
                 rainLastDay={fallenInLastHours(home.fallenRain, now)}
                 aqi={hasDetails ? home.aqi : null}
+                spaceWeather={hasDetails ? home.spaceWeather : null}
                 fieldSources={fieldSources}
                 sunrise={view.sunrise}
                 sunset={view.sunset}

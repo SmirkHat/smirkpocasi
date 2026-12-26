@@ -45,6 +45,7 @@ const FIELDS = [
 ];
 export const OBSERVATION_SOURCE_IDS = new Set([
   'opensensemap',
+  'sensorcommunity',
   'chmi',
   'aviation',
   'brightsky',
@@ -59,7 +60,7 @@ export const OBSERVATION_SOURCE_IDS = new Set([
  * How much a reading counts next to one from ČHMÚ. Polish ones are 40 to 60 minutes old: at 116 hidden Czech stations
  * three of them cut the error by 1.2 % at half weight and by 0.8 % at full weight.
  */
-const STATION_TRUST = { imgw: 0.5, opensensemap: 0.4, inpocasi: 0.4, netatmo: 0.4, wunderground: 0.4 };
+const STATION_TRUST = { imgw: 0.5, opensensemap: 0.4, sensorcommunity: 0.4, inpocasi: 0.4, netatmo: 0.4, wunderground: 0.4 };
 /** Networks that send several stations at once. */
 const NETWORK_NAMES = { chmi: 'ČHMÚ', imgw: 'IMGW' };
 const OBSERVATION_BLEND_FIELDS = ['temperature', 'dewPoint'];
