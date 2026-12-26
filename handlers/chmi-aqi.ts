@@ -38,8 +38,20 @@ export function airQualityClass(id) {
   return AIR_QUALITY_CLASSES[id] ?? { label: 'Neúplná data', level: null, aqi: null };
 }
 
-async function loadStations(_previous, signal) {
-  const response = await fetch(META_URL, { signal });
+let stationsValidator: { etag: string | null; lastModified: string | null } = { etag: null, lastModified: null };
+let measurementsValidator: { etag: string | null; lastModified: string | null } = { etag: null, lastModified: null };
+
+function validatorHeaders(previous, validator) {
+  const headers: Record<string, string> = {};
+  if (!previous) return headers;
+  if (validator.etag) headers['If-None-Match'] = validator.etag;
+  if (validator.lastModified) headers['If-Modified-Since'] = validator.lastModified;
+  return headers;
+}
+
+async function loadStations(previous, signal) {
+  const response = await fetch(META_URL, { headers: validatorHeaders(previous, stationsValidator), signal });
+  if (previous && response.status === 304) return previous;
   if (!response.ok) throw new Error('AQI metadata fetch failed');
   const json = await response.json();
   const localities = json.data?.Localities || [];
@@ -69,11 +81,13 @@ async function loadStations(_previous, signal) {
   }
 
   if (!stations.length) throw new Error('AQI metadata are empty');
+  stationsValidator = { etag: response.headers.get('ETag'), lastModified: response.headers.get('Last-Modified') };
   return stations;
 }
 
-async function loadMeasurements(_previous, signal) {
-  const response = await fetch(DATA_URL, { cache: 'no-store', signal });
+async function loadMeasurements(previous, signal) {
+  const response = await fetch(DATA_URL, { cache: 'no-store', headers: validatorHeaders(previous, measurementsValidator), signal });
+  if (previous && response.status === 304) return previous;
   if (!response.ok) throw new Error('AQI data fetch failed');
   const text = await response.text();
   const rows = new Map();
@@ -94,6 +108,7 @@ async function loadMeasurements(_previous, signal) {
   }
 
   if (!rows.size) throw new Error('AQI data are empty or out of date');
+  measurementsValidator = { etag: response.headers.get('ETag'), lastModified: response.headers.get('Last-Modified') };
   return rows;
 }
 

@@ -1,4 +1,4 @@
-import { HiBolt } from 'react-icons/hi2'
+import { IconBoltFilled } from '@tabler/icons-react'
 import { cn } from '@/lib/utils'
 import { LIGHTNING_PICTURE_MS, type Lightning } from '../config/lightning'
 import { formatTime } from '../utils/formatters'
@@ -48,7 +48,7 @@ export function LightningLegend(props: Props) {
       className="flex min-h-6 w-44 items-center justify-end gap-1 rounded-sm text-right outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       onClick={onToggle}
     >
-      <HiBolt aria-hidden="true" className={cn('size-3.5 shrink-0', isOn && 'text-white')} />
+      <IconBoltFilled aria-hidden="true" className={cn('size-3.5 shrink-0', isOn && 'text-white')} />
       {isOn ? legendWords(props) : 'zobrazit blesky'}
     </button>
   )

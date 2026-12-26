@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowUp } from 'lucide-react';
+import { IconArrowBigUpFilled } from '@tabler/icons-react';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
@@ -187,7 +187,7 @@ export default function CurrentDetails({
               <>
                 {formatWind(windSpeed)}
                 {wind ? (
-                  <ArrowUp className="mb-0.5 ml-1.5 inline size-4.5 text-primary transition-transform duration-(--t-slow) ease-(--ease-out)" strokeWidth={2.5} style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
+                  <IconArrowBigUpFilled className="mb-0.5 ml-1.5 inline size-4.5 text-primary transition-transform duration-(--t-slow) ease-(--ease-out)" style={{ transform: `rotate(${wind.downwind}deg)` }} aria-hidden="true" />
                 ) : null}
               </>
             }

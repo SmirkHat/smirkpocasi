@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Home, Radar, RefreshCw } from 'lucide-react'
+import { IconHomeFilled, IconRadarFilled, IconRefresh } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { claimAutomaticRecovery } from '@/lib/recovery'
 import { cn } from '@/lib/utils'
@@ -75,13 +75,13 @@ export function NotFoundScreen() {
         description="Tahle adresa v SmirkPočasí neexistuje. Možná je v ní překlep, nebo stránka zmizela v mlze."
         primary={
           <Button render={<Link to="/" />}>
-            <Home aria-hidden="true" />
+            <IconHomeFilled aria-hidden="true" />
             Domů na počasí
           </Button>
         }
         secondary={
           <Button render={<Link to="/radar" />} variant="outline">
-            <Radar aria-hidden="true" />
+            <IconRadarFilled aria-hidden="true" />
             Radar
           </Button>
         }
@@ -121,7 +121,7 @@ export function RouteErrorScreen({
         detail={import.meta.env.DEV ? failure.message : null}
         primary={
           <Button type="button" onClick={() => void hardRecoverApp('retry')}>
-            <RefreshCw aria-hidden="true" />
+            <IconRefresh stroke={2.25} aria-hidden="true" />
             Obnovit a vyčistit
           </Button>
         }
@@ -129,12 +129,12 @@ export function RouteErrorScreen({
           <>
             {onRetry && !staleChunk ? (
               <Button type="button" variant="outline" onClick={onRetry}>
-                <RefreshCw aria-hidden="true" />
+                <IconRefresh stroke={2.25} aria-hidden="true" />
                 Zkusit znovu
               </Button>
             ) : null}
             <Button render={<Link to="/" />} variant="outline">
-              <Home aria-hidden="true" />
+              <IconHomeFilled aria-hidden="true" />
               Domů
             </Button>
           </>
@@ -175,14 +175,14 @@ export function CrashScreen({ error }: { error: Error }) {
           detail={error.message}
           primary={
             <Button type="button" onClick={() => void hardRecoverApp('crash')}>
-              <RefreshCw aria-hidden="true" />
+              <IconRefresh stroke={2.25} aria-hidden="true" />
               Obnovit a vyčistit
             </Button>
           }
           secondary={
             <>
               <Button render={<a href="/" />} variant="outline">
-                <Home aria-hidden="true" />
+                <IconHomeFilled aria-hidden="true" />
                 Domů
               </Button>
               <Button render={<a href="/clear-sw.html" />} variant="ghost">

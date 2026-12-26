@@ -1,6 +1,6 @@
 import weatherHandler from './weather'
-import warningsHandler from './warnings'
-import chmiAqiHandler, { airQualityClass } from './chmi-aqi'
+import warningsHandler, { warningsAtHand } from './warnings'
+import chmiAqiHandler, { airQualityAtHand, airQualityClass } from './chmi-aqi'
 import { inCzechia, parseCoordinates, usesPragueTime } from './coordinates'
 import { locateVisitor } from './geo'
 import { floodForecastNearby } from './hydro'
@@ -13,10 +13,10 @@ import { buildServerConsensus, withTimeout } from '../src/server/fetchProvidersS
 import { fallenRainAt } from '../src/server/fallenRain'
 import { rememberElevation } from '../src/server/placeElevation'
 import { weatherArrival, weatherAtHand } from '../src/server/quickHome'
-import { radarRainAhead } from '../src/server/radarRain'
+import { radarRainAhead, radarRainAheadAtHand } from '../src/server/radarRain'
 import { runLegacyHandler, runLegacyJson } from '../src/server/runLegacyHandler'
 import { expiresAfter, sharedRun, untilNextOpenMeteoStep } from '../src/server/sharedRuns'
-import { mountainFiles, mountainReport } from '../src/server/mountains'
+import { mountainFiles, mountainFilesAtHand, mountainReport } from '../src/server/mountains'
 import { writtenForecastAt } from '../src/server/writtenForecast'
 import { compactHomeBundle } from '../src/utils/compactHome'
 import { newestDownloadAt } from '../src/utils/consensusCore'
@@ -257,7 +257,7 @@ function openWeatherMapPollution(location, query) {
   return sharedRun('owm-pollution', location, run, expiresAfter(AIR_QUALITY_CACHE_MS))
 }
 
-async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {}) {
+async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore = undefined }: { patient?: boolean; waitedMs?: number; onCore?: (payload: any) => void } = {}) {
   const startedAt = Date.now()
   const location = { lat, lon }
   const query = { lat: String(lat), lon: String(lon) }
@@ -276,11 +276,60 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0 } = {})
     })
   }
   const isCzech = inCzechia(lat, lon)
+  let latestWeather: any = null
+  let earlyConsensus: any = null
+  let coreSent = false
+  const tryEmitCore = () => {
+    if (!onCore || coreSent || !earlyConsensus) return
+    if (!latestWeather && !usesPragueTime(lat, lon)) return
+    if (!Number.isFinite(earlyConsensus.consensus?.temperature)) return
+    coreSent = true
+    const warningsNow = isCzech ? warningsAtHand(lat, lon) : null
+    const aqiNow = isCzech ? airQualityAtHand(lat, lon) : null
+    onCore(
+      compactHomeBundle({
+        weather: latestWeather,
+        warnings: warningsNow?.warnings ?? [],
+        warningsAttribution: warningsNow?.attribution ?? null,
+        warningsMissing: isCzech && !warningsNow,
+        aqi: aqiNow && aggregateAqi(aqiNow, null, null),
+        consensus: earlyConsensus,
+        radarRain: radarRainAheadAtHand(lat, lon),
+        fallenRain: null,
+        mountains: isCzech ? mountainReport(mountainFilesAtHand(Date.now()), { lat, lon, elevation: latestWeather?.elevation }, earlyConsensus.consensus) : null,
+        writtenForecast: null,
+        normalMaxima: normalMaximaAt(lat, lon, latestWeather?.elevation),
+        yesterday: null,
+        river: null,
+        partial: true,
+        sideSourceFailed: false,
+        stationsMissing: earlyConsensus.stationsMissing,
+        requestLat: lat,
+        requestLon: lon,
+        updatedAt: new Date(dataTime(startedAt, earlyConsensus, latestWeather)).toISOString(),
+      }),
+    )
+  }
+
+  const weatherPromise = optional(openMeteoBaseline(location, query), 'Weather').then((result) => {
+    latestWeather = result
+    tryEmitCore()
+    return result
+  })
 
   const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, river] = await Promise.all([
-    optional(openMeteoBaseline(location, query), 'Weather'),
+    weatherPromise,
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
-    buildServerConsensus(location, { patient, waitedMs }),
+    buildServerConsensus(location, {
+      patient,
+      waitedMs,
+      onEarlyConsensus: onCore
+        ? (result) => {
+            earlyConsensus = result
+            tryEmitCore()
+          }
+        : undefined,
+    }),
     isCzech ? optional(chmiAirQuality(query), 'ČHMÚ AQI') : null,
     optional(camsAirQuality(location), 'CAMS AQI'),
     optional(openWeatherMapPollution(location, query), 'OWM pollution'),
@@ -501,6 +550,45 @@ async function answerQuickly(req, res) {
   res.setHeader('Cache-Control', isLocated ? 'private, no-store' : cacheControl)
   res.setHeader('X-Home-Cache', state)
   return res.status(200).json(found ? { ...body, place: found } : body)
+}
+
+/**
+ * Progressive SSE builder for `/api/home/stream`:
+ * 1) `quick` immediately from RAM (~1–15 ms)
+ * 2) `core` the moment 8 forecast models + ČHMÚ arrive (~250–400 ms on cold cities)
+ * 3) `full` once every source settles (cached for subsequent visitors)
+ */
+export async function streamHomeBundle(
+  lat: number,
+  lon: number,
+  emit: (event: 'quick' | 'core' | 'full', data: any, cacheState: string) => void,
+) {
+  const key = cacheKey(lat, lon)
+  const cached = cache.get(key)
+  const cacheAge = cached ? ageOf(cached.at) : Number.POSITIVE_INFINITY
+  if (cached && cacheAge < freshFor(cached.payload)) {
+    emit('full', compactView(cached.payload), 'HIT')
+    return
+  }
+
+  const quick = await findQuickAnswer({ lat, lon })
+  if (quick.body?.consensus) emit('quick', quick.body, quick.state)
+
+  if (cached && cacheAge < usableFor(cached.payload)) {
+    completeInBackground(key, lat, lon)
+    emit('full', { ...compactView(cached.payload), stale: true }, 'STALE')
+    return
+  }
+
+  const payload = await startOnce(inFlight, key, () =>
+    buildHomeBundle(lat, lon, {
+      onCore: (core) => emit('core', core, 'CORE'),
+    }),
+  )
+  const isStale = holdsOldData(payload)
+  const body = compactView(payload)
+  emit('full', isStale ? { ...body, stale: true } : body, payload.partial ? 'PARTIAL' : 'MISS')
+  if (payload.partial) completeInBackground(key, lat, lon)
 }
 
 export default async function handler(req, res) {

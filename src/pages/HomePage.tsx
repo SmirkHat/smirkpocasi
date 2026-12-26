@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useMemo } from 'react'
-import { Maximize2 } from 'lucide-react'
+import { IconArrowsMaximize } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import earlyPageScript from 'virtual:early-page'
 import { Button } from '@/components/ui/button'
@@ -22,7 +22,6 @@ import { EARLY_PAGE_ID } from '../early/earlyPageId'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
-import { usePlaceImage } from '../hooks/usePlaceImage'
 import { useShowFieldSources } from '../hooks/useShowFieldSources'
 import { useSkyColors } from '../hooks/useSkyColors'
 import { useUiStore } from '../store/uiStore'
@@ -48,7 +47,7 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
         <CardTitle render={<h2 />}>Radar</CardTitle>
         <CardAction>
           <Button render={<Link to="/radar" />} variant="ghost" size="sm" className="-my-2 -mr-2">
-            <Maximize2 aria-hidden="true" />
+            <IconArrowsMaximize stroke={2.25} aria-hidden="true" />
             Otevřít
           </Button>
         </CardAction>
@@ -80,7 +79,6 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
 function Weather({ location }: { location: any }) {
   const { enabled: showFieldSources, setEnabled: setShowFieldSources } = useShowFieldSources()
   const { stage, error, refresh, ...home } = useHomeBundle(location, { withSources: showFieldSources })
-  const photo = usePlaceImage(location)
   const now = useNow()
   const locating = useWeatherStore((state) => state.locating)
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
@@ -123,7 +121,6 @@ function Weather({ location }: { location: any }) {
         onPickPlace={openLocationPicker}
         onRetry={refresh}
         error={error}
-        photo={photo}
         temperatureSources={fieldSources?.temperature}
         feelsLikeSources={view.feelsLike == null ? null : fieldSources?.apparentTemperature}
       />

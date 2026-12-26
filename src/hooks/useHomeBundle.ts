@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { apiUrl } from '@/lib/apiBase'
 import { prefetchFirst, prefetchHome, takePrefetched } from '@/lib/headPrefetch'
 import { earlyAnswer, firstAnswerUrl, homeUrl } from '@/lib/homeRequests'
 import { saveOrForget } from '@/lib/saveOrForget'
@@ -85,6 +86,77 @@ async function requestHome(url, signal) {
   const started = takePrefetched('home', url)
   const prefetched = started && (await untilAborted(started.catch(() => null), signal))
   return prefetched?.ok ? prefetched : fetch(url, { signal })
+}
+
+function homeStreamUrl(location) {
+  return apiUrl(`/api/home/stream?lat=${encodeURIComponent(location.lat)}&lon=${encodeURIComponent(location.lon)}`)
+}
+
+/**
+ * Reads Server-Sent Events (`quick` -> `core` -> `full`) from `/api/home/stream`.
+ * Returns `true` if a `full` payload arrived, `false` if the caller should fall back to standard JSON.
+ */
+async function streamHomeEvents(
+  location,
+  signal: AbortSignal,
+  onStage: (event: 'quick' | 'core' | 'full', payload: any) => void,
+) {
+  const response = await fetch(homeStreamUrl(location), {
+    signal,
+    headers: { Accept: 'text/event-stream' },
+  })
+  if (!response.ok || !response.body || !response.headers.get('content-type')?.includes('text/event-stream')) {
+    return false
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let gotFull = false
+  let gotFailure = false
+
+  while (!signal.aborted) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary !== -1) {
+      const frame = buffer.slice(0, boundary)
+      buffer = buffer.slice(boundary + 2)
+      boundary = buffer.indexOf('\n\n')
+
+      let eventName = ''
+      let dataLine = ''
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('event:')) eventName = line.slice(6).trim()
+        else if (line.startsWith('data:')) dataLine += line.slice(5).trim()
+      }
+      if (!dataLine) continue
+
+      let payload: any
+      try {
+        payload = JSON.parse(dataLine)
+      } catch {
+        continue
+      }
+
+      if (eventName === 'failure') {
+        gotFailure = true
+        break
+      }
+      if (eventName === 'quick' || eventName === 'core' || eventName === 'full') {
+        if (eventName === 'full') gotFull = true
+        if (payload?.consensus) {
+          onStage(eventName, withClientMeta(payload, response.headers))
+        }
+      }
+    }
+    if (gotFailure) break
+  }
+
+  if (gotFailure && !gotFull) return false
+  return gotFull
 }
 
 async function fetchHomeBundle(location, { withSources, isFollowUp }, signal) {
@@ -184,10 +256,43 @@ export function useHomeBundle(location, { withSources = false } = {}) {
       controller.abort()
     }, REQUEST_TIMEOUT_MS)
 
-    return fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
-      .then((payload) => {
-        if (!controller.signal.aborted) accept(targetKey, payload, isFollowUp)
-      })
+    const canStream = !isFollowUp && !withSources && typeof ReadableStream !== 'undefined'
+
+    const runRequest = async () => {
+      const prefetched = takePrefetched('home', homeUrl(target, withSources))
+      if (prefetched) {
+        const response = await untilAborted(prefetched.catch(() => null), controller.signal)
+        if (response?.ok) {
+          const payload = await untilAborted(response.json(), controller.signal)
+          if (!controller.signal.aborted) accept(targetKey, withClientMeta(payload, response.headers), isFollowUp)
+          return
+        }
+      }
+
+      if (canStream) {
+        try {
+          const finished = await streamHomeEvents(target, controller.signal, (event, payload) => {
+            if (controller.signal.aborted) return
+            if (event === 'full') {
+              accept(targetKey, payload, false)
+            } else {
+              // Intermediate `quick` / `core` frames paint immediately without persisting partial data as final.
+              setState((prev) => {
+                if (prev.key === targetKey && prev.bundle && !prev.bundle.quick && event === 'quick') return prev
+                return { key: targetKey, bundle: payload, loading: true, error: null }
+              })
+            }
+          })
+          if (finished || controller.signal.aborted) return
+        } catch {
+          if (controller.signal.aborted) return
+        }
+      }
+      const payload = await fetchHomeBundle(target, { withSources, isFollowUp }, controller.signal)
+      if (!controller.signal.aborted) accept(targetKey, payload, isFollowUp)
+    }
+
+    return runRequest()
       .catch((fetchError) => {
         // The name of the error says nothing: browsers disagree on what an aborted request rejects with.
         if (requestRef.current !== controller) return

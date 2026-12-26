@@ -1,15 +1,25 @@
-import { CarFront, ChevronDown, MountainSnow, Snowflake, Sprout, Sun, Thermometer, Waves, type LucideIcon } from 'lucide-react'
+import {
+  IconCarFilled,
+  IconChevronDownFilled,
+  IconMountainFilled,
+  IconRipple,
+  IconSeedlingFilled,
+  IconSnowflake,
+  IconSunFilled,
+  IconTemperatureFilled,
+} from '@tabler/icons-react'
+import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 import type { QuietDetails, QuietLine } from '../utils/quietLines'
 
-const ICONS: Record<QuietLine['kind'], LucideIcon> = {
-  river: Waves,
-  avalanche: MountainSnow,
-  plants: Sprout,
-  windscreen: CarFront,
-  inversion: Sun,
-  snow: Snowflake,
-  season: Thermometer,
+const ICONS: Record<QuietLine['kind'], ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>> = {
+  river: IconRipple,
+  avalanche: IconMountainFilled,
+  plants: IconSeedlingFilled,
+  windscreen: IconCarFilled,
+  inversion: IconSunFilled,
+  snow: IconSnowflake,
+  season: IconTemperatureFilled,
 }
 const LINE_CLASS = 'flex items-center gap-2.5 leading-snug text-pretty'
 
@@ -48,7 +58,7 @@ function Line({ kind, text, details }: QuietLine) {
         <summary className={cn(LINE_CLASS, 'press-row min-h-11 list-none hover:no-underline [&::-webkit-details-marker]:hidden')}>
           {icon}
           <span className="min-w-0">{text}</span>
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) group-open:rotate-180" aria-hidden="true" />
+          <IconChevronDownFilled className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) group-open:rotate-180" aria-hidden="true" />
         </summary>
         <Details {...details} />
       </details>

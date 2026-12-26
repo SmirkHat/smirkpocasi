@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { HiChevronDown, HiMagnifyingGlass } from 'react-icons/hi2'
+import { IconChevronDownFilled, IconSearchFilled } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -119,7 +119,7 @@ export function StationRow({ station, now, startOpen = false }: { station: River
           <span className="min-w-0 font-medium">{formatHydroName(station.name)}</span>
           <span className="flex shrink-0 items-center gap-2 text-lg font-semibold tabular-nums">
             {stationValue(station)}
-            <HiChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
+            <IconChevronDownFilled className={cn('size-4 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
           </span>
         </span>
         <span className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
@@ -157,7 +157,7 @@ export default function RiverStations({ stations, now, attribution }: {
         <CardTitle render={<h2 />}>Stanice na řekách</CardTitle>
         <InputGroup className="h-11">
           <InputGroupAddon>
-            <HiMagnifyingGlass aria-hidden="true" />
+            <IconSearchFilled aria-hidden="true" />
           </InputGroupAddon>
           <InputGroupInput
             aria-label="Hledat řeku nebo stanici"

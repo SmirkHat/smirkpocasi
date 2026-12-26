@@ -1,5 +1,5 @@
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog'
-import { XIcon } from 'lucide-react'
+import { IconXFilled } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { part } from './part'
@@ -46,7 +46,7 @@ export function DialogPopup({
           {children}
           {hideClose ? null : (
             <DialogPrimitive.Close aria-label="Zavřít" className="absolute end-2 top-2" render={<Button size="icon" variant="ghost" />}>
-              <XIcon />
+              <IconXFilled />
             </DialogPrimitive.Close>
           )}
         </DialogPrimitive.Popup>

@@ -160,8 +160,8 @@
 html {
   min-height: 100%;
   background: var(--app-bg);
-  /* No double-tap zoom delay. Pinch zoom stays: small text has to be readable for everyone. */
-  touch-action: manipulation;
+  /* Native app feel on mobile: no double-tap or pinch zoom on UI chrome. Leaflet maps override with touch-action: none. */
+  touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }

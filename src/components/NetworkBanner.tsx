@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Wifi, WifiOff } from 'lucide-react'
+import { IconWifi, IconWifiOff } from '@tabler/icons-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 
@@ -27,7 +27,7 @@ export function NetworkBanner() {
     return (
       <div className="motion-panel mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="warning">
-          <WifiOff aria-hidden="true" />
+          <IconWifiOff stroke={2.25} aria-hidden="true" />
           <AlertTitle>Bez připojení k internetu</AlertTitle>
           <AlertDescription>Zobrazena jsou poslední uložená data. Po obnovení připojení se načtou nová.</AlertDescription>
         </Alert>
@@ -39,7 +39,7 @@ export function NetworkBanner() {
     return (
       <div className="motion-panel mx-auto w-full max-w-6xl px-4 pt-3 sm:px-6 lg:px-8">
         <Alert variant="success">
-          <Wifi aria-hidden="true" />
+          <IconWifi stroke={2.25} aria-hidden="true" />
           <AlertTitle>Připojení je zpět</AlertTitle>
           <AlertDescription>Data se zase aktualizují.</AlertDescription>
         </Alert>

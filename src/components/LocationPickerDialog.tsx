@@ -1,5 +1,12 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { HiCheck, HiMagnifyingGlass, HiMapPin, HiStar, HiTrash, HiXMark } from 'react-icons/hi2'
+import {
+  IconCheckFilled,
+  IconMapPinFilled,
+  IconSearchFilled,
+  IconStarFilled,
+  IconTrashFilled,
+  IconXFilled,
+} from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { apiUrl } from '@/lib/apiBase'
@@ -366,7 +373,7 @@ export default function LocationPickerDialog({
           }}
           onClick={() => chooseFavorite(favorite)}
         >
-          <HiStar
+          <IconStarFilled
             className={cn('size-4 shrink-0', isCurrent ? 'text-primary' : 'text-muted-foreground')}
             aria-hidden="true"
           />
@@ -387,7 +394,7 @@ export default function LocationPickerDialog({
           </span>
           {isCurrent ? (
             <>
-              <HiCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              <IconCheckFilled className="size-4 shrink-0 text-primary" aria-hidden="true" />
               <span className="sr-only">Aktivní</span>
             </>
           ) : null}
@@ -403,7 +410,7 @@ export default function LocationPickerDialog({
             removeFavorite(favorite)
           }}
         >
-          <HiTrash aria-hidden="true" />
+          <IconTrashFilled aria-hidden="true" />
         </Button>
       </div>
     )
@@ -431,7 +438,7 @@ export default function LocationPickerDialog({
         onMouseEnter={() => setActiveIndex(optionIndex)}
         onClick={() => choosePlace(place)}
       >
-        <HiMapPin
+        <IconMapPinFilled
           className={cn('size-4 shrink-0', highlighted ? 'text-primary' : 'text-muted-foreground')}
           aria-hidden="true"
         />
@@ -471,7 +478,7 @@ export default function LocationPickerDialog({
         <DialogTitle className="sr-only">Výběr místa</DialogTitle>
 
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3 transition-[border-color] duration-(--t-fast) ease-(--ease-out) focus-within:border-primary">
-          <HiMagnifyingGlass className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <IconSearchFilled className="size-4.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <input
             ref={searchRef}
             type="text"
@@ -490,7 +497,7 @@ export default function LocationPickerDialog({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={handleSearchKeyDown}
-            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-[15px]"
           />
           {query ? (
             <Button
@@ -506,7 +513,7 @@ export default function LocationPickerDialog({
                 searchRef.current?.focus()
               }}
             >
-              <HiXMark aria-hidden="true" />
+              <IconXFilled aria-hidden="true" />
             </Button>
           ) : null}
           <Button
@@ -522,7 +529,7 @@ export default function LocationPickerDialog({
             }}
             loading={loadingGps}
           >
-            <HiMapPin className="size-3.5 text-primary" aria-hidden="true" />
+            <IconMapPinFilled className="size-3.5 text-primary" aria-hidden="true" />
             {loadingGps ? 'Hledám' : 'Poloha'}
           </Button>
           <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />
@@ -537,7 +544,7 @@ export default function LocationPickerDialog({
               />
             }
           >
-            <HiXMark aria-hidden="true" />
+            <IconXFilled aria-hidden="true" />
           </DialogClose>
         </div>
 

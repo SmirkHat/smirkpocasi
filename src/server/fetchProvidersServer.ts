@@ -353,16 +353,39 @@ export function hasEssentialSources(
  * `patient` is for work nobody is waiting for: it stays until every provider answered or ran out of its budget.
  * `waitedMs` is how long the visitor has been waiting already.
  */
-export async function buildServerConsensus(location: { lat: number; lon: number }, { patient = false, waitedMs = 0 } = {}) {
+export async function buildServerConsensus(
+  location: { lat: number; lon: number },
+  {
+    patient = false,
+    waitedMs = 0,
+    onEarlyConsensus,
+  }: { patient?: boolean; waitedMs?: number; onEarlyConsensus?: (result: any) => void } = {},
+) {
   const enabled = PROVIDERS.filter((provider) => provider.enabled)
   const settled: any[] = enabled.map(() => null)
   const radar = radarRainNow(location.lat, location.lon)
+  const chmi = enabled.findIndex((provider) => provider.id === 'chmi')
+  let earlySent = false
+  const emitEarly = async () => {
+    if (!onEarlyConsensus || earlySent) return
+    const hasQuorumNow = enabled.filter((provider, index) => isForecastAnswer(provider, settled[index])).length >= FORECAST_QUORUM
+    const chmiReady = !locationInCoverage(enabled[chmi], location) || settled[chmi] !== null
+    if (!hasQuorumNow || !chmiReady) return
+    earlySent = true
+    const radarNow = await Promise.race([radar.catch(() => null), new Promise<null>((r) => setTimeout(r, 80, null))])
+    onEarlyConsensus({
+      ...buildResult(settled, Date.now(), radarNow),
+      partial: true,
+      stationsMissing: locationInCoverage(enabled[chmi], location) && settled[chmi]?.status !== 'fulfilled',
+    })
+  }
   const tasks = enabled.map(async (provider, index) => {
     try {
       settled[index] = { status: 'fulfilled', value: await fetchOneProvider(provider, location) }
     } catch (reason) {
       settled[index] = { status: 'rejected', reason }
     }
+    if (onEarlyConsensus && !earlySent) void emitEarly()
   })
 
   const inRange = enabled.map((provider) => (locationInCoverage(provider, location) ? provider : { id: provider.id, weight: 0 }))
@@ -372,7 +395,6 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     hasQuorum() && hasEssentialSources(inRange, (index) => settled[index] !== null, stationIds)
   // Five ČHMÚ thermometers arriving after the first answer moved the temperature by more than 1 °C in one case out of
   // ten. So even in an outage elsewhere the answer waits for them as long as a visitor can be asked to.
-  const chmi = enabled.findIndex((provider) => provider.id === 'chmi')
   const stages = [
     { afterMs: SOFT_DEADLINE_MS, ready: answeredWith(OBSERVATION_SOURCE_IDS) },
     { afterMs: PERSONAL_STATION_DEADLINE_MS, ready: answeredWith(NATIONAL_STATION_IDS) },
@@ -381,6 +403,7 @@ export async function buildServerConsensus(location: { lat: number; lon: number 
     { afterMs: Math.max(0, LONGEST_WAIT_MS - waitedMs), ready: () => true },
   ]
   await settleWithQuorum(tasks, patient ? [] : stages)
+  earlySent = true
   return {
     ...buildResult(settled, Date.now(), await radar),
     partial: settled.includes(null),

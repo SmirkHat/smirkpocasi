@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { IconChevronRightFilled } from '@tabler/icons-react'
 import { Link } from '@tanstack/react-router'
 import { isFromYesterday, yesterdaySentence, type YesterdayCheck } from '../utils/yesterdayCheck'
 
@@ -12,7 +12,7 @@ export function YesterdayLine({ check, now }: { check: YesterdayCheck | null; no
           {yesterdaySentence(check)} <span className="whitespace-nowrap">Stanice {check.station}.</span>
           <span className="sr-only"> Jak přesné jsou předpovědi</span>
         </span>
-        <ChevronRight aria-hidden="true" className="size-4 shrink-0" />
+        <IconChevronRightFilled aria-hidden="true" className="size-4 shrink-0" />
       </Link>
     </div>
   )

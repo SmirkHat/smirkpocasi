@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { HiArrowDownTray, HiXMark } from 'react-icons/hi2'
+import { IconDownloadFilled, IconXFilled } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { hapticLight, hapticMedium } from '@/utils/haptics'
 
@@ -91,7 +91,7 @@ export function InstallPrompt() {
         </p>
         <div className="mt-2.5 flex flex-wrap gap-2">
           <Button type="button" size="sm" onClick={() => void install()}>
-            <HiArrowDownTray aria-hidden="true" />
+            <IconDownloadFilled aria-hidden="true" />
             Nainstalovat
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={dismiss}>
@@ -107,7 +107,7 @@ export function InstallPrompt() {
         className="shrink-0"
         onClick={dismiss}
       >
-        <HiXMark aria-hidden="true" />
+        <IconXFilled aria-hidden="true" />
       </Button>
     </div>
   )

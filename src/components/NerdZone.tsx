@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { HiArrowTopRightOnSquare, HiBeaker, HiChevronDown, HiChevronUp } from 'react-icons/hi2';
+import { IconChevronDownFilled, IconExternalLinkFilled, IconFlaskFilled } from '@tabler/icons-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
@@ -386,7 +386,7 @@ function SourceTableRows({ source }) {
                 target="_blank"
                 title={formatSourceHost(source.url) || source.url}
               >
-                <HiArrowTopRightOnSquare className="size-3.5" aria-hidden="true" />
+                <IconExternalLinkFilled className="size-3.5" aria-hidden="true" />
               </a>
             ) : null}
           </div>
@@ -408,7 +408,7 @@ function SourceTableRows({ source }) {
           >
             <span className="max-sm:sr-only">Detaily</span>
             <span className="sr-only">{source.name}</span>
-            {open ? <HiChevronUp aria-hidden="true" /> : <HiChevronDown aria-hidden="true" />}
+            {open ? <IconChevronDownFilled className="rotate-180" aria-hidden="true" /> : <IconChevronDownFilled aria-hidden="true" />}
           </Button>
         </TableCell>
       </TableRow>
@@ -524,7 +524,7 @@ export default function NerdZone({
         onClick={() => setOpen((value) => !value)}
       >
         <span className="flex min-w-0 items-center gap-2 text-left">
-          <HiBeaker className="size-5 shrink-0" aria-hidden="true" />
+          <IconFlaskFilled className="size-5 shrink-0" aria-hidden="true" />
           <span className="min-w-0">
             <span className="block font-semibold text-foreground">Nerd zóna</span>
             <span className="block truncate text-sm font-normal text-muted-foreground">
@@ -534,7 +534,7 @@ export default function NerdZone({
         </span>
         <span className="flex shrink-0 items-center gap-2">
           <Badge variant={confidence.variant}>{confidence.label}</Badge>
-          {open ? <HiChevronUp className="size-5" aria-hidden="true" /> : <HiChevronDown className="size-5" aria-hidden="true" />}
+          {open ? <IconChevronDownFilled className="size-5 rotate-180" aria-hidden="true" /> : <IconChevronDownFilled className="size-5" aria-hidden="true" />}
         </span>
       </Button>
 

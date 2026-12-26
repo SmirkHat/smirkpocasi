@@ -27,6 +27,7 @@ import { Route as ApiMarineRouteImport } from './routes/api/marine'
 import { Route as ApiMeteostatRouteImport } from './routes/api/meteostat'
 import { Route as ApiPlaceImageRouteImport } from './routes/api/place-image'
 import { Route as ApiRainviewerRouteImport } from './routes/api/rainviewer'
+import { Route as ApiHomeStreamRouteImport } from './routes/api/home.stream'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -118,6 +119,11 @@ const ApiRainviewerRoute = ApiRainviewerRouteImport.update({
   path: '/api/rainviewer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiHomeStreamRoute = ApiHomeStreamRouteImport.update({
+  id: '/stream',
+  path: '/stream',
+  getParentRoute: () => ApiHomeRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -130,7 +136,7 @@ export interface FileRoutesByFullPath {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/home': typeof ApiHomeRoute
+  '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
@@ -138,6 +144,7 @@ export interface FileRoutesByFullPath {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -150,7 +157,7 @@ export interface FileRoutesByTo {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/home': typeof ApiHomeRoute
+  '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
@@ -158,6 +165,7 @@ export interface FileRoutesByTo {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -171,7 +179,7 @@ export interface FileRoutesById {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
-  '/api/home': typeof ApiHomeRoute
+  '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
@@ -179,6 +187,7 @@ export interface FileRoutesById {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -201,6 +210,7 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/home/stream'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -221,6 +231,7 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/home/stream'
   id:
     | '__root__'
     | '/'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/home/stream'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -254,7 +266,7 @@ export interface RootRouteChildren {
   ApiGeoRoute: typeof ApiGeoRoute
   ApiGeocodeRoute: typeof ApiGeocodeRoute
   ApiHealthRoute: typeof ApiHealthRoute
-  ApiHomeRoute: typeof ApiHomeRoute
+  ApiHomeRoute: typeof ApiHomeRouteWithChildren
   ApiHydroRoute: typeof ApiHydroRoute
   ApiLibrewxrRoute: typeof ApiLibrewxrRoute
   ApiLightningRoute: typeof ApiLightningRoute
@@ -392,8 +404,26 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRainviewerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/home/stream': {
+      id: '/api/home/stream'
+      path: '/stream'
+      fullPath: '/api/home/stream'
+      preLoaderRoute: typeof ApiHomeStreamRouteImport
+      parentRoute: typeof ApiHomeRoute
+    }
   }
 }
+
+interface ApiHomeRouteChildren {
+  ApiHomeStreamRoute: typeof ApiHomeStreamRoute
+}
+
+const ApiHomeRouteChildren: ApiHomeRouteChildren = {
+  ApiHomeStreamRoute: ApiHomeStreamRoute,
+}
+
+const ApiHomeRouteWithChildren =
+  ApiHomeRoute._addFileChildren(ApiHomeRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
@@ -406,7 +436,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGeoRoute: ApiGeoRoute,
   ApiGeocodeRoute: ApiGeocodeRoute,
   ApiHealthRoute: ApiHealthRoute,
-  ApiHomeRoute: ApiHomeRoute,
+  ApiHomeRoute: ApiHomeRouteWithChildren,
   ApiHydroRoute: ApiHydroRoute,
   ApiLibrewxrRoute: ApiLibrewxrRoute,
   ApiLightningRoute: ApiLightningRoute,

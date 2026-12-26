@@ -49,11 +49,41 @@ function isActiveWarning(info) {
   return SEVERITY_RANK[severity] >= SEVERITY_RANK.Moderate || (severity === 'Minor' && certainty === 'Likely');
 }
 
-function parseCap(xml) {
-  const infos = [...xml.matchAll(/<info>([\s\S]*?)<\/info>/gi)].map((match) => match[1]);
-  const warnings = [];
+function indexWarningsByOrp(warnings) {
+  const byOrp = new Map();
+  for (const warning of warnings) {
+    const areaNamesByOrp = new Map();
+    for (const area of warning.areas) {
+      for (const code of area.orpCodes) {
+        if (!Number.isFinite(code)) continue;
+        let names = areaNamesByOrp.get(code);
+        if (!names) {
+          names = [];
+          areaNamesByOrp.set(code, names);
+        }
+        names.push(area.name);
+      }
+    }
+    for (const [code, names] of areaNamesByOrp) {
+      let list = byOrp.get(code);
+      if (!list) {
+        list = [];
+        byOrp.set(code, list);
+      }
+      list.push({ warning, areas: names });
+    }
+  }
+  return byOrp;
+}
 
-  for (const info of infos) {
+function parseCap(xml) {
+  const warnings = [];
+  const infoPattern = /<info>([\s\S]*?)<\/info>/gi;
+  let match;
+
+  while ((match = infoPattern.exec(xml)) !== null) {
+    const info = match[1];
+    // Skip non-Czech blocks before running any other regex on the 1.5 MB feed.
     const language = textOf(info, 'language').toLowerCase();
     if (language && language !== 'cs') continue;
     if (!isActiveWarning(info)) continue;
@@ -76,12 +106,13 @@ function parseCap(xml) {
   }
 
   warnings.sort((a, b) => (SEVERITY_RANK[b.severity] || 0) - (SEVERITY_RANK[a.severity] || 0));
-  return warnings;
+  return { warnings, byOrp: indexWarningsByOrp(warnings) };
 }
 
-/** The feed changes a few times a day but weighs 1.5 MB, so an unchanged one is confirmed by a 304. */
+/** The feed changes a few times a day but weighs 1.5 MB, so an unchanged one is confirmed by a 304 (ETag or Last-Modified). */
 async function loadFeed(previous, signal) {
   const headers: Record<string, string> = { Accept: 'application/xml,text/xml,*/*', 'User-Agent': 'SmirkPocasi/1.0' };
+  if (previous?.etag) headers['If-None-Match'] = previous.etag;
   if (previous?.lastModified) headers['If-Modified-Since'] = previous.lastModified;
 
   const response = await fetch(CAP_URL, { cache: 'no-store', headers, signal });
@@ -90,7 +121,13 @@ async function loadFeed(previous, signal) {
   const xml = await response.text();
   // Even a quiet day lists a "Žádná výstraha" block per warning type. Anything less is an error page or a cut-off file.
   if (!/<info>/i.test(xml) || !/<\/alert>\s*$/i.test(xml)) throw new Error('CAP feed is incomplete');
-  return { lastModified: response.headers.get('Last-Modified'), warnings: parseCap(xml) };
+  const { warnings, byOrp } = parseCap(xml);
+  return {
+    etag: response.headers.get('ETag'),
+    lastModified: response.headers.get('Last-Modified'),
+    warnings,
+    byOrp,
+  };
 }
 
 // Each warning carries its own validity, so an older copy is still true. Dropping it would hide a storm.
@@ -98,23 +135,22 @@ export const warningsFeed = createDataset({ ttlMs: 10 * 60 * 1000, keepOnErrorMs
 
 const ATTRIBUTION = 'Výstrahy: ČHMÚ SIVS (CAP) · hranice obvodů: ČÚZK, RÚIAN (CC BY 4.0)';
 
-/** The warnings for the district of a place that are in force or will be soon. */
-function warningsAt(all, lat, lon) {
+/** The warnings for the district of a place that are in force or will be soon. O(1) via pre-built ORP index. */
+function warningsAt(feed, lat, lon) {
   const orpCode = Number.isFinite(lat) && Number.isFinite(lon) ? orpCodeAt(lat, lon) : null;
+  if (orpCode == null) return [];
+  const entries = feed.byOrp?.get(orpCode);
+  if (!entries?.length) return [];
   const now = Date.now();
-  return all
-    .filter((warning) => isValidNowOrSoon(warning, now))
-    .map((warning) => ({
-      ...warning,
-      areas: warning.areas.filter((area) => area.orpCodes.includes(orpCode)).map((area) => area.name)
-    }))
-    .filter((warning) => warning.areas.length);
+  return entries
+    .filter(({ warning }) => isValidNowOrSoon(warning, now))
+    .map(({ warning, areas }) => ({ ...warning, areas }));
 }
 
 /** From the feed in memory, or null when there is none, which does not mean a quiet day. Nobody waits for a download here. */
 export function warningsAtHand(lat: number, lon: number) {
   const feed = warningsFeed.atHand();
-  return feed && { warnings: warningsAt(feed.warnings, lat, lon), attribution: ATTRIBUTION };
+  return feed && { warnings: warningsAt(feed, lat, lon), attribution: ATTRIBUTION };
 }
 
 export default async function handler(req, res) {
@@ -122,8 +158,8 @@ export default async function handler(req, res) {
   const lon = Number(req.query.lon);
 
   try {
-    const { warnings: all } = await warningsFeed.current();
-    const warnings = warningsAt(all, lat, lon);
+    const feed = await warningsFeed.current();
+    const warnings = warningsAt(feed, lat, lon);
 
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     res.status(200).json({

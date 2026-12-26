@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { ChevronDown, TriangleAlert } from 'lucide-react';
+import { IconAlertTriangleFilled, IconChevronDownFilled } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
 import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast';
@@ -142,13 +142,13 @@ export default function WarningBanner({ warnings, attribution, now }) {
           onClick={() => setOpen((value) => !value)}
           className="flex min-h-14 w-full items-center gap-2.5 px-3 py-2 text-left transition-colors duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 active:bg-foreground/14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <TriangleAlert className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
+          <IconAlertTriangleFilled className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-base leading-snug font-semibold">{title}</span>
             {/* As long as it needs to be: a name whose start is cut off reads as in force. */}
             <span className="block text-sm text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
           </span>
-          <ChevronDown className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
+          <IconChevronDownFilled className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open ? (
           <div id={panelId} className="motion-panel px-3 pb-3">

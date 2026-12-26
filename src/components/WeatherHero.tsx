@@ -1,63 +1,147 @@
-import { useState, type ReactNode } from 'react';
-import { MapPin, RefreshCw, Umbrella, UmbrellaOff } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { IconMapPinFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@tabler/icons-react';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
-import { photoCredit } from '../utils/photoCredit';
+import { HERO_TILE_SIZE, computeHeroTiles } from '../utils/heroTiles';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
-import { PHOTO_SIZES, photoSources } from '../utils/wikimediaThumb';
 
-export type HeroPhoto = {
-  imageUrl?: string | null
-  pageUrl?: string | null
-  fileUrl?: string | null
-  author?: string | null
-  title?: string | null
-  license?: string | null
-  source?: string | null
-  width?: number
-} | null;
+export type HeroCoords = { lat: number; lon: number } | null;
 
-/** Blends a real photo of the place into the flat sky colour so text stays crisp at every temperature. */
-function HeroBackdrop({ photo }: { photo?: HeroPhoto }) {
-  const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
-  const [thumbnailFailedUrl, setThumbnailFailedUrl] = useState<string | null>(null);
-  if (!photo?.imageUrl) return null;
-  const { src, srcSet } = photoSources(photo);
-  const loaded = loadedUrl === src;
-  const credit = photoCredit(photo);
+/**
+ * Renders aligned EPSG:3857 aerial/satellite tiles directly from coordinates (no Leaflet, no extra API call):
+ * crisp ČÚZK orthophoto inside Czechia with Sentinel-2 underneath for seamless borders and worldwide coverage.
+ */
+function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [loadedUrls, setLoadedUrls] = useState<Set<string>>(() => new Set());
+  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setSize((prev) =>
+        Math.abs(prev.width - rect.width) > 32 || Math.abs(prev.height - rect.height) > 32
+          ? { width: Math.ceil(rect.width), height: Math.ceil(rect.height) }
+          : prev,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const grid = useMemo(
+    () => (coords ? computeHeroTiles(coords.lat, coords.lon, size.width, size.height) : null),
+    [coords, size.width, size.height],
+  );
+
+  const anyLoaded = grid
+    ? grid.tiles.some((tile) => loadedUrls.has(tile.url) || (tile.fallbackUrl ? loadedUrls.has(tile.fallbackUrl) : false))
+    : false;
+
+  const markLoaded = (url: string) =>
+    setLoadedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
+
+  const markFailed = (url: string) =>
+    setFailedUrls((prev) => {
+      if (prev.has(url)) return prev;
+      const next = new Set(prev);
+      next.add(url);
+      return next;
+    });
 
   return (
     <>
-      <img
-        key={src}
-        sizes={PHOTO_SIZES}
-        srcSet={thumbnailFailedUrl === src ? undefined : srcSet}
-        src={src}
-        alt=""
+      <div
+        ref={hostRef}
         aria-hidden="true"
-        decoding="async"
-        onLoad={() => setLoadedUrl(src)}
-        onError={() => {
-          if (thumbnailFailedUrl !== src) setThumbnailFailedUrl(src);
-        }}
-        className={
-          loaded
-            ? 'pointer-events-none absolute inset-0 z-0 size-full scale-100 object-cover object-center opacity-35 mix-blend-luminosity transition-[opacity,transform] duration-[420ms] ease-(--ease-out)'
-            : 'pointer-events-none absolute inset-0 z-0 size-full scale-[1.02] object-cover object-center opacity-0 mix-blend-luminosity transition-[opacity,transform] duration-[420ms] ease-(--ease-out)'
-        }
-      />
-      {loaded && credit ? (
-        <a
-          href={photo.pageUrl || photo.fileUrl || undefined}
-          rel="noreferrer"
-          target="_blank"
-          className="motion-fade absolute top-2.5 right-3 z-2 max-w-[55%] truncate text-[0.6875rem] leading-tight text-(--sky-ink)/75 underline underline-offset-2 hover:text-(--sky-ink) lg:top-auto lg:right-4 lg:bottom-2 lg:max-w-[40%] lg:text-xs"
-        >
-          Foto: {credit}
-        </a>
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-35 mix-blend-luminosity"
+      >
+        {grid
+          ? grid.tiles.map((tile) => {
+              const failed = failedUrls.has(tile.url);
+              const fallbackUrl = tile.fallbackUrl;
+              const posStyle = {
+                left: `${tile.left}px`,
+                top: `${tile.top}px`,
+                width: `${HERO_TILE_SIZE}px`,
+                height: `${HERO_TILE_SIZE}px`,
+              };
+              return (
+                <div key={tile.key} className="absolute" style={posStyle}>
+                  {fallbackUrl ? (
+                    <img
+                      src={fallbackUrl}
+                      alt=""
+                      decoding="async"
+                      width={HERO_TILE_SIZE}
+                      height={HERO_TILE_SIZE}
+                      onLoad={() => markLoaded(fallbackUrl)}
+                      className={
+                        loadedUrls.has(fallbackUrl)
+                          ? 'block size-full max-w-none opacity-100 transition-opacity duration-[420ms] ease-(--ease-out)'
+                          : 'block size-full max-w-none opacity-0 transition-opacity duration-[420ms] ease-(--ease-out)'
+                      }
+                    />
+                  ) : null}
+                  {!failed ? (
+                    <img
+                      src={tile.url}
+                      alt=""
+                      decoding="async"
+                      width={HERO_TILE_SIZE}
+                      height={HERO_TILE_SIZE}
+                      onLoad={() => markLoaded(tile.url)}
+                      onError={() => markFailed(tile.url)}
+                      className={
+                        loadedUrls.has(tile.url)
+                          ? 'absolute inset-0 block size-full max-w-none opacity-100 transition-opacity duration-[420ms] ease-(--ease-out)'
+                          : 'absolute inset-0 block size-full max-w-none opacity-0 transition-opacity duration-[420ms] ease-(--ease-out)'
+                      }
+                    />
+                  ) : null}
+                </div>
+              );
+            })
+          : null}
+      </div>
+      {grid && anyLoaded ? (
+        <p className="motion-fade absolute top-2.5 right-3 z-2 max-w-[58%] truncate text-[0.6875rem] leading-tight text-(--sky-ink)/75 lg:top-auto lg:right-4 lg:bottom-2 lg:max-w-[45%] lg:text-xs">
+          {grid.isCzech ? (
+            <>
+              <a
+                href="https://geoportal.cuzk.gov.cz/"
+                rel="noreferrer"
+                target="_blank"
+                className="underline underline-offset-2 hover:text-(--sky-ink)"
+              >
+                © ČÚZK
+              </a>
+              {' · '}
+            </>
+          ) : null}
+          <a
+            href="https://cloudless.eox.at"
+            rel="noreferrer"
+            target="_blank"
+            className="underline underline-offset-2 hover:text-(--sky-ink)"
+          >
+            {grid.isCzech ? 'Sentinel-2 (EOX)' : 'EOxCloudless · Copernicus Sentinel 2025'}
+          </a>
+        </p>
       ) : null}
     </>
   );
@@ -77,7 +161,7 @@ function CurrentTemperature({ temperature }: { temperature: number | null }) {
 }
 
 function RainLine({ outlook }: { outlook: RainOutlook }) {
-  const Icon = outlook.wet ? Umbrella : UmbrellaOff;
+  const Icon = outlook.wet ? IconUmbrellaFilled : IconUmbrellaOff;
   return (
     <p className="flex gap-2.5 text-lg font-semibold leading-snug text-pretty">
       <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
@@ -117,7 +201,7 @@ function HeroError({ message, onRetry }: { message: string; onRetry: () => Promi
         disabled={retrying}
         className="mt-5 flex min-h-12 items-center gap-2 rounded-lg bg-(--sky-ink) px-5 font-semibold text-(--sky) disabled:opacity-60"
       >
-        <RefreshCw className="size-5" aria-hidden="true" />
+        <IconRefresh stroke={2.25} className="size-5" aria-hidden="true" />
         {retrying ? 'Zkouším to znovu…' : 'Zkusit znovu'}
       </button>
     </div>
@@ -139,7 +223,7 @@ export default function WeatherHero({
   outlook,
   quietLines = [],
   warnings = null,
-  photo = null,
+  coords = null,
   temperatureSources = null,
   feelsLikeSources = null,
 }: {
@@ -168,7 +252,7 @@ export default function WeatherHero({
   quietLines?: QuietLine[]
   /** The first thing under the current weather. */
   warnings?: ReactNode
-  photo?: HeroPhoto
+  coords?: HeroCoords
   temperatureSources?: FieldSourceEntry[] | null
   feelsLikeSources?: FieldSourceEntry[] | null
 }) {
@@ -181,7 +265,7 @@ export default function WeatherHero({
       aria-busy={isWaiting || undefined}
       className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
     >
-      <HeroBackdrop photo={photo} />
+      <HeroBackdrop coords={coords} />
       <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-5 sm:px-6 lg:px-8 lg:pt-4 lg:pb-8">
         <p className="min-h-5 text-sm font-medium" aria-live="polite">{note}</p>
         <h1 className="mt-1 text-[clamp(1.5rem,6vw,2.25rem)] leading-tight font-bold tracking-tight">
@@ -193,7 +277,7 @@ export default function WeatherHero({
           >
             {placeName ?? 'Tvoje poloha'}
             {'\u00a0'}
-            <MapPin className="mb-1 inline size-5 sm:size-6" aria-hidden="true" strokeWidth={2.25} />
+            <IconMapPinFilled className="mb-1 inline size-5 sm:size-6" aria-hidden="true" />
             <span className="sr-only">Změnit místo</span>
           </button>
         </h1>

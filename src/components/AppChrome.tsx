@@ -1,8 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { CloudSun, Droplets, Radar } from 'lucide-react'
-import { HiArrowLeft } from 'react-icons/hi2'
+import { IconArrowBigLeftFilled, IconCloudFilled, IconDropletsFilled, IconRadarFilled } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '../store/uiStore'
@@ -16,9 +15,9 @@ const PICKER_PRELOAD_DELAY_MS = 4000
 const loadLocationPickerDialog = () => import('./LocationPickerDialog')
 
 const pageNavItems = [
-  { path: '/', label: 'Počasí', Icon: CloudSun },
-  { path: '/radar', label: 'Radar', Icon: Radar },
-  { path: '/hydro', label: 'Voda', Icon: Droplets },
+  { path: '/', label: 'Počasí', Icon: IconCloudFilled },
+  { path: '/radar', label: 'Radar', Icon: IconRadarFilled },
+  { path: '/hydro', label: 'Voda', Icon: IconDropletsFilled },
 ] as const
 
 /** On the page that is open already, its tab leads back to the top. */
@@ -63,7 +62,7 @@ function TopNav({ onSky }: { onSky: boolean }) {
                   active ? 'bg-foreground/12 font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground',
                 )}
               >
-                <Icon className="size-4 shrink-0" aria-hidden="true" strokeWidth={2} />
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
                 {label}
               </Link>
             )
@@ -99,7 +98,7 @@ function BottomNav() {
                 active ? 'font-semibold text-foreground [&_svg]:text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
               )}
             >
-              <Icon className="size-5 shrink-0" aria-hidden="true" strokeWidth={active ? 2.25 : 2} />
+              <Icon className="size-5 shrink-0" aria-hidden="true" />
               <span>{label}</span>
             </Link>
           )
@@ -227,7 +226,7 @@ export function PageHeader({
               className="sm:hidden"
               onClick={() => navigate({ to: backTo })}
             >
-              <HiArrowLeft aria-hidden="true" />
+              <IconArrowBigLeftFilled aria-hidden="true" />
             </Button>
           ) : null}
           <div className="min-w-0">

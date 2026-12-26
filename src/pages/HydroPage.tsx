@@ -1,6 +1,5 @@
 import { useMemo, useState, type ComponentProps } from 'react'
-import { HiExclamationTriangle } from 'react-icons/hi2'
-import { MapPin } from 'lucide-react'
+import { IconAlertTriangleFilled, IconMapPinFilled } from '@tabler/icons-react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
@@ -43,7 +42,7 @@ function Notice({ notice }: { notice: WaterNotice }) {
         LEVEL_BOXES[notice.level - 1],
       )}
     >
-      <HiExclamationTriangle className={cn('mt-0.5 size-5 shrink-0', LEVEL_TEXTS[notice.level - 1])} aria-hidden="true" />
+      <IconAlertTriangleFilled className={cn('mt-0.5 size-5 shrink-0', LEVEL_TEXTS[notice.level - 1])} aria-hidden="true" />
       {notice.text}
     </p>
   )
@@ -163,7 +162,7 @@ export default function HydroPage() {
             aria-haspopup="dialog"
             aria-label={`Změnit místo: ${placeName}`}
           >
-            <MapPin aria-hidden="true" />
+            <IconMapPinFilled aria-hidden="true" />
             <span className="truncate">{placeName}</span>
           </Button>
         }

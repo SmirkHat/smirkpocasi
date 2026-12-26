@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { IconChevronDownFilled } from '@tabler/icons-react';
 import { cn } from '@/lib/utils';
 import { dayOutlook, type DayOutlook } from '../utils/dayOutlook';
 import { formatDay, formatDegrees, formatPercent, formatRainAmount, formatTime } from '../utils/formatters';
@@ -125,7 +125,7 @@ function DayRow({ id, outlook, label, night, scale, open, onToggle, children }: 
           {isKnown ? <info.Icon className="size-8" aria-hidden="true" /> : <span />}
           <RainCell probability={outlook.probability} amount={outlook.amount} />
           <TemperatureRange day={outlook} scale={scale} />
-          <ChevronDown className={cn('size-4 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) sm:size-5', open && 'rotate-180')} aria-hidden="true" />
+          <IconChevronDownFilled className={cn('size-4 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) sm:size-5', open && 'rotate-180')} aria-hidden="true" />
         </button>
       </h3>
       {open ? <div id={panelId} className="motion-panel pt-1 pb-4">{children}</div> : null}

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Waves } from 'lucide-react';
+import { IconRipple } from '@tabler/icons-react';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
@@ -197,7 +197,7 @@ export default function MarinePanel({ data, loading, error }) {
                 key={spot.id}
                 className="grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 py-3 text-left first:pt-0 last:pb-0"
               >
-                <Waves
+                <IconRipple stroke={2.25}
                   className="mt-0.5 size-6"
                   style={{ color: sstFill(spot.temperature) }}
                   aria-hidden="true"

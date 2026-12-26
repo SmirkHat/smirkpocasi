@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { HiBolt, HiPause, HiPlay } from 'react-icons/hi2';
-import { MapPin } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
+import { IconBoltFilled, IconMapPinFilled, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react';
 import { CircleMarker, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
@@ -375,7 +373,7 @@ export default function RadarMap({ location, fullscreen = false }) {
         aria-haspopup="dialog"
         aria-label={`Změnit místo: ${placeName}`}
       >
-        <MapPin aria-hidden="true" />
+        <IconMapPinFilled aria-hidden="true" />
         <span className="truncate">{placeName}</span>
       </Button>
     </div>
@@ -389,15 +387,15 @@ export default function RadarMap({ location, fullscreen = false }) {
         minZoom={MAP_MIN_ZOOM}
         maxZoom={MAP_MAX_ZOOM}
         scrollWheelZoom={fullscreen}
-        dragging={fullscreen}
-        touchZoom={fullscreen}
-        doubleClickZoom={fullscreen}
-        boxZoom={fullscreen}
+        dragging
+        touchZoom
+        doubleClickZoom
+        boxZoom
         keyboard={fullscreen}
         fadeAnimation={mapMotion}
         zoomAnimation={mapMotion}
         inertia={mapMotion}
-        zoomControl={false}
+        zoomControl={!fullscreen}
         attributionControl={false}
         className="leaflet-map h-full w-full bg-[#0b0f14]"
       >
@@ -446,7 +444,7 @@ export default function RadarMap({ location, fullscreen = false }) {
             ) : null}
             {nearFlash ? (
               <p className="flex items-center gap-1.5 pb-1 text-sm">
-                <HiBolt aria-hidden="true" className="size-4 shrink-0" />
+                <IconBoltFilled aria-hidden="true" className="size-4 shrink-0" />
                 Blesk {distanceWords(nearFlash.km)}, kolem {formatTime(new Date(nearFlash.startMs), timeZone)} (družice)
               </p>
             ) : null}
@@ -471,7 +469,7 @@ export default function RadarMap({ location, fullscreen = false }) {
                     setPlaying(!playing);
                   }}
                 >
-                  {playing ? <HiPause aria-hidden="true" /> : <HiPlay aria-hidden="true" />}
+                  {playing ? <IconPlayerPauseFilled aria-hidden="true" /> : <IconPlayerPlayFilled aria-hidden="true" />}
                 </Button>
               )}
               {frames.length > 1 ? (
@@ -547,8 +545,6 @@ export default function RadarMap({ location, fullscreen = false }) {
     <div className="flex flex-col gap-2">
       <div className="relative aspect-square overflow-hidden rounded-lg sm:aspect-[4/3] [&_.leaflet-container]:!absolute [&_.leaflet-container]:!inset-0 [&_.leaflet-container]:!h-full [&_.leaflet-container]:!min-h-0 [&_.leaflet-container]:!w-full [&_.leaflet-container]:!rounded-md">
         {map}
-        {/* Above the still map, below the time slider: the picture itself opens the full radar. */}
-        <Link to="/radar" aria-hidden="true" tabIndex={-1} className="absolute inset-0 z-2 hover:bg-white/5 active:bg-white/10" />
       </div>
       <RadarLegend source={source} snow={progress.snow} />
     </div>
