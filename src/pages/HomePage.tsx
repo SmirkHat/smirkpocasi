@@ -146,7 +146,7 @@ function Weather({ location }: { location: any }) {
             </section>
             <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Aktuální podmínky">
               <CurrentDetails
-                title={isOffline ? `Podrobnosti z ${formatClock(home.updatedAt)}` : undefined}
+                title={isOffline ? `Podrobnosti z ${formatClock(home.updatedAt, view.timeZone)}` : undefined}
                 weather={hasDetails ? home.weather : null}
                 consensusValues={hasDetails ? values : null}
                 currentRain={view.currentRain}

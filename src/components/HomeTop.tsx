@@ -20,7 +20,7 @@ function placeNote(place: Place, isLocating: boolean) {
 }
 
 function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNode {
-  const at = formatClock(home.updatedAt)
+  const at = formatClock(home.updatedAt, view.timeZone)
   if (stage === 'older' && !view.isBlank) return `Předpověď z ${at}, načítá se novější`
   if (stage === 'first') return 'První odhad, upřesňuje se'
   if (stage === 'rough') return 'Hrubý odhad, přesnější se nepodařilo načíst'
