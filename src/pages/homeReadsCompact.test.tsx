@@ -118,6 +118,7 @@ it('draws the home page from the compact answer alone', () => {
     html = draw(bundle)
   })
   for (const part of ['Náledí', 'Prší', 'Právě teď podrobně', 'Srážky za posledních 24 hodin', 'asi 9,4 mm', 'Srážky v nejbližší době', 'Velmi dobrá', 'AROME', '1 zdroj', 'upřesňuje 6 stanic z okolí, nejbližší 1 km, poslední měření 10:50', 'Včera ve 14:00 mělo být 6° a bylo 7°.', 'možná 1.\u00a0povodňový stupeň', 'od 220 cm', 'lavinový stupeň 2']) expect(html).toContain(part)
+  expect(html).not.toContain('0,0 km od místa')
   expect(missed).toEqual([])
 })
 

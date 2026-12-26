@@ -138,6 +138,7 @@ function derivedSummary(source) {
 }
 
 function formatDistance(value) {
+  if (value === null || value === undefined || value === '') return null;
   const distance = Number(value);
   if (!Number.isFinite(distance)) return null;
   return distance < 10 ? `${formatDecimal(distance)} km od místa` : `${Math.round(distance)} km od místa`;
