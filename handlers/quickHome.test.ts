@@ -106,7 +106,7 @@ describe('/api/home?view=quick', () => {
     await quick()
     await vi.advanceTimersByTimeAsync(15 * SECOND)
     expect(new Set(asked.map((url) => new URL(url).hostname.split('.').slice(-2).join('.')))).toEqual(
-      new Set(['chmi.cz', 'dwd.de', 'aviationweather.gov', 'avalanche.report']),
+      new Set(['chmi.cz', 'dwd.de', 'aviationweather.gov', 'avalanche.report', 'noaa.gov']),
     )
   })
 

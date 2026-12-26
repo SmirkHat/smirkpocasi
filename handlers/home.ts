@@ -503,6 +503,7 @@ function quickBundle(lat, lon) {
       aqi: airQuality && aggregateAqi(airQuality, null, null),
       yesterday: null,
       river: null,
+      spaceWeather: spaceWeatherAtHand(),
       partial: true,
       sideSourceFailed: false,
       stationsMissing,
