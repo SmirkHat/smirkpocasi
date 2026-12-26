@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
-import { IconHomeFilled, IconRadarFilled, IconRefresh } from '@tabler/icons-react'
+import { IconHomeFilled, IconRadarFilled, IconRefresh } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { claimAutomaticRecovery } from '@/lib/recovery'
 import { cn } from '@/lib/utils'

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { IconArrowBigUpFilled } from '@tabler/icons-react';
+import { IconArrowBigUpFilled } from '@/components/ui/icons';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { IconChevronDownFilled, IconSearchFilled } from '@tabler/icons-react'
+import { IconChevronDownFilled, IconSearchFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'

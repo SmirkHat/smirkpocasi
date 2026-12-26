@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useMemo } from 'react'
-import { IconArrowsMaximize } from '@tabler/icons-react'
+import { IconArrowsMaximize } from '@/components/ui/icons'
 import { Link } from '@tanstack/react-router'
 import earlyPageScript from 'virtual:early-page'
 import { Button } from '@/components/ui/button'

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconRipple } from '@tabler/icons-react';
+import { IconRipple } from '@/components/ui/icons';
 import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';

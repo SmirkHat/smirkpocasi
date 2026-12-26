@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { IconBoltFilled, IconMapPinFilled, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@tabler/icons-react';
+import { IconBoltFilled, IconMapPinFilled, IconPlayerPauseFilled, IconPlayerPlayFilled } from '@/components/ui/icons';
 import { CircleMarker, MapContainer, Pane, TileLayer, Tooltip, useMap } from 'react-leaflet';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';

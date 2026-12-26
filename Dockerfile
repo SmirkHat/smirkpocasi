@@ -6,12 +6,14 @@ WORKDIR /app
 # Lockfile was generated with npm 11; image default npm 10 fails `npm ci`.
 RUN npm install -g npm@11
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --no-audit --no-fund
 
 FROM deps AS build
 WORKDIR /app
 COPY . .
 ENV NODE_ENV=production
+ARG VITE_CARTO_API_KEY=""
+ENV VITE_CARTO_API_KEY=$VITE_CARTO_API_KEY
 RUN npm run build
 
 FROM node:22-bookworm-slim AS runner

@@ -1,4 +1,4 @@
-import { IconBoltFilled } from '@tabler/icons-react'
+import { IconBoltFilled } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
 import { LIGHTNING_PICTURE_MS, type Lightning } from '../config/lightning'
 import { formatTime } from '../utils/formatters'

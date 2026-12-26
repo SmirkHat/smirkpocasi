@@ -6,7 +6,7 @@ import {
   IconStarFilled,
   IconTrashFilled,
   IconXFilled,
-} from '@tabler/icons-react'
+} from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from '@/components/ui/dialog'
 import { apiUrl } from '@/lib/apiBase'

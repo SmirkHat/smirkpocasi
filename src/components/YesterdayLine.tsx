@@ -1,4 +1,4 @@
-import { IconChevronRightFilled } from '@tabler/icons-react'
+import { IconChevronRightFilled } from '@/components/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { isFromYesterday, yesterdaySentence, type YesterdayCheck } from '../utils/yesterdayCheck'
 

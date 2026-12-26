@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { IconMapPinFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@tabler/icons-react';
+import { IconMapPinFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@/components/ui/icons';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';

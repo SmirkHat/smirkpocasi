@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconWifi, IconWifiOff } from '@tabler/icons-react'
+import { IconWifi, IconWifiOff } from '@/components/ui/icons'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 

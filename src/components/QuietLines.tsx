@@ -7,7 +7,7 @@ import {
   IconSnowflake,
   IconSunFilled,
   IconTemperatureFilled,
-} from '@tabler/icons-react'
+} from '@/components/ui/icons'
 import type { ComponentType } from 'react'
 import { cn } from '@/lib/utils'
 import type { QuietDetails, QuietLine } from '../utils/quietLines'

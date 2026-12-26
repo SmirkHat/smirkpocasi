@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { IconArrowBigLeftFilled, IconCloudFilled, IconDropletsFilled, IconRadarFilled } from '@tabler/icons-react'
+import { IconArrowBigLeftFilled, IconCloudFilled, IconDropletsFilled, IconRadarFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '../store/uiStore'

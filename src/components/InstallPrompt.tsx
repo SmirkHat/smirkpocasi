@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconDownloadFilled, IconXFilled } from '@tabler/icons-react'
+import { IconDownloadFilled, IconXFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { hapticLight, hapticMedium } from '@/utils/haptics'
 

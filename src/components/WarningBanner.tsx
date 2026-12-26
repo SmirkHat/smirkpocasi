@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { IconAlertTriangleFilled, IconChevronDownFilled } from '@tabler/icons-react';
+import { IconAlertTriangleFilled, IconChevronDownFilled } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
 import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast';

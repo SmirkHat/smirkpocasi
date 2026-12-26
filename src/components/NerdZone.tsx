@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { IconChevronDownFilled, IconExternalLinkFilled, IconFlaskFilled } from '@tabler/icons-react';
+import { IconChevronDownFilled, IconExternalLinkFilled, IconFlaskFilled } from '@/components/ui/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentProps } from 'react'
-import { IconAlertTriangleFilled, IconMapPinFilled } from '@tabler/icons-react'
+import { IconAlertTriangleFilled, IconMapPinFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'

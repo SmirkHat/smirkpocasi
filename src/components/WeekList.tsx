@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { IconChevronDownFilled } from '@tabler/icons-react';
+import { IconChevronDownFilled } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import { dayOutlook, type DayOutlook } from '../utils/dayOutlook';
 import { formatDay, formatDegrees, formatPercent, formatRainAmount, formatTime } from '../utils/formatters';
