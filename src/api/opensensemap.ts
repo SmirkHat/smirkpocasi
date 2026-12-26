@@ -60,7 +60,12 @@ export async function fetchOpenSenseMap(location, { signal }: { signal?: AbortSi
     .filter((box) => box.distanceKm !== null)
     .sort((a, b) => a.distanceKm - b.distanceKm);
 
-  if (!recentBoxes.length) throw new Error('No recent openSenseMap temperature stations nearby.');
+  if (!recentBoxes.length) {
+    return {
+      providerStatus: 'not-applicable',
+      error: 'Do 50 km není žádná aktuální stanice openSenseMap.',
+    };
+  }
 
   const localBoxes = recentBoxes.filter((box) => box.distanceKm <= LOCAL_RADIUS_KM).slice(0, 8);
   const measurementBoxes = localBoxes.length ? localBoxes : recentBoxes.slice(0, 1);

@@ -57,11 +57,12 @@ const derivedFieldLabels = {
 };
 
 function sourceSortRank(source) {
-  // 1) used in consensus → 2) ok control / unused → 3) pending → 4) errors / missing keys
+  // 1) used in consensus → 2) ok control / unused → 3) pending → 4) errors → 5) no-data / out of region
   if (source.status === 'ok' && source.included) return 0;
   if (source.status === 'ok') return 1;
   if (source.status === 'pending') return 2;
-  return 3;
+  if (source.status === 'error') return 3;
+  return 4;
 }
 
 function getApiRows(consensus) {
@@ -113,7 +114,8 @@ function statusLabel(source) {
 
 function statusDotClass(source) {
   if (source.status === 'pending') return 'bg-warning';
-  if (source.status !== 'ok') return 'bg-destructive';
+  if (source.status === 'error') return 'bg-destructive';
+  if (source.status !== 'ok') return 'bg-muted-foreground/50';
   if (source.included) return 'bg-success';
   return 'bg-info';
 }

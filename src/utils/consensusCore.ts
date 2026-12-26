@@ -575,6 +575,7 @@ export function buildResult(
         id: provider.id,
         name: provider.name,
         type: provider.type,
+        url: resolveProviderUrl(provider),
         attribution: provider.attribution,
         status: 'error',
         error: result.reason?.message || 'Request failed.'
@@ -586,6 +587,7 @@ export function buildResult(
         id: provider.id,
         name: provider.name,
         type: provider.type,
+        url: resolveProviderUrl(provider),
         attribution: provider.attribution,
         status: 'not-applicable',
         error: result.value.error
