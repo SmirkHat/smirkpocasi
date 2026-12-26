@@ -267,6 +267,15 @@ function isOpenMeteoModel(provider: (typeof PROVIDERS)[number]) {
   return Boolean(provider.endpoint) || String(provider.model ?? '').includes('ensemble')
 }
 
+/**
+ * A source that needs a key this deployment does not carry can never answer. Leaving it out of the list
+ * keeps it away from the second line of the nerd zone, where it would otherwise stand among the failures
+ * on every visit, and saves the request that would end in 501 or 503.
+ */
+export function hasRequiredKey(provider: { requiredEnv?: string[] }) {
+  return !provider.requiredEnv?.length || provider.requiredEnv.some((name) => Boolean(process.env[name]))
+}
+
 /** Cached raw and read again on every use: ensembles have no `current`, their "now" is a point between two hours. */
 async function fetchOpenMeteoProvider(provider: (typeof PROVIDERS)[number], location: { lat: number; lon: number }) {
   const request = provider.endpoint ? fetchOpenMeteoModelServer : fetchOpenMeteoEnsembleServer
@@ -327,7 +336,7 @@ export async function fetchProviderValues(
   location: { lat: number; lon: number },
   include: (provider: (typeof PROVIDERS)[number]) => boolean,
 ) {
-  const providers = PROVIDERS.filter((provider) => provider.enabled && include(provider))
+  const providers = PROVIDERS.filter((provider) => provider.enabled && hasRequiredKey(provider) && include(provider))
   const settled = await Promise.allSettled(providers.map((provider) => fetchOneProvider(provider, location)))
   return providers.map((provider, index) => ({ provider, result: settled[index] }))
 }
@@ -365,7 +374,7 @@ export async function buildServerConsensus(
     onEarlyConsensus,
   }: { patient?: boolean; waitedMs?: number; onEarlyConsensus?: (result: any) => void } = {},
 ) {
-  const enabled = PROVIDERS.filter((provider) => provider.enabled)
+  const enabled = PROVIDERS.filter((provider) => provider.enabled && hasRequiredKey(provider))
   const settled: any[] = enabled.map(() => null)
   const radar = radarRainNow(location.lat, location.lon)
   const chmi = enabled.findIndex((provider) => provider.id === 'chmi')
@@ -378,7 +387,7 @@ export async function buildServerConsensus(
     earlySent = true
     const radarNow = await Promise.race([radar.catch(() => null), new Promise<null>((r) => setTimeout(r, 80, null))])
     onEarlyConsensus({
-      ...buildResult(settled, Date.now(), radarNow),
+      ...buildResult(settled, Date.now(), radarNow, enabled),
       partial: true,
       stationsMissing: locationInCoverage(enabled[chmi], location) && settled[chmi]?.status !== 'fulfilled',
     })
@@ -409,7 +418,7 @@ export async function buildServerConsensus(
   await settleWithQuorum(tasks, patient ? [] : stages)
   earlySent = true
   return {
-    ...buildResult(settled, Date.now(), await radar),
+    ...buildResult(settled, Date.now(), await radar, enabled),
     partial: settled.includes(null),
     stationsMissing: locationInCoverage(enabled[chmi], location) && settled[chmi]?.status !== 'fulfilled',
   }

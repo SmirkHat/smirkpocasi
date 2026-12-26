@@ -435,7 +435,8 @@ export const PROVIDERS = [
     attribution: 'Weatherbit (Free: current + 7d daily, 50 req/day — no hourly)',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 2,
-    url: 'https://www.weatherbit.io/'
+    url: 'https://www.weatherbit.io/',
+    requiredEnv: ['WEATHERBIT_KEY', 'WEATHER_BIT_KEY']
   },
   {
     id: 'accuweather',
@@ -460,6 +461,7 @@ export const PROVIDERS = [
     type: 'Kontrolní data',
     enabled: OPTIONAL_API_PROVIDERS_ENABLED,
     weight: 0,
-    url: 'https://www.wunderground.com/'
+    url: 'https://www.wunderground.com/',
+    requiredEnv: ['WUNDERGROUND_KEY']
   }
 ];

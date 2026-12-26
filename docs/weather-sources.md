@@ -263,6 +263,8 @@ These providers need no user API key and are included in the consensus or source
 
 These are implemented but disabled unless `VITE_ENABLE_API_KEY_PROVIDERS=true` and the corresponding server-side key exists.
 
+A provider that declares `requiredEnv` and finds none of those keys is left out of the source list entirely, so it does not stand among the failures in the nerd zone on every visit.
+
 | Provider | Env key | Implementation | Why optional |
 | --- | --- | --- | --- |
 | WeatherAPI.com | `WEATHERAPI_KEY` | `handlers/weatherapi.ts` | Generous free tier, useful self-host option. |
