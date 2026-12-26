@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RADAR_PAGE_ZOOM, RADAR_SOURCE_KEY, type RadarSource } from '@/config/radar'
-import { SHOW_FIELD_SOURCES_KEY } from '@/lib/showFieldSources'
+import { SHOW_HOURLY_CALCULATIONS_KEY } from '@/lib/showFieldSources'
 import { LOCATION_KEY } from '@/store/weatherStore'
 import { framesFromCatalog, latestObservationIndex } from '@/utils/radarFrames'
 import { piecesOf, tilesInView } from '@/utils/radarTiles'
@@ -56,9 +56,9 @@ describe('head prefetch with a saved place', () => {
     expect(await runScript({ storage: { [LOCATION_KEY]: JSON.stringify(village) } })).toEqual([homeUrl(village), firstAnswerUrl(village)])
   })
 
-  it('asks for the sources of every hour only when the visitor turned them on', async () => {
+  it('asks for the full bundle only when the visitor turned on hourly calculations', async () => {
     expect(HOME).toContain('view=compact')
-    expect(await runScript({ storage: { ...saved, [SHOW_FIELD_SOURCES_KEY]: '1' } })).toEqual([homeUrl(PRAHA, true), FIRST])
+    expect(await runScript({ storage: { ...saved, [SHOW_HOURLY_CALCULATIONS_KEY]: '1' } })).toEqual([homeUrl(PRAHA, true), FIRST])
   })
 
   it('stays quiet on other pages and never throws on broken storage', async () => {

@@ -479,8 +479,10 @@ export default function NerdZone({
   updatedAt,
   offline,
   clientMeta,
-  showFieldSources = false,
+  showFieldSources = true,
   onShowFieldSourcesChange,
+  showHourlyCalculations = false,
+  onShowHourlyCalculationsChange,
   fieldSourcesError = null,
   timeZone,
   now,
@@ -491,7 +493,9 @@ export default function NerdZone({
   clientMeta?: { receivedAt?: string | null; serverHttpDate?: string | null; serverUpdatedAt?: string | null } | null
   showFieldSources?: boolean
   onShowFieldSourcesChange?: (enabled: boolean) => void
-  /** Set when the switch is on but the answer with the sources did not come. */
+  showHourlyCalculations?: boolean
+  onShowHourlyCalculationsChange?: (enabled: boolean) => void
+  /** Set when hourly calculations are on but the full answer did not come. */
   fieldSourcesError?: string | null
   timeZone: string
   now: number
@@ -545,20 +549,34 @@ export default function NerdZone({
               Předpovědi ze všech zdrojů se skládají do jedné. Aktuální teplotu, vlhkost a rosný bod pak upřesní čerstvá měření z blízkých stanic.
               {offline ? ' Zobrazena jsou uložená data.' : ''}
             </p>
-            {onShowFieldSourcesChange ? (
-              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-                <span>Zdroje u hodnot</span>
-                <Switch
-                  checked={showFieldSources}
-                  onCheckedChange={onShowFieldSourcesChange}
-                  aria-label="Zdroje u hodnot"
-                />
-              </label>
+            {onShowFieldSourcesChange || onShowHourlyCalculationsChange ? (
+              <div className="flex shrink-0 flex-col gap-2.5 sm:items-end">
+                {onShowFieldSourcesChange ? (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                    <span>Zdroje u hodnot</span>
+                    <Switch
+                      checked={showFieldSources}
+                      onCheckedChange={onShowFieldSourcesChange}
+                      aria-label="Zdroje u hodnot"
+                    />
+                  </label>
+                ) : null}
+                {onShowHourlyCalculationsChange ? (
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                    <span>Výpočty v grafu</span>
+                    <Switch
+                      checked={showHourlyCalculations}
+                      onCheckedChange={onShowHourlyCalculationsChange}
+                      aria-label="Výpočty v grafu"
+                    />
+                  </label>
+                ) : null}
+              </div>
             ) : null}
           </div>
           {fieldSourcesError ? (
             <p className="mb-5 text-sm text-warning-foreground" role="status">
-              Zdroje u hodnot se nepodařilo načíst. {fieldSourcesError}
+              Výpočty u hodin v grafu se nepodařilo načíst. {fieldSourcesError}
             </p>
           ) : null}
 

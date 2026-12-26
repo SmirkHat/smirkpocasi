@@ -22,7 +22,7 @@ import { EARLY_PAGE_ID } from '../early/earlyPageId'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
-import { useShowFieldSources } from '../hooks/useShowFieldSources'
+import { useShowFieldSources, useShowHourlyCalculations } from '../hooks/useShowFieldSources'
 import { useSkyColors } from '../hooks/useSkyColors'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
@@ -78,7 +78,8 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
 
 function Weather({ location }: { location: any }) {
   const { enabled: showFieldSources, setEnabled: setShowFieldSources } = useShowFieldSources()
-  const { stage, error, refresh, ...home } = useHomeBundle(location, { withSources: showFieldSources })
+  const { enabled: showHourlyCalculations, setEnabled: setShowHourlyCalculations } = useShowHourlyCalculations()
+  const { stage, error, refresh, ...home } = useHomeBundle(location, { withSources: showHourlyCalculations })
   const now = useNow()
   const locating = useWeatherStore((state) => state.locating)
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
@@ -140,7 +141,7 @@ function Weather({ location }: { location: any }) {
                 footer={<YesterdayLine check={home.yesterday} now={now} />}
                 seriesNames={view.sourceNames}
                 sourceMeta={consensus.sources}
-                showCalculations={showFieldSources && hasAnswer && !home.forecast}
+                showCalculations={showHourlyCalculations && hasAnswer && !home.forecast}
               />
             </section>
             <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Aktuální podmínky">
@@ -183,7 +184,9 @@ function Weather({ location }: { location: any }) {
               clientMeta={home.clientMeta}
               showFieldSources={showFieldSources}
               onShowFieldSourcesChange={setShowFieldSources}
-              fieldSourcesError={showFieldSources && home.forecast ? error : null}
+              showHourlyCalculations={showHourlyCalculations}
+              onShowHourlyCalculationsChange={setShowHourlyCalculations}
+              fieldSourcesError={showHourlyCalculations && home.forecast ? error : null}
               timeZone={view.timeZone}
               now={now}
             />

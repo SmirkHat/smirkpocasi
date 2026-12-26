@@ -107,4 +107,21 @@ describe('/api/librewxr', () => {
     mockUpstream({ radar: { past: [] } })
     expect((await call(await freshHandler())).status).toBe(502)
   })
+
+  it('falls back to the Pirate Weather mirror when the primary LibreWXR host fails', async () => {
+    const mirror = { ...catalog, host: 'https://api.pirateweather.net/librewxr' }
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 503, json: async () => null })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => mirror })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { status, body } = await call(await freshHandler())
+    expect(status).toBe(200)
+    expect(body.host).toBe(mirror.host)
+    expect(body.radar).toEqual(mirror.radar)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.librewxr.net/public/weather-maps.json')
+    expect(fetchMock.mock.calls[1][0]).toBe('https://api.pirateweather.net/librewxr/public/weather-maps.json')
+  })
 })

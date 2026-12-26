@@ -20,7 +20,7 @@ import { badAnswer, failureMessage } from '../utils/loadFailure'
 import { nextRequest, retryAfterFailure } from '../utils/nextRequest'
 import { untilAborted } from '../utils/untilAborted'
 import { whenIdle } from '../utils/whenIdle'
-import { readShowFieldSources } from '@/lib/showFieldSources'
+import { readShowHourlyCalculations } from '@/lib/showFieldSources'
 
 const SKIP_REVALIDATE_MS = 60 * 1000
 const REFRESH_INTERVAL_MS = 5 * 60 * 1000
@@ -76,7 +76,7 @@ function needsRevalidation(bundle, location, withSources) {
 export function loadChosenPlace(location) {
   // The other pages do not show the weather, and choosing the same place again changes nothing.
   if (window.location.pathname !== '/' || locationKey(location) === locationKey(useWeatherStore.getState().location)) return
-  const withSources = readShowFieldSources()
+  const withSources = readShowHourlyCalculations()
   const known = readKnownBundle(location, INSTANT_MAX_AGE_MS)
   if (needsRevalidation(known, location, withSources)) prefetchHome(homeUrl(location, withSources))
   if (!readKnownBundle(location, OLDER_MAX_AGE_MS)) prefetchFirst(firstAnswerUrl(location))

@@ -1,14 +1,29 @@
 import { createDataset } from '../src/server/dataset';
 
-const LIBREWXR_URL = 'https://api.librewxr.net/public/weather-maps.json';
+const LIBREWXR_URLS = [
+  'https://api.librewxr.net/public/weather-maps.json',
+  'https://api.pirateweather.net/librewxr/public/weather-maps.json',
+];
 const UPSTREAM_TIMEOUT_MS = 5000;
 
-async function loadCatalog() {
-  const response = await fetch(LIBREWXR_URL, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+async function fetchCatalog(url: string) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
   if (!response.ok) throw new Error(`LibreWXR responded with ${response.status}.`);
   const { host, generated, radar } = await response.json();
   if (!radar?.past?.length) throw new Error('LibreWXR returned no radar frames.');
   return { host, generated, radar };
+}
+
+async function loadCatalog() {
+  let lastError: unknown;
+  for (const url of LIBREWXR_URLS) {
+    try {
+      return await fetchCatalog(url);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error('LibreWXR is unavailable.');
 }
 
 const libreWxrCatalog = createDataset({

@@ -49,7 +49,7 @@ function bundle() {
         ...[2, 3, 4, 5].map((seed) => ({ id: `model${seed}`, name: `Model ${seed}`, weight: seed, kind: 'openmeteo', data: openMeteoHourly(seed) })),
         { id: 'tomorrowio', name: 'Tomorrow.io', weight: 2, kind: 'steps', data: { steps: steps(6) } },
       ],
-      fieldSources: { temperature: [] },
+      fieldSources: { temperature: [], precipitationGroups: {} },
       precipitationGroups: {},
       observationBlend: { temperature: { value: 6.4, weight: 0.6, shift: 1.3, stations: 2 } },
       updatedAt: '2026-12-24T23:00:00Z',
@@ -109,7 +109,8 @@ describe('compact home bundle', () => {
     expect(compact.consensus.currentRain).toEqual(full.consensus.currentRain)
     expect(compact).toMatchObject({ warnings: full.warnings, aqi: full.aqi, updatedAt: full.updatedAt })
     expect(compact.weather).toMatchObject({ current: full.weather.current, daily: full.weather.daily, timezone: 'Europe/Prague' })
-    for (const dropped of ['forecastSeries', 'fieldSources', 'aladin']) expect(compact.consensus).not.toHaveProperty(dropped)
+    expect(compact.consensus.fieldSources).toEqual({ temperature: [] })
+    for (const dropped of ['forecastSeries', 'precipitationGroups', 'aladin']) expect(compact.consensus).not.toHaveProperty(dropped)
     expect(compact.weather).not.toHaveProperty('hourly')
   })
 

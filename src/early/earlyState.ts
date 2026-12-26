@@ -1,5 +1,5 @@
 import { earlyAnswer, firstAnswerUrl, homeUrl } from '../lib/homeRequests'
-import { readShowFieldSources } from '../lib/showFieldSources'
+import { readShowHourlyCalculations } from '../lib/showFieldSources'
 import { HOME_CACHE_KEY, INSTANT_MAX_AGE_MS, pickBundle, withClientMeta } from '../utils/homeBundles'
 import { stageOfFirst, type HomeStage } from '../utils/homeFields'
 import { networkEstimate } from '../utils/locationPolicy'
@@ -20,7 +20,7 @@ function answerTo(kind: 'home' | 'first', url: string) {
 
 /** The same order as in useHomeBundle: the answer, a copy from the last minutes, a forecast from the last hours, the first answer. */
 function bestKnown(place): { stage: HomeStage; bundle: any } {
-  const answer = answerTo('home', homeUrl(place, readShowFieldSources()))
+  const answer = answerTo('home', homeUrl(place, readShowHourlyCalculations()))
   if (answer) return { stage: 'ready', bundle: answer }
   const stored = storedBundle()
   const recent = pickBundle([stored], place, INSTANT_MAX_AGE_MS)

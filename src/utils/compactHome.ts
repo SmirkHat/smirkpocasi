@@ -97,16 +97,25 @@ export function mergeBundleForecast({ weather, consensus }) {
 }
 
 /**
- * The home page without the inputs of its calculations. They were 80 % of the answer and only show up with
- * "Zdroje u hodnot" switched on; that view asks for the whole bundle instead.
+ * The home page without the heavy hourly series (`forecastSeries`, `aladin`, `observationBlend`).
+ * `fieldSources` stays in the compact bundle (~2 kB gzipped) so source popovers render by default
+ * without disabling SSE streaming or downloading every model's hourly arrays.
  */
 export function compactHomeBundle(bundle) {
   const { forecastSeries, fieldSources, precipitationGroups, observationBlend, aladin, ...consensus } = bundle.consensus
   const { hourly, hourly_units, ...weather } = bundle.weather ?? {}
+  let compactFieldSources: Record<string, unknown> | undefined
+  if (fieldSources) {
+    const { precipitationGroups: _pg, ...rest } = fieldSources
+    compactFieldSources = rest
+  }
   return {
     ...bundle,
     weather: bundle.weather && weather,
-    consensus,
+    consensus: {
+      ...consensus,
+      ...(compactFieldSources ? { fieldSources: compactFieldSources } : {}),
+    },
     forecast: encodeForecast(mergeBundleForecast(bundle).days),
   }
 }

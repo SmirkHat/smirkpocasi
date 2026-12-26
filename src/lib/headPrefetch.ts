@@ -5,7 +5,7 @@ import {
   RADAR_SOURCE_KEY,
   RADAR_TILE_SIZE,
 } from '@/config/radar'
-import { SHOW_FIELD_SOURCES_KEY } from '@/lib/showFieldSources'
+import { SHOW_HOURLY_CALCULATIONS_KEY } from '@/lib/showFieldSources'
 import { DEFAULT_LOCATION, LOCATION_KEY } from '@/store/weatherStore'
 import { HOME_CACHE_KEY } from '@/utils/homeBundles'
 import { OLDER_MAX_AGE_MS } from '@/utils/olderForecast'
@@ -66,7 +66,7 @@ slot.answer={body:await r.clone().json(),headers:r.headers,receivedAt:Date.now()
 return slot.answer.body}).catch(()=>{})};
 const place=(l)=>{
 window.__earlyPlace=l;
-start('home',at(l)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_FIELD_SOURCES_KEY)})==='1'?'full':'compact'));
+start('home',at(l)+'&view='+(localStorage.getItem(${JSON.stringify(SHOW_HOURLY_CALCULATIONS_KEY)})==='1'?'full':'compact'));
 keep('home')?.then(()=>window.__drawEarly?.())};
 const radar=(l)=>{
 const base=${JSON.stringify(getApiBase())},paths=${JSON.stringify(RADAR_CATALOG_PATHS)},source=localStorage.getItem(${JSON.stringify(RADAR_SOURCE_KEY)});
