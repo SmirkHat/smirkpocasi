@@ -75,7 +75,7 @@ describe('ČHMÚ radar files', () => {
       for (const { file } of frames.slice(-7)) expect(await image(file)).toBe(200)
     }
     const askForRain = async () => {
-      expect(await radarRainNow(50, 14)).toEqual({ observedAt: '2026-12-25T10:15:00.000Z', raining: true })
+      expect(await radarRainNow(50, 14)).toEqual({ observedAt: '2026-12-25T10:15:00.000Z', raining: true, partly: false })
       expect((await radarRainAhead(50, 14))!.steps.slice(0, 6).every(({ mmPerHour }) => mmPerHour > 0)).toBe(true)
     }
     for (const ask of first === 'the radar page' ? [askForMap, askForRain] : [askForRain, askForMap]) await ask()

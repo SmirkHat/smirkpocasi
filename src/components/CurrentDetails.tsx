@@ -66,8 +66,8 @@ function fallenCredit(today: DayRain['measured']) {
  * and a gauge see, and "0,0 mm" would deny it.
  */
 function rainTotal(total, currentRain) {
-  const isRaining = currentRain?.state === 'raining' || currentRain?.state === 'probably-raining';
-  return isRaining && total < 0.05 ? 'pod 0,1 mm' : formatPrecipitation(total);
+  const mayBeWet = ['raining', 'probably-raining', 'maybe-raining'].includes(currentRain?.state);
+  return mayBeWet && total < 0.05 ? 'pod 0,1 mm' : formatPrecipitation(total);
 }
 
 /** Beyond the polar circle the sun may stay up or down all day; the same midnight twice would say neither. */

@@ -116,6 +116,12 @@ describe('radar and gauges together', () => {
     }
   })
 
+  it('does not call a place dry while the radar sees rain over a part of its surroundings', () => {
+    const partly: RadarRain = { ...radar(false), partly: true }
+    expect(page({ gauges: [0, 0], picture: partly, promised: 95 })).toMatchObject({ state: 'maybe-raining', code: CLOUDY })
+    expect(page({ picture: partly, temperature: -3, promised: 5 }).state).toBe('unknown')
+  })
+
   it('reads the chance on the corrected scale, the one on the page', () => {
     expect(page({ picture: radar(true), promised: 62 }).state).toBe('maybe-raining')
     expect(page({ picture: radar(true), promised: 63 }).state).toBe('raining')

@@ -66,17 +66,21 @@ describe('radarRainNow', () => {
   it('sees rain at the place in the newest published picture', async () => {
     publish('20261224.2205', within(3, 2))
     const { radarRainNow } = await radar()
-    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: true })
-    expect(await radarRainNow(49.2, 16.6)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: false })
+    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: true, partly: false })
+    expect(await radarRainNow(49.2, 16.6)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: false, partly: false })
   })
 
   it.each([
     ['faint echo under 8 dBZ', within(3, 1)],
     ['echo that does not reach the ground', within(3, FADED_INDEX)],
-    ['a small echo that covers less than half of the surroundings', within(1, 6)],
   ])('does not call %s rain', async (_, pixel) => {
     publish('20261224.2210', pixel)
-    expect((await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon))?.raining).toBe(false)
+    expect(await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon)).toMatchObject({ raining: false, partly: false })
+  })
+
+  it('leaves open an echo that covers only a part of the surroundings', async () => {
+    publish('20261224.2210', within(1, 6))
+    expect(await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon)).toMatchObject({ raining: false, partly: true })
   })
 
   it('says nothing where the radar does not see', async () => {
@@ -96,7 +100,7 @@ describe('radarRainNow', () => {
     expect(requests).toHaveBeenCalledTimes(1)
     vi.setSystemTime(NOW + 3 * MINUTE)
     publish('20261224.2215', within(3, 4))
-    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:15:00.000Z', raining: true })
+    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:15:00.000Z', raining: true, partly: false })
     expect(requests).toHaveBeenCalledTimes(2)
   })
 

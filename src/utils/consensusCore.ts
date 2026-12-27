@@ -726,8 +726,11 @@ export function buildPrecipitationGroups(sources) {
   }));
 }
 
-/** The radar picture over the place. `raining: false` only means that most of the 3 km around has no rain echo. */
-export type RadarRain = { observedAt: string; raining: boolean };
+/**
+ * The radar picture over the place. `raining: false` only means that most of the 3 km around has no rain echo;
+ * `partly` says that some of it has.
+ */
+export type RadarRain = { observedAt: string; raining: boolean; partly?: boolean };
 
 function rainGaugeReadings(sources, now) {
   return sources.flatMap((source) => {
@@ -773,7 +776,8 @@ function isFreshRadar(radar, now) {
  * Whether it rains right now. A dry radar picture beats a wet gauge: it rained in 9 % of such cases over a year and in
  * 30 % in December, and in no more than 40 % where the models expected rain. A wet picture needs a second witness, a
  * wet gauge or the models. Without one it was raining in 47 % of the visits (18-25 December): too often to announce a
- * later start or a dry day, too rarely to claim it. Gauges decide only without a picture.
+ * later start or a dry day, too rarely to claim it. Echo over a smaller part of the surroundings is as unsure.
+ * Gauges decide only without a picture.
  */
 export function buildCurrentRain(
   sources,
@@ -796,7 +800,7 @@ export function buildCurrentRain(
 
   let state = 'unknown';
   if (picture?.raining && (wet.length || (chance ?? 0) >= RADAR_ALONE_MIN_CHANCE)) state = 'raining';
-  else if (picture?.raining) state = snowPossible && (chance ?? 0) < SNOW_ECHO_MIN_CHANCE ? 'unknown' : 'maybe-raining';
+  else if (picture?.raining || picture?.partly) state = snowPossible && (chance ?? 0) < SNOW_ECHO_MIN_CHANCE ? 'unknown' : 'maybe-raining';
   else if (picture && !snowPossible) state = 'not-raining';
   else if (wet.length >= 2 || wet.some((entry) => entry.sourceId === 'chmi')) state = 'raining';
   else if (wet.length === 1) state = modelsDry ? 'unknown' : 'probably-raining';

@@ -47,7 +47,8 @@ it('compares the chance with 40 % on the scale the page shows', async () => {
     expect(chance).toBeLessThan(40)
     expect({ state, code }).toEqual({ state: 'maybe-raining', code: 3 })
     expect(page).not.toContain('Prší')
-    expect(page).toMatch(rainToday('0,0 mm'))
+    // Possible rain must not stand next to a flat zero.
+    expect(page).toMatch(rainToday('pod 0,1 mm'))
   }
   for (const { state, chance, code, page } of await answersWith(70)) {
     expect(chance).toBeGreaterThan(40)

@@ -1,4 +1,5 @@
 import { ECHO_FEATURES, STEP_MINUTES, echoLogOdds, type RadarRain } from '../utils/rainNowcast'
+import type { RadarRain as RadarNow } from '../utils/consensusCore'
 import { createDataset, withoutLongWait } from './dataset'
 import { FORECAST_LEADS_MIN, PICTURE_INTERVAL_MS, forecastFile, nextPictureAt, observationFile, radarImageFile } from './radarFiles'
 import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, isOnMap, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
@@ -13,6 +14,12 @@ const MAX_PICTURE_AGE_MS = 20 * MINUTE_MS
 const RAIN_LEVEL = 2
 const RAIN_RADIUS_KM = 3
 const RAIN_SHARE = 0.5
+/**
+ * Less than RAIN_SHARE is still no proof of a dry place. On 20-27 December 2026 at 434 ČHMÚ gauges above 2 °C, a gauge
+ * caught rain within ten minutes in 40 % of the cases with echo on 10 to 50 % of the surroundings, and in 3 % of those
+ * with no echo at all. Echo that does not reach the ground (13 %) stays out.
+ */
+const PARTLY_SHARE = 0.1
 
 /** ČHMÚ moves the picture ahead by 10 to 60 minutes; the second hour carries its last one on. */
 const FORECAST_PICTURES = FORECAST_LEADS_MIN.length
@@ -68,9 +75,11 @@ function rainOn(picture: RadarPicture | null, point: Point) {
   if (!picture || !isYoung(picture)) return null
   if (!isMeasured(picture.map, point)) return null
   const reachesGround = (level: number) => (level >= RAIN_LEVEL && level < ALOFT ? 1 : 0)
+  const share = meanAround(picture.map, point, RAIN_RADIUS_KM, reachesGround)
   return {
     observedAt: new Date(picture.observedAt).toISOString(),
-    raining: meanAround(picture.map, point, RAIN_RADIUS_KM, reachesGround) >= RAIN_SHARE,
+    raining: share >= RAIN_SHARE,
+    partly: share >= PARTLY_SHARE && share < RAIN_SHARE,
   }
 }
 
@@ -78,7 +87,7 @@ function rainOn(picture: RadarPicture | null, point: Point) {
  * Whether the newest ČHMÚ radar picture shows rain at the place. Null when the place is outside the picture or
  * there is no usable one, which is not the same as dry.
  */
-export async function radarRainNow(lat: number, lon: number): Promise<{ observedAt: string; raining: boolean } | null> {
+export async function radarRainNow(lat: number, lon: number): Promise<RadarNow | null> {
   const point = mapPoint(lat, lon)
   return isOnMap(point) ? rainOn(await withoutLongWait(radarPicture.current()), point) : null
 }
