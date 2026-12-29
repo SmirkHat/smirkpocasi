@@ -11,9 +11,17 @@ export type FieldSourceEntry = {
 
 const SHOWN_ICONS = 3
 
+/** DuckDuckGo has no icon for these hosts and answers with a picture of an arrow, which no error handler catches. */
+const ICON_HOSTS: Record<string, string> = {
+  'opendata.chmi.cz': 'www.chmi.cz',
+  'opendata.smhi.se': 'www.smhi.se',
+  'pirateweather.net': 'docs.pirateweather.net',
+}
+
 function sourceHost(url?: string | null) {
   try {
-    return url ? new URL(url).hostname : null
+    const host = url ? new URL(url).hostname : null
+    return host && (ICON_HOSTS[host] ?? host)
   } catch {
     return null
   }
