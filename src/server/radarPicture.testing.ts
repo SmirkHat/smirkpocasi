@@ -3,10 +3,13 @@ import { CHMI_RADAR_SOURCE_COLORS } from '../config/rainviewer'
 
 const FADED = [139, 110, 168]
 const GREY = [196, 196, 196]
+/** 8 dBZ above the ground, the faintest there that could be rain. */
+const FADED_RAIN = [154, 141, 186]
 export const FADED_INDEX = CHMI_RADAR_SOURCE_COLORS.length + 1
 export const GREY_INDEX = CHMI_RADAR_SOURCE_COLORS.length + 2
+export const FADED_RAIN_INDEX = CHMI_RADAR_SOURCE_COLORS.length + 3
 /** Index 0 is background, 1 to 15 are the echo levels. */
-const PALETTE = [[0, 0, 0], ...CHMI_RADAR_SOURCE_COLORS.map(([, ...rgb]) => rgb), FADED, GREY]
+const PALETTE = [[0, 0, 0], ...CHMI_RADAR_SOURCE_COLORS.map(([, ...rgb]) => rgb), FADED, GREY, FADED_RAIN]
 
 function chunk(type: string, body: Buffer) {
   const head = Buffer.alloc(8)

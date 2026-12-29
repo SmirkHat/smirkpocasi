@@ -7,6 +7,7 @@ import { lastHoursOfRain } from './fallenRain'
 import { keepMosmixFresh } from './mosmix'
 import { keepMountainsFresh } from './mountains'
 import { radarForecast, radarPicture } from './radarRain'
+import { hourlyRainSums } from './rainGauges'
 import { writtenForecasts } from './writtenForecast'
 
 /**
@@ -26,6 +27,7 @@ export function keepNationalDataFresh() {
     radarForecast,
     chmiRadarFrames,
     lastHoursOfRain,
+    hourlyRainSums,
     writtenForecasts,
   ]
   for (const dataset of datasets) dataset.refreshAhead()

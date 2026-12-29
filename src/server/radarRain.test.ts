@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FADED_INDEX, GREY_INDEX, palettePng, tar } from './radarPicture.testing'
+import { FADED_INDEX, FADED_RAIN_INDEX, GREY_INDEX, palettePng, tar } from './radarPicture.testing'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -52,7 +52,7 @@ beforeEach(() => {
   requests.mockReset()
   vi.stubGlobal('fetch', async (url: string) => {
     requests(url)
-    const stamp = url.match(/\.(\d{8}\.\d{4})\./)![1]
+    const stamp = url.match(/\.(\d{8}\.\d{4})\./)?.[1] ?? ''
     return (url.endsWith('.tar') ? archives : published).get(stamp)?.() ?? new Response(null, { status: 404 })
   })
 })
@@ -62,12 +62,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Rain at the place also asks for the gauges around it. */
+const pictureRequests = () => requests.mock.calls.filter(([url]) => url.endsWith('.png'))
+
 describe('radarRainNow', () => {
   it('sees rain at the place in the newest published picture', async () => {
     publish('20261224.2205', within(3, 2))
     const { radarRainNow } = await radar()
-    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: true, partly: false })
-    expect(await radarRainNow(49.2, 16.6)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: false, partly: false })
+    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: true, partly: false, aloft: false, wetAround: false })
+    expect(await radarRainNow(49.2, 16.6)).toEqual({ observedAt: '2026-12-24T22:05:00.000Z', raining: false, partly: false, aloft: false, wetAround: false })
   })
 
   it.each([
@@ -75,7 +78,26 @@ describe('radarRainNow', () => {
     ['echo that does not reach the ground', within(3, FADED_INDEX)],
   ])('does not call %s rain', async (_, pixel) => {
     publish('20261224.2210', pixel)
-    expect(await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon)).toMatchObject({ raining: false, partly: false })
+    expect(await (await radar()).radarRainNow(PRAHA.lat, PRAHA.lon)).toMatchObject({ raining: false, partly: false, aloft: false, wetAround: false })
+  })
+
+  it.each([
+    ['a gauge nearby caught rain', '0,2', '2026-12-24T22:00:00Z', true],
+    ['the gauges around are dry', '0,0', '2026-12-24T22:00:00Z', false],
+    ['the rain in the gauge is hours old', '0,2', '2026-12-24T19:00:00Z', false],
+  ])('judges echo above the ground by whether %s', async (_, value, lastMeasurement, expected) => {
+    publish('20261224.2210', within(3, FADED_RAIN_INDEX))
+    const radarFetch = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('/metadata/meta1-')) return Response.json({ data: { data: { values: [['wsi', 'NEAR', 'Praha', 14.5, 50.1, 200]] } } })
+      if (url.includes('/metadata/meta2-')) return Response.json({ data: { data: { values: [] } } })
+      if (!url.includes('/1h/SRA1H/')) return radarFetch(url)
+      // A file with only a few stations is taken for a broken one.
+      const others = Array.from({ length: 100 }, (_, index) => ({ properties: { id: `FAR${index}`, value: '0,0', lastMeasurement } }))
+      return Response.json({ features: [{ properties: { id: 'NEAR', value, lastMeasurement } }, ...others] })
+    })
+    const { radarRainNow } = await radar()
+    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toMatchObject({ raining: false, aloft: true, wetAround: expected })
   })
 
   it('leaves open an echo that covers only a part of the surroundings', async () => {
@@ -97,11 +119,11 @@ describe('radarRainNow', () => {
     const { radarRainNow } = await radar()
     await Promise.all([radarRainNow(50, 14), radarRainNow(49, 16)])
     await radarRainNow(50, 15)
-    expect(requests).toHaveBeenCalledTimes(1)
+    expect(pictureRequests()).toHaveLength(1)
     vi.setSystemTime(NOW + 3 * MINUTE)
     publish('20261224.2215', within(3, 4))
-    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:15:00.000Z', raining: true, partly: false })
-    expect(requests).toHaveBeenCalledTimes(2)
+    expect(await radarRainNow(PRAHA.lat, PRAHA.lon)).toEqual({ observedAt: '2026-12-24T22:15:00.000Z', raining: true, partly: false, aloft: false, wetAround: false })
+    expect(pictureRequests()).toHaveLength(2)
   })
 
   it('does not use a picture older than 20 minutes', async () => {

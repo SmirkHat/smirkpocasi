@@ -122,6 +122,13 @@ describe('radar and gauges together', () => {
     expect(page({ picture: partly, temperature: -3, promised: 5 }).state).toBe('unknown')
   })
 
+  it('takes rain in the gauges around as the second witness of the radar', () => {
+    expect(page({ picture: { ...radar(true), wetAround: true }, promised: 5 })).toMatchObject({ state: 'raining', code: RAIN })
+    expect(page({ picture: { ...radar(false), aloft: true, wetAround: true } }).state).toBe('maybe-raining')
+    expect(page({ picture: { ...radar(false), aloft: true } }).state).toBe('not-raining')
+    expect(page({ picture: { ...radar(false), wetAround: true } }).state).toBe('not-raining')
+  })
+
   it('reads the chance on the corrected scale, the one on the page', () => {
     expect(page({ picture: radar(true), promised: 62 }).state).toBe('maybe-raining')
     expect(page({ picture: radar(true), promised: 63 }).state).toBe('raining')

@@ -57,12 +57,15 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/** Rain at a place also asks for the gauges around, which is no radar file. */
+const radarDownloads = () => downloads.filter((name) => name.startsWith('pacz2gmaps3')).sort()
+
 describe('ČHMÚ radar files', () => {
   it('are downloaded once for the radar page and for the rain at a place', async () => {
     const { chmiRadarFrames } = await import('../../handlers/chmi-radar')
     const { radarRainAhead, radarRainNow } = await import('./radarRain')
     await Promise.all([chmiRadarFrames.current(), radarRainNow(50, 14), radarRainAhead(50, 14)])
-    expect(downloads.sort()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
+    expect(radarDownloads()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
   })
 
   it.each(['the radar page', 'the rain at a place'])('serve the other one as well when %s asks first', async (first) => {
@@ -75,11 +78,11 @@ describe('ČHMÚ radar files', () => {
       for (const { file } of frames.slice(-7)) expect(await image(file)).toBe(200)
     }
     const askForRain = async () => {
-      expect(await radarRainNow(50, 14)).toEqual({ observedAt: '2026-12-25T10:15:00.000Z', raining: true, partly: false })
+      expect(await radarRainNow(50, 14)).toEqual({ observedAt: '2026-12-25T10:15:00.000Z', raining: true, partly: false, aloft: false, wetAround: false })
       expect((await radarRainAhead(50, 14))!.steps.slice(0, 6).every(({ mmPerHour }) => mmPerHour > 0)).toBe(true)
     }
     for (const ask of first === 'the radar page' ? [askForMap, askForRain] : [askForRain, askForMap]) await ask()
-    expect(downloads.sort()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
+    expect(radarDownloads()).toEqual(['pacz2gmaps3.fct_z_max.20261225.1015.ft60s10.tar', observation('1015')])
   })
 
   it('are not asked for before they can be out, and a late one not all the time', async () => {

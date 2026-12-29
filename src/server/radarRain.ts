@@ -4,6 +4,7 @@ import { createDataset, withoutLongWait } from './dataset'
 import { FORECAST_LEADS_MIN, PICTURE_INTERVAL_MS, forecastFile, nextPictureAt, observationFile, radarImageFile } from './radarFiles'
 import { ALOFT, CLASS_WIDTH_DBZ, dbzOf, isMeasured, isOnMap, mapPoint, meanAround, readRadarMap, type Point } from './radarMap'
 import { echoMotion } from './radarMotion'
+import { wetGaugeNear, wetGaugeNearAtHand } from './rainGauges'
 
 const MINUTE_MS = 60_000
 /** ČHMÚ publishes a picture within about a minute, so one older than this means an outage. */
@@ -17,9 +18,16 @@ const RAIN_SHARE = 0.5
 /**
  * Less than RAIN_SHARE is still no proof of a dry place. On 20-27 December 2026 at 434 ČHMÚ gauges above 2 °C, a gauge
  * caught rain within ten minutes in 40 % of the cases with echo on 10 to 50 % of the surroundings, and in 3 % of those
- * with no echo at all. Echo that does not reach the ground (13 %) stays out.
+ * with no echo at all.
  */
 const PARTLY_SHARE = 0.1
+/**
+ * Echo that does not reach the ground is no rain by itself, but drizzle often passes for it. With such echo over a
+ * tenth of the surroundings, rain was caught in 29 % of the cases where a gauge within 25 km had some in its last hour,
+ * and in 3 to 5 % where all of them were dry (same days and gauges). The same witness tells echo at the ground apart:
+ * with it over half of the surroundings it was wet in 83 % of the cases, without it in 47 %.
+ */
+const ALOFT_SHARE = 0.1
 
 /** ČHMÚ moves the picture ahead by 10 to 60 minutes; the second hour carries its last one on. */
 const FORECAST_PICTURES = FORECAST_LEADS_MIN.length
@@ -71,6 +79,17 @@ function isYoung(picture: RadarPicture) {
   return Date.now() - picture.observedAt <= MAX_PICTURE_AGE_MS
 }
 
+/** Echo seen only above the ground, strong enough to be rain if it got there. */
+function isAloftOver(picture: RadarPicture, point: Point) {
+  const staysAloft = (level: number) => (level >= ALOFT + RAIN_LEVEL ? 1 : 0)
+  return meanAround(picture.map, point, RAIN_RADIUS_KM, staysAloft) >= ALOFT_SHARE
+}
+
+/** The gauges around change the answer only for these, so nobody else waits for their files. */
+function needsGauges({ raining, aloft }: { raining: boolean; aloft: boolean }) {
+  return raining || aloft
+}
+
 function rainOn(picture: RadarPicture | null, point: Point) {
   if (!picture || !isYoung(picture)) return null
   if (!isMeasured(picture.map, point)) return null
@@ -80,6 +99,7 @@ function rainOn(picture: RadarPicture | null, point: Point) {
     observedAt: new Date(picture.observedAt).toISOString(),
     raining: share >= RAIN_SHARE,
     partly: share >= PARTLY_SHARE && share < RAIN_SHARE,
+    aloft: share < PARTLY_SHARE && isAloftOver(picture, point),
   }
 }
 
@@ -89,13 +109,17 @@ function rainOn(picture: RadarPicture | null, point: Point) {
  */
 export async function radarRainNow(lat: number, lon: number): Promise<RadarNow | null> {
   const point = mapPoint(lat, lon)
-  return isOnMap(point) ? rainOn(await withoutLongWait(radarPicture.current()), point) : null
+  const rain = isOnMap(point) ? rainOn(await withoutLongWait(radarPicture.current()), point) : null
+  if (!rain) return null
+  return { ...rain, wetAround: needsGauges(rain) && (await wetGaugeNear(lat, lon)) }
 }
 
 /** The same from the picture in memory. Nobody waits for a download here. */
 export function radarRainNowAtHand(lat: number, lon: number) {
   const point = mapPoint(lat, lon)
-  return isOnMap(point) ? rainOn(radarPicture.atHand(), point) : null
+  const rain = isOnMap(point) ? rainOn(radarPicture.atHand(), point) : null
+  if (!rain) return null
+  return { ...rain, wetAround: needsGauges(rain) && wetGaugeNearAtHand(lat, lon) }
 }
 
 const HAIL_DBZ = 54
