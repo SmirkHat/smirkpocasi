@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { createRainviewerColorTable } from '../config/rainviewer'
-import { NO_DATA, createPalette, decodeLevels, drawPicture, hasSnow } from './radarPixels'
+import { NO_DATA, createPalette, decodeLevels, hasSnow, placePicture } from './radarPixels'
 
 const pixels = (...colors: number[][]) => new Uint8ClampedArray(colors.flat())
 const grey = (value: number, alpha = 255) => [value, value, value, alpha]
 const rain = (dbz: number) => dbz + 32
 const snow = (dbz: number) => 128 + dbz + 32
 
-function painted(palette: Uint32Array, level: number) {
-  return [...new Uint8Array(new Uint32Array([palette[level]]).buffer)]
+function painted(palette: Uint8Array, level: number) {
+  return [...palette.slice(level * 4, level * 4 + 4)]
 }
 
 describe('LibreWXR raw tiles', () => {
@@ -68,18 +68,17 @@ describe('ČHMÚ images', () => {
   })
 })
 
-describe('drawPicture', () => {
+describe('placePicture', () => {
   const picture = { width: 3, height: 2, levels: new Uint8Array([1, 2, 3, 4, 5, 6]) }
-  const palette = new Uint32Array(256).map((_, level) => level * 10)
   const drawn = (left: number, top: number) => {
-    const target = new Uint32Array(4 * 3)
-    drawPicture(target, { width: 4, height: 3 }, picture, palette, left, top)
+    const target = new Uint8Array(4 * 3)
+    placePicture(target, { width: 4, height: 3 }, picture, left, top)
     return [0, 4, 8].map((row) => [...target.slice(row, row + 4)])
   }
 
   it('puts the picture where it belongs and cuts off what does not fit', () => {
-    expect(drawn(0, 0)).toEqual([[10, 20, 30, 0], [40, 50, 60, 0], [0, 0, 0, 0]])
-    expect(drawn(2, 2)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 10, 20]])
-    expect(drawn(-1, -1)).toEqual([[50, 60, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
+    expect(drawn(0, 0)).toEqual([[1, 2, 3, 0], [4, 5, 6, 0], [0, 0, 0, 0]])
+    expect(drawn(2, 2)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 1, 2]])
+    expect(drawn(-1, -1)).toEqual([[5, 6, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]])
   })
 })

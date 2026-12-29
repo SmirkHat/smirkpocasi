@@ -35,8 +35,8 @@ import { whenIdle } from '../utils/whenIdle'
 
 const loadRadarMap = () => import('../components/RadarMap')
 
-/** The size of the map, so that nothing moves when it comes. */
-const MAP_CLASS = 'aspect-square rounded-lg bg-[#0b0f14] sm:aspect-[4/3]'
+/** The size of the map with the player and the two lines of credits under it, so that nothing moves when they come. */
+const MAP_CLASS = 'mb-14 box-content! aspect-[6/5] rounded-lg bg-map pb-19 sm:mb-12 sm:aspect-[3/2] lg:aspect-square'
 
 function RadarCard({ location, children }: { location: { lat?: number; lon?: number; name?: string }; children?: ReactNode }) {
   const [ref, near] = useNearViewport()
@@ -46,7 +46,7 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
       <CardHeader>
         <CardTitle render={<h2 />}>Radar</CardTitle>
         <CardAction>
-          <Button render={<Link to="/radar" />} variant="ghost" size="sm" className="-my-2 -mr-2">
+          <Button render={<Link to="/radar" />} variant="secondary" size="sm" className="-my-1.5">
             <IconArrowsMaximize stroke={2.25} aria-hidden="true" />
             Otevřít
           </Button>
@@ -59,7 +59,7 @@ function RadarCard({ location, children }: { location: { lat?: number; lon?: num
             props={{ location }}
             loading={<div className={MAP_CLASS} />}
             failure={(retry) => (
-              <div className={cn(MAP_CLASS, 'flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground')}>
+              <div className={cn(MAP_CLASS, 'flex flex-col items-center justify-center gap-3 text-center text-sm text-muted-foreground')}>
                 <p>Radar se nepodařilo načíst.</p>
                 <Button type="button" variant="outline" size="sm" onClick={retry}>
                   Zkusit znovu
@@ -175,9 +175,9 @@ function Weather({ location }: { location: any }) {
         </div>
       </div>
 
-      <div className={cn(PAGE_CLASS, 'max-sm:px-0')}>
+      <div className={cn(PAGE_CLASS, 'max-sm:px-3')}>
         {hasAnswer ? (
-          <div className="motion-rise mt-2 sm:mt-4">
+          <div className="motion-rise mt-3 sm:mt-4">
             <NerdZone
               consensus={consensus}
               updatedAt={home.weather ? home.updatedAt : null}

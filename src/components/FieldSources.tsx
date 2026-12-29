@@ -19,19 +19,15 @@ function sourceHost(url?: string | null) {
   }
 }
 
-function SourceFavicon({ url, name, className }: { url?: string | null; name: string; className?: string }) {
+/**
+ * Keeps its size from the first moment, so a row never moves when the icon comes. One that failed leaves a plain disc:
+ * the name of the source is always next to it or behind the button.
+ */
+export function SourceFavicon({ url, className }: { url?: string | null; className: string }) {
   const [failed, setFailed] = useState(false)
   const host = sourceHost(url)
-  if (!host || failed) {
-    return (
-      <span
-        className={cn('inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-muted text-[0.5rem] font-bold text-muted-foreground', className)}
-        aria-hidden="true"
-      >
-        {(name || '?').slice(0, 1).toUpperCase()}
-      </span>
-    )
-  }
+  const base = 'block shrink-0 rounded-full bg-foreground/10'
+  if (!host || failed) return <span className={cn(base, className)} aria-hidden="true" />
 
   return (
     <img
@@ -42,7 +38,7 @@ function SourceFavicon({ url, name, className }: { url?: string | null; name: st
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      className={cn('size-4 shrink-0 rounded-full bg-background', className)}
+      className={cn(base, className)}
       onError={() => setFailed(true)}
     />
   )
@@ -67,12 +63,12 @@ export function byValue(sources: FieldSourceEntry[]) {
 
 function SourceList({ sources, formatValue }: { sources: FieldSourceEntry[]; formatValue: (value: number) => string }) {
   return (
-    <ul className="-mr-2 min-h-0 divide-y divide-border overflow-y-auto overscroll-contain pr-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+    <ul className="min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-4 py-1 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
       {byValue(sources).map((entry) => (
-        <li key={entry.id} className="flex items-center gap-2.5 py-1.5 text-sm">
-          <SourceFavicon name={entry.name} url={entry.url} />
+        <li key={entry.id} className="flex items-center gap-2.5 py-2 text-sm leading-5">
+          <SourceFavicon url={entry.url} className="size-4" />
           <span className="min-w-0 flex-1 break-words">{entry.name}</span>
-          {hasValue(entry) ? <span className="shrink-0 font-semibold tabular-nums">{formatValue(Number(entry.value))}</span> : null}
+          {hasValue(entry) ? <span className="shrink-0 font-medium tabular-nums">{formatValue(Number(entry.value))}</span> : null}
         </li>
       ))}
     </ul>
@@ -106,18 +102,25 @@ export function FieldSources({
         popoverTarget={id}
         aria-haspopup="dialog"
         className={cn(
-          '-mx-1.5 mt-0.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 text-muted-foreground outline-none transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 hover:text-foreground active:scale-[0.97] active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring',
+          'group relative -mx-1.5 flex min-h-8 items-center gap-1.5 rounded-md px-1.5 outline-none transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 hover:text-foreground active:scale-[0.97] active:bg-foreground/14 focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-inset-y-1.5',
+          open ? 'bg-foreground/10 text-foreground' : 'text-muted-foreground',
           className,
         )}
         style={{ anchorName: anchor } as CSSProperties}
       >
-        <span className="flex -space-x-1" aria-hidden="true">
+        {/* Side by side: a ring that parts overlapping icons would need the colour of whatever lies under them. */}
+        <span
+          className={cn(
+            'flex gap-0.5 transition-[filter,opacity] duration-(--t-base) ease-(--ease-out) group-hover:opacity-100 group-hover:grayscale-0 group-focus-visible:opacity-100 group-focus-visible:grayscale-0 group-active:opacity-100 group-active:grayscale-0',
+            open ? 'opacity-100 grayscale-0' : 'opacity-60 grayscale',
+          )}
+          aria-hidden="true"
+        >
           {iconEntries(sources).map((entry) => (
-            <SourceFavicon key={entry.id} name={entry.name} url={entry.url} className="ring-2 ring-card" />
+            <SourceFavicon key={entry.id} url={entry.url} className="size-3.5" />
           ))}
         </span>
-        {/* The page's own rule for buttons sets their font size, so the small one has to sit inside. */}
-        <span className="text-xs">
+        <span className="text-xs whitespace-nowrap">
           {sourceCount(sources.length)}
           <span className="sr-only">, {label}</span>
         </span>
@@ -127,15 +130,15 @@ export function FieldSources({
         popover="auto"
         role="dialog"
         aria-label={`${label}: ${sourceCount(sources.length)}`}
-        className="source-popover"
+        className="source-popover on-page"
         style={{ positionAnchor: anchor } as CSSProperties}
         onToggle={(event) => setOpen(event.newState === 'open')}
       >
         {open ? (
           <>
-            <p className="flex items-baseline justify-between gap-3 pb-1.5">
+            <p className="flex shrink-0 items-baseline justify-between gap-3 border-b border-border px-4 pt-3 pb-2.5 text-base">
               <span className="font-semibold">{label}</span>
-              <span className="text-xs text-muted-foreground">{sourceCount(sources.length)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{sourceCount(sources.length)}</span>
             </p>
             <SourceList sources={sources} formatValue={formatValue} />
           </>

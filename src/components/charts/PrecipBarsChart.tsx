@@ -15,8 +15,8 @@ export default function PrecipBarsChart({ steps, label, timeZone = DEFAULT_TIME_
   return (
     <HourlyChart
       label={label}
-      height={132}
-      margin={{ top: 22, right: 4, left: 4 }}
+      height={128}
+      margin={{ top: 20, right: 0, left: 0 }}
       labels={labels}
       values={rates}
       max={Math.max(MIN_SCALE_MM_PER_HOUR, Math.ceil(Math.max(...rates)))}
@@ -25,7 +25,6 @@ export default function PrecipBarsChart({ steps, label, timeZone = DEFAULT_TIME_
       color="var(--info)"
       mark={{ type: 'bars', radius: 3, maxWidth: 28, opacity: (index) => (isUnsure(steps[index]) ? 0.45 : 1) }}
       valueLabels={rates.map((rate) => (rate >= 0.05 ? formatDecimal(rate) : ''))}
-      valueLabelGap={5}
       tooltip={(index) => (
         <ChartTooltip
           active

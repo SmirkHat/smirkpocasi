@@ -3,6 +3,7 @@ import type { HomeFields, HomeStage } from '../utils/homeFields'
 import type { HomeView } from '../utils/homeView'
 import { formatClock, formatPlaceName } from '../utils/formatters'
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy'
+import { readShowFieldSources } from '@/lib/showFieldSources'
 import type { FieldSourceEntry } from './FieldSources'
 import NextHours from './NextHours'
 import WarningBanner, { MissingWarnings } from './WarningBanner'
@@ -65,11 +66,12 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
         quietLines={view.quietLines}
         warnings={<WarningBanner attribution={home.warningsAttribution} warnings={view.warnings} now={now} />}
         coords={coords}
+        hasSourceRow={readShowFieldSources()}
         temperatureSources={temperatureSources}
         feelsLikeSources={feelsLikeSources}
       />
       {stage === 'failed' ? null : (
-        <div className="mx-auto w-full max-w-6xl px-4 pt-4 sm:px-6 lg:px-8 lg:pt-6">
+        <div className="mx-auto w-full max-w-6xl px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
           <NextHours hours={view.hours} now={now} timeZone={view.timeZone} sunrise={view.sunrise} sunset={view.sunset} />
         </div>
       )}

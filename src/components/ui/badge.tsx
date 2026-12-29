@@ -9,5 +9,5 @@ const VARIANTS = {
 }
 
 export function Badge({ variant, className, ...props }: ComponentProps<'span'> & { variant: keyof typeof VARIANTS }) {
-  return <span className={cn('inline-flex h-5 shrink-0 items-center rounded-sm px-1.5 text-xs font-medium whitespace-nowrap', VARIANTS[variant], className)} {...props} />
+  return <span className={cn('inline-flex h-5.5 shrink-0 items-center rounded-md px-2 text-xs font-medium whitespace-nowrap', VARIANTS[variant], className)} {...props} />
 }

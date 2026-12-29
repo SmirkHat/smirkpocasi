@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconDownloadFilled, IconXFilled } from '@/components/ui/icons'
+import { IconDownloadFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { hapticLight, hapticMedium } from '@/utils/haptics'
 
@@ -83,32 +83,25 @@ export function InstallPrompt() {
   }
 
   return (
-    <div className="motion-rise flex items-start gap-3 bg-card px-4 py-4 sm:rounded-2xl sm:px-6">
+    <div className="motion-rise mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl bg-card p-4 sm:mb-6 sm:p-5">
+      <span className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-background">
+        <img src="/logo.svg" alt="" width={36} height={22} className="h-5.5 w-auto" decoding="async" />
+      </span>
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium text-foreground">Přidat na plochu</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">
+        <p className="leading-tight font-semibold">Přidat na plochu</p>
+        <p className="mt-1 text-sm text-pretty text-muted-foreground">
           SmirkPočasí jako aplikace: rychlejší start a celá obrazovka bez prohlížeče.
         </p>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          <Button type="button" size="sm" onClick={() => void install()}>
-            <IconDownloadFilled aria-hidden="true" />
-            Nainstalovat
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={dismiss}>
-            Teď ne
-          </Button>
-        </div>
       </div>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
-        aria-label="Zavřít"
-        className="shrink-0"
-        onClick={dismiss}
-      >
-        <IconXFilled aria-hidden="true" />
-      </Button>
+      <div className="flex gap-2 max-sm:w-full max-sm:*:flex-1">
+        <Button type="button" variant="secondary" onClick={dismiss}>
+          Teď ne
+        </Button>
+        <Button type="button" onClick={() => void install()}>
+          <IconDownloadFilled aria-hidden="true" />
+          Nainstalovat
+        </Button>
+      </div>
     </div>
   )
 }

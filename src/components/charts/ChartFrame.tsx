@@ -4,7 +4,7 @@ export function ChartFrame({ children, className, height = 180, label, empty }: 
   if (empty) {
     return (
       <div
-        className={cn('flex items-center justify-center rounded-lg border border-dashed border-border text-xs text-muted-foreground', className)}
+        className={cn('flex items-center justify-center rounded-lg bg-foreground/5 text-sm text-muted-foreground', className)}
         style={{ height }}
         role="img"
         aria-label={label}

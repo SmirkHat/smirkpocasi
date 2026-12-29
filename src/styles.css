@@ -80,6 +80,7 @@
   --color-code-highlight: var(--code-highlight);
   --code-foreground: var(--code-foreground);
   --color-code: var(--code);
+  --color-map: var(--map);
   --color-sky: var(--sky);
   --color-sky-ink: var(--sky-ink);
   --color-chart-5: var(--chart-5);
@@ -87,8 +88,6 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -99,22 +98,27 @@
 }
 
 :root {
-  --app-bg: #171717;
-  --background: #171717;
-  --foreground: #e5e5e5;
-  --card: #222222;
-  --card-foreground: #e5e5e5;
-  --popover: #262626;
-  --popover-foreground: #e5e5e5;
-  --primary: #f59e0b;
-  --primary-foreground: #000000;
-  --secondary: #222222;
-  --secondary-foreground: #e5e5e5;
-  --muted: #222222;
-  --muted-foreground: #a3a3a3;
-  --border: #333333;
-  --input: #404040;
-  --ring: #f59e0b;
+  /* Cool, nearly black, so the colour of the temperature is the only colour on the page. Surfaces are told apart by
+     lightness alone: page, card, popover. */
+  --app-bg: #0e0f11;
+  --background: #0e0f11;
+  --foreground: #edeef0;
+  --card: #17181b;
+  --card-foreground: #edeef0;
+  --popover: #1e2024;
+  --popover-foreground: #edeef0;
+  /* Neutral until the temperature is known: amber would read as a warning. */
+  --primary: #edeef0;
+  --primary-foreground: #0e0f11;
+  --secondary: #1e2024;
+  --secondary-foreground: #edeef0;
+  --muted: #1e2024;
+  --muted-foreground: #9b9ea6;
+  --border: #26282d;
+  --input: #3a3d44;
+  --ring: #edeef0;
+  /* Under map tiles that are still on their way. */
+  --map: #0b0f14;
   --destructive: #ef4444;
   --destructive-foreground: #fca5a5;
   --info: #38bdf8;
@@ -132,22 +136,24 @@
   --font-mono: "Geist Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   color-scheme: dark;
   /* The top of the page and the accent follow the temperature, see src/utils/skyColor.ts. This is before it is known. */
-  --sky: #2e2e2e;
+  --sky: #22252a;
   --sky-ink: #ffffff;
-  --accent: #383838;
-  --accent-foreground: #ffffff;
+  --photo-filter: contrast(0.8) brightness(0.4);
+  --photo-opacity: 0.6;
   --chart-1: #f59e0b;
   --chart-2: #f97316;
   --chart-3: #a16207;
   --chart-4: #eab308;
   --chart-5: #92400e;
-  --code: #222222;
+  --code: var(--card);
   --code-foreground: var(--foreground);
-  --code-highlight: #2a2a2a;
+  --code-highlight: var(--popover);
   --radius: 0.75rem;
   /* Compositor-only motion: snappy deceleration, zero mushy bounce, zero flashing. */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-snap: cubic-bezier(0.2, 0.9, 0.3, 1);
+  /* The curve of a sheet on iOS: it leaves at once and settles slowly. */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --t-fast: 130ms;
   --t-base: 210ms;
   --t-slow: 340ms;
@@ -177,7 +183,6 @@ body {
   min-height: 100%;
   margin: 0;
   font-family: var(--font-sans);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   text-rendering: optimizeLegibility;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
@@ -199,18 +204,13 @@ svg {
   -webkit-user-drag: none;
 }
 
-button,
-input {
-  font: inherit;
-}
-
 /* Leaflet — third-party map library overrides only */
 .leaflet-container {
   z-index: 1;
   width: 100%;
   height: 240px;
   /* Beat leaflet.css (#ddd) so tiles don’t flash white while loading */
-  background: #0b0f14 !important;
+  background: var(--map) !important;
   /* Allow Leaflet pinch/pan; page-level touch-action: manipulation blocks browser zoom. */
   touch-action: none;
 }
@@ -224,22 +224,6 @@ input {
   background: transparent;
 }
 
-.radar-fullscreen {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  height: 100%;
-}
-
-.radar-fullscreen .leaflet-container {
-  flex: 1 1 auto;
-  width: 100%;
-  height: 100% !important;
-  min-height: 0;
-  border-radius: 0;
-}
-
 .leaflet-container img {
   max-width: none !important;
 }
@@ -248,79 +232,59 @@ input {
   filter: invert(0.92) hue-rotate(180deg) saturate(0.55) brightness(0.82) contrast(1.08);
 }
 
-.leaflet-container .leaflet-control-attribution {
-  margin: 0 0.5rem 0.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--background) !important;
-  color: var(--muted-foreground) !important;
-}
-
-.leaflet-container .leaflet-control-attribution a {
-  color: var(--foreground) !important;
-}
-
-/* Prefixed with the container's classes to outrank leaflet.css, which loads later with the map. */
-.leaflet-container .leaflet-control-zoom {
+/* Every selector here names more classes than the one it changes: leaflet.css loads later, with the map. */
+.leaflet-container .leaflet-control-zoom.leaflet-bar {
   overflow: hidden;
+  margin: 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-2xl);
   background: var(--background);
+  /* Leaflet lifts its boxes off the map. Cut at the edge, they lie flat. */
+  clip-path: inset(0 round var(--radius-2xl));
 }
 
-.leaflet-container .leaflet-control-zoom a {
+.leaflet-container .leaflet-control-zoom.leaflet-bar a {
+  width: 36px;
+  height: 36px;
   border-bottom-color: var(--border);
   background: transparent;
   color: var(--foreground);
-  transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+  font: 500 20px/36px var(--font-sans);
+  transition: background-color var(--t-fast) var(--ease-out);
 }
 
 @media (pointer: coarse) {
-  .leaflet-container.leaflet-touch .leaflet-control-zoom a {
+  .leaflet-container .leaflet-control-zoom.leaflet-bar a {
     width: 44px;
     height: 44px;
     line-height: 44px;
   }
 }
 
-.leaflet-container .leaflet-control-zoom a:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:hover {
+  background: --alpha(var(--foreground) / 8%);
 }
 
-.dark {
-  --app-bg: #171717;
-  --background: #171717;
-  --foreground: #e5e5e5;
-  --card: #222222;
-  --card-foreground: #e5e5e5;
-  --popover: #262626;
-  --popover-foreground: #e5e5e5;
-  --primary: #f59e0b;
-  --primary-foreground: #000000;
-  --secondary: #222222;
-  --secondary-foreground: #e5e5e5;
-  --muted: #222222;
-  --muted-foreground: #a3a3a3;
-  --border: #333333;
-  --input: #404040;
-  --ring: #f59e0b;
-  --destructive: #ef4444;
-  --destructive-foreground: #fca5a5;
-  --info: #38bdf8;
-  --info-foreground: #7dd3fc;
-  --success: #22c55e;
-  --success-foreground: #86efac;
-  --warning: #f59e0b;
-  --warning-foreground: #fde68a;
-  --chart-1: #f59e0b;
-  --chart-2: #f97316;
-  --chart-3: #a16207;
-  --chart-4: #eab308;
-  --chart-5: #92400e;
-  --code: #222222;
-  --code-foreground: #e5e5e5;
-  --code-highlight: #2a2a2a;
+.leaflet-container .leaflet-control-zoom.leaflet-bar a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+  border-radius: var(--radius-2xl);
+}
+
+.leaflet-container .leaflet-control-zoom.leaflet-bar a.leaflet-disabled {
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+.leaflet-container .leaflet-tooltip {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--popover);
+  clip-path: inset(0 round var(--radius-md));
+  color: var(--popover-foreground);
+  font: 500 14px/20px var(--font-sans);
 }
 
 /* A list row that is clicked as a whole. The tint reaches past the text, which keeps its place in the list. */
@@ -331,14 +295,12 @@ input {
   border-radius: var(--radius-lg);
   transition:
     background-color var(--t-fast) var(--ease-out),
-    color var(--t-fast) var(--ease-out),
-    transform var(--t-fast) var(--ease-out);
+    color var(--t-fast) var(--ease-out);
   @variant hover {
-    background-color: --alpha(var(--foreground) / 7%);
+    background-color: --alpha(var(--foreground) / 5%);
   }
   &:active {
-    background-color: --alpha(var(--foreground) / 14%);
-    transform: scale(0.99);
+    background-color: --alpha(var(--foreground) / 10%);
   }
   &:focus-visible {
     outline: 2px solid var(--ring);
@@ -364,6 +326,34 @@ input {
     opacity: 0;
     transform: translateY(6px);
   }
+}
+
+@keyframes motion-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Pages change by a short cross-fade while the bars stay in place, as between the tabs of an app. */
+.top-bar {
+  view-transition-name: top-bar;
+}
+
+.bottom-bar {
+  view-transition-name: bottom-bar;
+}
+
+::view-transition-group(*) {
+  animation-duration: var(--t-base);
+  animation-timing-function: var(--ease-out);
+}
+
+::view-transition-old(root) {
+  animation: motion-fade-out 90ms linear both;
+}
+
+::view-transition-new(root) {
+  animation: motion-fade-in var(--t-base) var(--ease-out) both;
 }
 
 @utility motion-fade {
@@ -392,16 +382,17 @@ input {
   width: min(20rem, calc(100vw - 2rem));
   max-height: min(24rem, calc(100dvh - 2rem));
   margin: auto;
-  padding: --spacing(3) --spacing(3.5);
+  padding: 0;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--popover);
   color: var(--popover-foreground);
   opacity: 0;
-  transform: translateY(-4px) scale(0.97);
+  transform: translateY(-4px) scale(0.98);
   transition:
     opacity var(--t-base) var(--ease-out),
-    transform var(--t-base) var(--ease-out),
+    transform var(--t-base) var(--ease-sheet),
     display var(--t-base) allow-discrete,
     overlay var(--t-base) allow-discrete;
 
@@ -412,19 +403,31 @@ input {
 
     @starting-style {
       opacity: 0;
-      transform: translateY(-4px) scale(0.97);
+      transform: translateY(-4px) scale(0.98);
     }
   }
 
-  /* Under the button or above it, wherever there is more room, and never past the edge of the screen. */
+  /* Under the button or above it, wherever there is more room, in line with its edge. Where a narrow screen has no room
+     for that on either side, in the middle under it. */
   @supports (position-area: bottom) {
-    margin: --spacing(1) --spacing(4);
+    margin: --spacing(1) 0;
     max-height: min(24rem, calc(100% - --spacing(4)));
-    position-area: bottom span-all;
-    justify-self: anchor-center;
-    position-try-fallbacks: flip-block;
+    position-area: bottom span-right;
+    position-try-fallbacks: flip-inline, --popover-below, flip-block, flip-block flip-inline, --popover-above;
     position-try-order: most-height;
   }
+}
+
+@position-try --popover-below {
+  margin: --spacing(1) --spacing(4);
+  position-area: bottom span-all;
+  justify-self: anchor-center;
+}
+
+@position-try --popover-above {
+  margin: --spacing(1) --spacing(4);
+  position-area: top span-all;
+  justify-self: anchor-center;
 }
 
 /* Everything that lies on the colour of the sky is drawn with its ink, whatever the part itself asks for. */
@@ -439,10 +442,10 @@ input {
 
 /* And back again, for what stands on a dark ground of its own in there. */
 .on-page {
-  --foreground: #e5e5e5;
-  --muted-foreground: #a3a3a3;
+  --foreground: #edeef0;
+  --muted-foreground: #9b9ea6;
   --ring: var(--primary);
-  --border: #333333;
+  --border: #26282d;
 }
 
 @layer base {
@@ -503,7 +506,10 @@ input {
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
-    *::after {
+    *::after,
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
       transition-duration: 0.01ms !important;

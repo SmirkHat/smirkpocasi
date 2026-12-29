@@ -78,21 +78,21 @@ export default function BenchmarkLeadChart({
       empty={rows.length === 0}
     >
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={rows} margin={{ top: 12, right: 12, left: -8, bottom: 0 }}>
+        <LineChart data={rows} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid stroke={theme.border} vertical={false} />
           <XAxis
             dataKey="label"
-            tick={{ fill: theme.muted, fontSize: 11 }}
+            tick={{ fill: theme.muted, fontSize: 12 }}
             tickLine={false}
             axisLine={{ stroke: theme.border }}
             interval="preserveStartEnd"
             minTickGap={12}
           />
           <YAxis
-            tick={{ fill: theme.muted, fontSize: 11 }}
+            tick={{ fill: theme.muted, fontSize: 12 }}
             tickLine={false}
             axisLine={false}
-            width={44}
+            width={28}
             {...(field === 'rain' ? { domain: [0, 'auto'] } : errorAxis(rows, meta.limit))}
             tickFormatter={(value) => formatNumber(value, field === 'rain' ? 1 : 0)}
           />
@@ -141,7 +141,7 @@ export default function BenchmarkLeadChart({
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 dot={{ r: 4, fill: color, stroke: theme.card, strokeWidth: 2 }}
-                activeDot={{ r: 6, fill: color, stroke: theme.card, strokeWidth: 2 }}
+                activeDot={{ r: 5, fill: color, stroke: theme.card, strokeWidth: 2 }}
                 connectNulls={false}
                 isAnimationActive={false}
               />

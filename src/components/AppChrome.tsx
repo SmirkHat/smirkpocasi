@@ -1,7 +1,7 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
-import { IconArrowBigLeftFilled, IconCloudFilled, IconDropletsFilled, IconRadarFilled } from '@/components/ui/icons'
+import { IconChevronLeft, IconCloudFilled, IconDropletsFilled, IconRadarFilled, IconSearchFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useUiStore } from '../store/uiStore'
@@ -9,6 +9,7 @@ import { whenIdle } from '../utils/whenIdle'
 import { LazyPart } from './LazyPart'
 import { NetworkBanner } from './NetworkBanner'
 import { hapticLight } from '../utils/haptics'
+import { useSearchShortcut } from '../hooks/useSearchShortcut'
 
 /** Long enough for the weather and the photo to arrive first; an earlier tap loads the picker itself. */
 const PICKER_PRELOAD_DELAY_MS = 4000
@@ -21,10 +22,23 @@ const pageNavItems = [
 ] as const
 
 /** On the page that is open already, its tab leads back to the top. */
-function scrollToTopWhenActive(event: MouseEvent, active: boolean) {
-  if (!active || event.metaKey || event.ctrlKey || event.shiftKey) return
+function scrollToTop(event: MouseEvent) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return
   event.preventDefault()
   window.scrollTo({ top: 0 })
+}
+
+/** The tapped tab lights up at once, while its page may still take a moment to be built. */
+function useActiveTab() {
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [tapped, setTapped] = useState<{ path: string; from: string } | null>(null)
+  const activePath = tapped?.from === pathname ? tapped.path : pathname
+
+  function onTabClick(event: MouseEvent, path: string) {
+    if (path === pathname) return scrollToTop(event)
+    if (!event.metaKey && !event.ctrlKey && !event.shiftKey) setTapped({ path, from: pathname })
+  }
+  return { activePath, onTabClick }
 }
 
 function BrandLink({ className }: { className?: string }) {
@@ -42,24 +56,36 @@ function BrandLink({ className }: { className?: string }) {
 
 /** `onSky` lets it continue the colour of the page under it. */
 function TopNav({ onSky }: { onSky: boolean }) {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { activePath, onTabClick } = useActiveTab()
+  const openLocationPicker = useUiStore((state) => state.openLocationPicker)
 
   return (
-    <header className={cn('sticky top-0 z-40 hidden shrink-0 transition-[background-color,color] duration-(--t-slow) ease-(--ease-out) sm:block', onSky ? 'on-sky bg-(--sky) text-(--sky-ink)' : 'bg-background')}>
+    <header className={cn('top-bar sticky top-0 z-40 hidden shrink-0 transition-[background-color,color] duration-(--t-slow) ease-(--ease-out) sm:block', onSky ? 'on-sky bg-(--sky) text-(--sky-ink)' : 'bg-background')}>
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLink />
+        <button
+          type="button"
+          onClick={openLocationPicker}
+          aria-haspopup="dialog"
+          aria-keyshortcuts="/ Control+K Meta+K"
+          className="ml-auto flex h-9 items-center gap-2 rounded-lg bg-foreground/8 pr-1.5 pl-3 text-sm text-muted-foreground outline-none hover:bg-foreground/13 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <IconSearchFilled className="size-4 shrink-0" aria-hidden="true" />
+          <span className="pr-6 max-md:sr-only">Hledat místo</span>
+          <kbd className="flex h-6 font-sans min-w-6 items-center justify-center rounded-md bg-foreground/10 px-1.5 text-xs pointer-coarse:hidden" aria-hidden="true">/</kbd>
+        </button>
         <nav aria-label="Hlavní navigace" className="flex items-center gap-1">
           {pageNavItems.map(({ path, label, Icon }) => {
-            const active = pathname === path
+            const active = activePath === path
             return (
               <Link
                 key={path}
                 to={path}
                 aria-current={active ? 'page' : undefined}
-                onClick={(event) => scrollToTopWhenActive(event, active)}
+                onClick={(event) => onTabClick(event, path)}
                 className={cn(
-                  'flex h-10 items-center gap-2 rounded-lg px-3 text-sm no-underline transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/12 active:scale-[0.97]',
-                  active ? 'bg-foreground/12 font-semibold text-foreground' : 'font-medium text-muted-foreground hover:text-foreground',
+                  'flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline outline-none transition-[background-color,color] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring',
+                  active ? 'bg-foreground/12 text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -74,16 +100,16 @@ function TopNav({ onSky }: { onSky: boolean }) {
 }
 
 function BottomNav() {
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const { activePath, onTabClick } = useActiveTab()
 
   return (
     <nav
       aria-label="Hlavní navigace"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background sm:hidden"
+      className="bottom-bar fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background sm:hidden"
     >
       <div className="mx-auto grid max-w-lg grid-cols-3 gap-1 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),--spacing(1.5))]">
         {pageNavItems.map(({ path, label, Icon }) => {
-          const active = pathname === path
+          const active = activePath === path
           return (
             <Link
               key={path}
@@ -91,14 +117,14 @@ function BottomNav() {
               aria-current={active ? 'page' : undefined}
               onClick={(event) => {
                 hapticLight()
-                scrollToTopWhenActive(event, active)
+                onTabClick(event, path)
               }}
               className={cn(
-                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs no-underline transition-[background-color,color,transform] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 active:scale-[0.96]',
-                active ? 'font-semibold text-foreground [&_svg]:text-primary' : 'font-medium text-muted-foreground hover:text-foreground',
+                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline outline-none transition-[color,scale] duration-(--t-fast) ease-(--ease-out) active:scale-95 focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'text-foreground [&_svg]:text-primary' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <Icon className="size-5 shrink-0" aria-hidden="true" />
+              <Icon className="size-6 shrink-0" aria-hidden="true" />
               <span>{label}</span>
             </Link>
           )
@@ -129,6 +155,7 @@ export function AppPage({
   const locationPickerOpen = useUiStore((state) => state.locationPickerOpen)
   const setLocationPickerOpen = useUiStore((state) => state.setLocationPickerOpen)
   const [pickerRequested, setPickerRequested] = useState(false)
+  useSearchShortcut(setLocationPickerOpen)
   if (locationPickerOpen && !pickerRequested) setPickerRequested(true)
 
   useEffect(() => {
@@ -198,14 +225,12 @@ export function AppPage({
 
 export function PageHeader({
   title,
-  eyebrow,
   description,
   backTo,
   actions,
   className,
 }: {
   title: string
-  eyebrow?: string
   description?: string
   backTo?: string
   actions?: ReactNode
@@ -223,19 +248,14 @@ export function PageHeader({
               variant="ghost"
               size="icon-sm"
               aria-label="Zpět"
-              className="sm:hidden"
+              className="-ml-2 sm:hidden"
               onClick={() => navigate({ to: backTo })}
             >
-              <IconArrowBigLeftFilled aria-hidden="true" />
+              <IconChevronLeft stroke={2.25} className="size-5" aria-hidden="true" />
             </Button>
           ) : null}
           <div className="min-w-0">
-            {eyebrow ? (
-              <p className="truncate text-xs font-medium uppercase tracking-normal text-muted-foreground">
-                {eyebrow}
-              </p>
-            ) : null}
-            <h1 className="truncate text-xl font-semibold tracking-normal text-foreground sm:text-2xl">
+            <h1 className="truncate text-[1.75rem] leading-tight font-bold tracking-tight text-foreground">
               {title}
             </h1>
           </div>

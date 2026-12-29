@@ -91,7 +91,7 @@ describe('rain in one hour, from the sources to the page', () => {
       home.current = answeredWith({ ...bundle, warnings: [] })
       const html = renderToString(<HomePage />)
       expect(html).toMatch(sentence)
-      expect(html).toContain(day === 0 ? 'Srážky dnes</dt><dd class="mt-0.5"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
+      expect(html).toContain(day === 0 ? 'Srážky dnes</dt><dd class="flex grow flex-col"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
     }
   })
 })
@@ -120,7 +120,7 @@ describe('rain within the next two hours, with the radar', () => {
       const texts = [...html.matchAll(/>([^<>]+)</g)].map(([, text]) => text)
       expect(texts.find((text) => sentence.test(text)), texts.filter((text) => /pršet|Prší|deště/.test(text)).join(' | ')).toBeDefined()
       expect(texts).toContain(icon)
-      expect(texts).toContain('(mm/h, radar ČHMÚ a modely)')
+      expect(texts).toContain('mm/h, radar ČHMÚ a modely')
       expect(html).not.toContain('Aladin')
     }
   })

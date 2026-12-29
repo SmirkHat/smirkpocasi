@@ -18,8 +18,8 @@ export type RadarLevels = Uint8Array
 export type RadarEncoding = 'raw' | 'universalBlue' | 'chmi'
 
 export const NO_DATA = 255
-const FLAG = 128
-const DBZ_OFFSET = 32
+export const FLAG = 128
+export const DBZ_OFFSET = 32
 /** No precipitation reflects more. Raw values above are "nothing" (128) that the canvas nudged by a level or two. */
 const MAX_RAW_RAIN = 75 + DBZ_OFFSET
 
@@ -136,8 +136,8 @@ export function decodeLevels(rgba: Uint8ClampedArray, encoding: RadarEncoding): 
 const ALOFT_OPACITY = 0.4
 const NO_DATA_COLOR = [148, 163, 184, 58]
 
-/** What each level looks like on the map: the same colours for the same intensity in every source. */
-export function createPalette(encoding: RadarEncoding): Uint32Array {
+/** What each level looks like on the map, four bytes each: the same colours for the same intensity in every source. */
+export function createPalette(encoding: RadarEncoding): Uint8Array {
   const table = createRainviewerColorTable()
   if (encoding === 'chmi') {
     for (let level = 1; level < FLAG; level += 1) {
@@ -146,28 +146,18 @@ export function createPalette(encoding: RadarEncoding): Uint32Array {
     }
   }
   table.set(NO_DATA_COLOR, NO_DATA * 4)
-  return new Uint32Array(table.buffer)
+  return new Uint8Array(table.buffer)
 }
 
 type Size = { width: number; height: number }
 
-/** Paints a picture into a pixel buffer at the given place; what falls outside is cut off. */
-export function drawPicture(
-  target: Uint32Array,
-  area: Size,
-  picture: Size & { levels: RadarLevels },
-  palette: Uint32Array,
-  left = 0,
-  top = 0,
-) {
-  const { levels, width, height } = picture
-  const fromX = Math.max(0, left)
-  const toX = Math.min(area.width, width + left)
-  const toY = Math.min(area.height, height + top)
-  for (let y = Math.max(0, top); y < toY; y += 1) {
-    const targetRow = y * area.width
-    const sourceRow = (y - top) * width - left
-    for (let x = fromX; x < toX; x += 1) target[targetRow + x] = palette[levels[sourceRow + x]]
+/** Copies a picture into a larger one at the given place; what falls outside is cut off. */
+export function placePicture(target: RadarLevels, area: Size, { levels, width, height }: Size & { levels: RadarLevels }, left = 0, top = 0) {
+  const from = Math.max(0, -left)
+  const to = Math.min(width, area.width - left)
+  if (from >= to) return
+  for (let y = Math.max(0, -top); y < Math.min(height, area.height - top); y += 1) {
+    target.set(levels.subarray(y * width + from, y * width + to), (y + top) * area.width + left + from)
   }
 }
 

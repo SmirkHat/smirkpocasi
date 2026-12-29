@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts';
 import { adaptMeteostatDays } from '../../utils/chartAdapters';
-import { formatPrecipitation, formatTemperature } from '../../utils/formatters';
+import { formatDegrees, formatPrecipitation, formatTemperature } from '../../utils/formatters';
 import { ChartFrame } from './ChartFrame';
 import { ChartTooltip } from './ChartTooltip';
 import { getChartTheme } from './chartTheme';
@@ -24,24 +24,21 @@ export default function MeteostatHistoryChart({ days }) {
   return (
     <ChartFrame label="Historie teplot a srážek Meteostat" height={210} className="mb-4">
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
-          <defs>
-            <linearGradient id="meteostatRange" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={theme.primary} stopOpacity={0.45} />
-              <stop offset="100%" stopColor={theme.chart2} stopOpacity={0.15} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke={theme.border} strokeDasharray="3 6" vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: theme.muted, fontSize: 11 }} tickLine={false} axisLine={false} />
+        <ComposedChart data={data} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
+          <CartesianGrid stroke={theme.border} vertical={false} />
+          <XAxis dataKey="label" tick={{ fill: theme.muted, fontSize: 12 }} tickLine={false} axisLine={false} minTickGap={12} />
           <YAxis
             yAxisId="temp"
-            tick={{ fill: theme.muted, fontSize: 11 }}
+            orientation="right"
+            tickCount={4}
+            tick={{ fill: theme.muted, fontSize: 12 }}
             tickLine={false}
             axisLine={false}
             width={36}
-            tickFormatter={(value) => `${Math.round(value)}°`}
+            tickFormatter={formatDegrees}
           />
-          <YAxis yAxisId="precip" orientation="right" hide />
+          {/* Rain keeps to the lower part, where it does not hide the temperature. */}
+          <YAxis yAxisId="precip" domain={[0, (highest) => Math.max(2, highest * 2.5)]} hide />
           <Tooltip
             content={
               <ChartTooltip
@@ -75,7 +72,8 @@ export default function MeteostatHistoryChart({ days }) {
             stackId="range"
             stroke={theme.primary}
             strokeWidth={1.5}
-            fill="url(#meteostatRange)"
+            fill={theme.primary}
+            fillOpacity={0.2}
             isAnimationActive={false}
           />
           <Bar
@@ -83,7 +81,6 @@ export default function MeteostatHistoryChart({ days }) {
             dataKey="precip"
             name="precip"
             fill={theme.info}
-            fillOpacity={0.5}
             radius={[3, 3, 0, 0]}
             maxBarSize={20}
             isAnimationActive={false}

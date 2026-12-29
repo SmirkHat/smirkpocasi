@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useHeldRow } from '../hooks/useHeldRow';
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import {
@@ -49,8 +50,12 @@ const NO_WORDS: WrittenForecast[] = [];
 const HOUR_MS = 60 * 60 * 1000;
 /** Below this the axis would stretch hundredths of a millimetre over the full height. */
 const MIN_PRECIP_SCALE_MM = 2;
+/** The same for all three, so that nothing under the chart moves when another is chosen. */
 const CHART_HEIGHT = 200;
-const CHART_MARGIN = { top: 28, right: 12, left: 28 };
+const CHART_MARGIN = { top: 24, right: 34, left: 0 };
+const BARS = { type: 'bars', radius: 4, maxWidth: 40 } as const;
+/** Closer peaks of rain are one spell. */
+const HOURS_BETWEEN_PEAKS = 3;
 
 const calculationConfig: Record<
   TabId,
@@ -116,30 +121,28 @@ function ForecastCalculationSection({
 
   return (
     <section className="border-t border-border pt-2 first:border-0 first:pt-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="font-semibold text-foreground">{label}</span>
-        <span className="font-semibold tabular-nums text-foreground">{formatValue(calculation.result)}</span>
+      <div className="flex items-baseline justify-between gap-3 font-semibold">
+        <span>{label}</span>
+        <span>{formatValue(calculation.result)}</span>
       </div>
-      <p className="mt-0.5 text-[0.6875rem] text-muted-foreground">
+      <p className="mt-0.5 text-muted-foreground">
         {calculation.isMeasured ? 'naměřeno radarem a srážkoměry ČHMÚ, modely čekaly:' : calculationMethodLabel[calculation.method]}
         {calculation.withRadar ? ', upravený podle radaru' : null}
         {calculation.observedShift ? `, z toho měření stanic ${formatShift(calculation.observedShift)}` : null}
         {calculation.isCurrent ? ', přepočteno na tuto chvíli' : null}
       </p>
-      <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+      <div className="mt-1.5 flex flex-col gap-y-1">
         {calculation.inputs.map((input, index) => (
           <div
-            className={cn(
-              'flex min-w-0 items-baseline justify-between gap-2 tabular-nums',
-              input.included ? 'text-muted-foreground' : 'text-destructive-foreground line-through',
-            )}
+            className={cn('flex min-w-0 items-baseline justify-between gap-3', !input.included && 'text-muted-foreground')}
             key={`${input.source}-${index}`}
           >
-            <span className="min-w-0 truncate">{sourceNames[input.source] || input.source}</span>
+            <span className={cn('min-w-0 truncate', !input.included && 'line-through')}>{sourceNames[input.source] || input.source}</span>
             <span className="shrink-0">
-              {formatValue(input.value)} · váha {formatWeight(input.weight)}
-              {input.exclusionReason === 'outlier' ? ' · odlehlé' : ''}
-              {input.exclusionReason === 'invalid' ? ' · mimo rozsah' : ''}
+              {input.exclusionReason === 'outlier' ? 'odlehlé · ' : ''}
+              {input.exclusionReason === 'invalid' ? 'mimo rozsah · ' : ''}
+              <span className="text-muted-foreground">váha {formatWeight(input.weight)} · </span>
+              <span className={cn(!input.included && 'line-through')}>{formatValue(input.value)}</span>
             </span>
           </div>
         ))}
@@ -160,8 +163,8 @@ function ForecastCalculationTooltip({
   const calculations = row.calculations();
 
   return (
-    <div className="max-h-[50vh] w-80 max-w-[calc(100vw-3rem)] overflow-y-auto overscroll-contain rounded-lg border border-border bg-card px-3 py-2 text-xs sm:max-h-[70vh] sm:w-[36rem]">
-      <div className="mb-2 font-medium text-foreground">{row.fullLabel}</div>
+    <div className="max-h-[50vh] w-80 max-w-[calc(100vw-4rem)] overflow-y-auto overscroll-contain rounded-lg border border-input bg-popover px-3 py-2 text-xs text-popover-foreground tabular-nums sm:max-h-[70vh]">
+      <div className="mb-2 font-semibold">{row.fullLabel}</div>
       <div className="flex flex-col gap-2">
         {calculationConfig[tab].map((metric) => (
           <ForecastCalculationSection
@@ -197,20 +200,15 @@ function isEvery3h(index: number) {
   return index % 3 === 0;
 }
 
-function WindArrow({ degrees }: { degrees: number | null | undefined }) {
-  if (degrees == null || !Number.isFinite(degrees)) {
-    return <span className="inline-block size-3 rounded-full bg-muted-foreground/30" aria-hidden="true" />;
+/** The wettest hour of each spell: a number on every third hour named random ones and stood on their neighbours. */
+function rainPeaks(rows: ChartRow[]) {
+  const peaks: number[] = [];
+  const wettestFirst = rows.map((row, index) => ({ index, mm: row.precipLabel ? row.precipMm : 0 })).filter(({ mm }) => mm > 0).sort((a, b) => b.mm - a.mm);
+  for (const { index, mm } of wettestFirst) {
+    const isHighest = [rows[index - 1], rows[index + 1]].every((beside) => !beside || beside.precipMm <= mm);
+    if (isHighest && peaks.every((peak) => Math.abs(peak - index) >= HOURS_BETWEEN_PEAKS)) peaks.push(index);
   }
-  return (
-    <span
-      className="inline-flex size-4 items-center justify-center text-muted-foreground"
-      // Degrees say where the wind comes from, so an arrow that points down at 0° already points downwind.
-      style={{ transform: `rotate(${degrees}deg)` }}
-      aria-hidden="true"
-    >
-      ↓
-    </span>
-  );
+  return peaks;
 }
 
 function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: (row: ChartRow) => string | undefined, text: (row: ChartRow) => string | null) {
@@ -235,9 +233,9 @@ function TempChart(props: ChartProps) {
       values={rows.map((row) => row.temperature)}
       formatTick={formatDegrees}
       color={temperatureColor}
-      mark={{ type: 'bars', radius: 0, maxWidth: 40, opacity: () => 1 }}
-      // The first label would sit on the axis numbers.
-      valueLabels={rows.map((row, index) => (index ? formatDegrees(row.temperature) : ''))}
+      mark={BARS}
+      valueLabels={rows.map((row) => formatDegrees(row.temperature))}
+      showValue={isEvery3h}
       tooltip={hourTooltip(props, 'temp', (row) => (row.temperature == null ? undefined : temperatureColor(row.temperature)), (row) =>
         row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
       )}
@@ -249,6 +247,7 @@ function TempChart(props: ChartProps) {
 function PrecipChart(props: ChartProps) {
   const { rows, nowIndex, showCalculations } = props;
   const peak = Math.max(...rows.map((row) => row.precipMm));
+  const peaks = rainPeaks(rows);
 
   return (
     <HourlyChart
@@ -262,9 +261,9 @@ function PrecipChart(props: ChartProps) {
       max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
       formatTick={(value) => formatDecimal(value, 1, { trim: true })}
       color="var(--info)"
-      mark={{ type: 'bars', radius: 0, maxWidth: 40, opacity: () => 1 }}
+      mark={BARS}
       valueLabels={rows.map((row) => row.precipLabel)}
-      valueLabelGap={6}
+      showValue={(index) => peaks.includes(index)}
       tooltip={hourTooltip(props, 'precip', () => 'var(--info)', (row) =>
         row.isMeasured
           ? `Spadlo: ${formatPrecipitation(row.precipMm)}`
@@ -279,40 +278,26 @@ function WindChart(props: ChartProps) {
   const { rows, nowIndex, showCalculations } = props;
 
   return (
-    <div className="space-y-3">
-      <HourlyChart
-        label="Hodinový vítr"
-        height={160}
-        margin={CHART_MARGIN}
-        labels={axisLabels(rows)}
+    <HourlyChart
+      label="Hodinový vítr"
+      height={CHART_HEIGHT}
+      margin={CHART_MARGIN}
+      labels={axisLabels(rows)}
       nowIndex={nowIndex}
-        showLabel={isEvery3h}
-        values={rows.map((row) => row.windSpeed)}
-        formatTick={(value) => `${Math.round(value)}`}
-        // Colours stand for temperature and rain, so wind has none.
-        color="var(--foreground)"
-        mark={{ type: 'line', width: 2.25, dotStroke: 'var(--card)' }}
-        tooltip={hourTooltip(props, 'wind', () => 'var(--foreground)', (row) =>
-          row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
-        )}
-        interactiveTooltip={showCalculations}
-      />
-
-      <div className="grid grid-cols-8 gap-1 sm:grid-cols-8" aria-hidden="true">
-        {rows
-          .filter((_, index) => index % 3 === 0)
-          .slice(0, 8)
-          .map((row) => (
-            <div key={row.key} className="flex flex-col items-center gap-1 text-center">
-              <span className="text-xs font-semibold tabular-nums text-foreground">
-                {row.windSpeed == null ? '—' : `${Math.round(row.windSpeed)}`}
-              </span>
-              <WindArrow degrees={row.windDirection} />
-              <span className="text-xs text-muted-foreground">{row.label}</span>
-            </div>
-          ))}
-      </div>
-    </div>
+      showLabel={isEvery3h}
+      values={rows.map((row) => row.windSpeed)}
+      formatTick={(value) => `${Math.round(value)}`}
+      // Colours stand for temperature and rain, so wind has none.
+      color="var(--foreground)"
+      mark={{ type: 'line', width: 2 }}
+      valueLabels={rows.map((row) => (row.windSpeed == null ? '' : `${Math.round(row.windSpeed)}`))}
+      showValue={isEvery3h}
+      windFrom={rows.map((row) => row.windDirection)}
+      tooltip={hourTooltip(props, 'wind', () => 'var(--foreground)', (row) =>
+        row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
+      )}
+      interactiveTooltip={showCalculations}
+    />
   );
 }
 
@@ -403,58 +388,35 @@ function ForecastCalculationPanel({
   const dailyCopy = dailyCalculationCopy(day, tab);
 
   return (
-    <section
-      className="rounded-lg border border-border p-3"
-      aria-label="Zdroje a výpočet předpovědi"
-    >
+    <section className="border-t border-foreground/12 pt-4 text-xs text-muted-foreground" aria-label="Zdroje a výpočet předpovědi">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h3 className="text-sm font-semibold text-foreground">Výpočet předpovědi</h3>
-        <span className="text-[0.6875rem] text-muted-foreground">Zdroje: {stats.length}</span>
+        <h4 className="text-sm font-semibold text-foreground">Výpočet předpovědi</h4>
+        <span>Zdroje: {stats.length}</span>
       </div>
-      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+      <p className="mt-1 leading-relaxed text-pretty">
         {calculationExplanation(tab)} Odlehlost = max(základní tolerance, 4× MAD); pokud by po filtru
         zůstala menšina vstupů, filtr se nepoužije.
       </p>
-      {dailyCopy ? <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{dailyCopy}</p> : null}
+      {dailyCopy ? <p className="mt-2 leading-relaxed text-pretty">{dailyCopy}</p> : null}
 
-      <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Modely použité ve vybraném dni">
-        {stats.map((source) => {
-          const content = (
-            <>
-              <span className="font-medium text-foreground">{source.name}</span>
-              <span>váha {formatWeight(source.weight)}</span>
-              <span>{source.included}/{source.total} vstupů</span>
-              {source.excluded ? <span className="text-destructive-foreground">−{source.excluded}</span> : null}
-            </>
-          );
-          const className =
-            'inline-flex flex-wrap items-center gap-x-1.5 rounded-md border border-border bg-background px-2 py-1 text-[0.6875rem] text-muted-foreground';
-          const title =
-            `${source.name}: váha ${formatWeight(source.weight)}, ve výpočtu ${source.included} z ${source.total} vstupů` +
-            (source.excluded ? `, vyřazeno ${source.excluded}` : '');
-
-          return (
-            <li key={source.id}>
-              {source.url ? (
-                <a
-                  className={cn(className, 'hover:border-foreground/30 hover:bg-muted/70')}
-                  href={source.url}
-                  rel="noreferrer"
-                  target="_blank"
-                  title={title}
-                >
-                  {content}
-                </a>
-              ) : (
-                <span className={className} title={title}>
-                  {content}
-                </span>
-              )}
-            </li>
-          );
-        })}
+      <ul className="mt-3 tabular-nums sm:columns-2 sm:gap-x-6" aria-label="Modely použité ve vybraném dni">
+        {stats.map((source) => (
+          <li key={source.id} className="flex break-inside-avoid items-baseline justify-between gap-3 border-t border-foreground/12 py-1.5">
+            {source.url ? (
+              <a className="min-w-0 font-medium text-foreground underline underline-offset-4" href={source.url} rel="noreferrer" target="_blank">
+                {source.name}
+              </a>
+            ) : (
+              <span className="min-w-0 font-medium text-foreground">{source.name}</span>
+            )}
+            <span className="shrink-0">
+              váha {formatWeight(source.weight)} · {source.included}/{source.total} vstupů
+              {source.excluded ? <span className="text-foreground"> · vyřazeno {source.excluded}</span> : null}
+            </span>
+          </li>
+        ))}
       </ul>
-      <p className="mt-2 text-[0.6875rem] text-muted-foreground">
+      <p className="mt-3 text-pretty">
         Přesné hodnoty, váhy a případně vyřazené vstupy se zobrazí po najetí nebo klepnutí na bod grafu.
       </p>
     </section>
@@ -468,15 +430,18 @@ function rainTotalText({ total, past, measured }: DayRain, timeZone: string) {
 }
 
 /** The same numbers as in the row: 8° ±3° is "between 5° and 11°". */
-function MaximumRange({ tempMax, tempMaxError }: DayOutlook) {
+function maximumRange({ tempMax, tempMaxError }: DayOutlook) {
   if (tempMax == null || tempMaxError == null) return null;
   const max = Math.round(tempMax);
-  return (
-    <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">
-      Nejvyšší teplota vyjde v 8 případech z 10 mezi {formatDegrees(max - tempMaxError)} a {formatDegrees(max + tempMaxError)}.
-    </p>
-  );
+  return `Nejvyšší teplota vyjde v 8 případech z 10 mezi ${formatDegrees(max - tempMaxError)} a ${formatDegrees(max + tempMaxError)}.`;
 }
+
+function ChartNote({ children }: { children: ReactNode }) {
+  return children ? <p className="mt-2 text-sm text-pretty text-muted-foreground">{children}</p> : null;
+}
+
+/** Equal thirds. The invisible edge makes up the 44 px a finger needs. */
+const TAB_CLASS = 'h-10 min-w-0 flex-1 basis-0 sm:h-8';
 
 function DayDetail({
   day,
@@ -511,28 +476,27 @@ function DayDetail({
   const rain = dayRainTotal(day, now);
 
   return (
-    <div className="flex flex-col gap-3">
-      <Tabs value={tab} onValueChange={(value) => onTabChange(value as TabId)}>
-        <TabsList aria-label={`Co ukázat: ${label}`} className="w-full sm:w-fit">
-          <TabsTab className="h-10" value="temp">Teplota</TabsTab>
-          <TabsTab className="h-10" value="precip">Srážky</TabsTab>
-          <TabsTab className="h-10" value="wind">Vítr</TabsTab>
+    <div className="flex flex-col gap-4">
+      <Tabs className="gap-3" value={tab} onValueChange={(value) => onTabChange(value as TabId)}>
+        <TabsList aria-label={`Co ukázat: ${label}`} className="w-full sm:w-80">
+          <TabsTab className={TAB_CLASS} value="temp">Teplota</TabsTab>
+          <TabsTab className={TAB_CLASS} value="precip">Srážky</TabsTab>
+          <TabsTab className={TAB_CLASS} value="wind">Vítr</TabsTab>
         </TabsList>
 
         <TabsPanel value="temp">
           <TempChart {...chart} />
-          {normalNote ? <p className="mt-1 text-center text-xs text-pretty text-muted-foreground">{normalNote}</p> : null}
-          <MaximumRange {...outlook} />
+          <ChartNote>{[normalNote, maximumRange(outlook)].filter(Boolean).join(' ')}</ChartNote>
         </TabsPanel>
         <TabsPanel value="precip">
           <PrecipChart {...chart} />
-          <p className="mt-1 text-center text-xs text-muted-foreground">
-            mm za hodinu{rain ? `, ${rainTotalText(rain, timeZone)}` : ''}
-          </p>
+          <ChartNote>
+            Milimetry za hodinu{rain ? `, ${rainTotalText(rain, timeZone)}` : ''}
+          </ChartNote>
         </TabsPanel>
         <TabsPanel value="wind">
           <WindChart {...chart} />
-          <p className="mt-2 text-center text-xs text-muted-foreground">km/h, šipka ukazuje, kam vítr fouká</p>
+          <ChartNote>Kilometry za hodinu, šipka ukazuje, kam vítr fouká</ChartNote>
         </TabsPanel>
       </Tabs>
 
@@ -592,6 +556,7 @@ export default function ForecastExplorer({
   );
   const [chosenTab, setChosenTab] = useState<TabId | null>(null);
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const holdRow = useHeldRow(openKey);
 
   return (
     <WeekList
@@ -602,7 +567,10 @@ export default function ForecastExplorer({
       notes={notes}
       footer={footer}
       openKey={openKey}
-      onToggle={(key) => setOpenKey((current) => (current === key ? null : key))}
+      onToggle={(key) => {
+        holdRow(key);
+        setOpenKey((current) => (current === key ? null : key));
+      }}
       renderDay={(day, outlook, label) => (
         <DayDetail
           day={day}

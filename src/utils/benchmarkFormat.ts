@@ -1,13 +1,13 @@
 export const FIELD_META = {
   temperature: { label: 'Teplota', unit: '°C', limit: 2, limitLabel: 'chyba 2 °C', withinLabel: 'Trefa ±2 °C' },
-  wind: { label: 'Vítr', unit: 'km/h', limit: 5, limitLabel: 'chyba 5 km/h', withinLabel: 'Trefa ±5 km/h' },
   rain: { label: 'Srážky', unit: 'mm', limit: 0.2, limitLabel: 'ETS 0,2', withinLabel: '' },
+  wind: { label: 'Vítr', unit: 'km/h', limit: 5, limitLabel: 'chyba 5 km/h', withinLabel: 'Trefa ±5 km/h' },
 } as const
 
-/** Validated against the card surface #222222: every adjacent pair stays apart under colour blindness. */
+/** Validated against the card surface #17181b: every adjacent pair stays apart under colour blindness. */
 export const SERIES_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767']
-export const BASELINE_COLOR = '#c3c2b7'
-export const CONTEXT_LINE_COLOR = '#4a4a48'
+export const BASELINE_COLOR = '#c3c5cb'
+export const CONTEXT_LINE_COLOR = '#43464e'
 
 export const BASELINE_SOURCE = 'persistence'
 export const REFERENCE_SOURCE = 'consensus_open'

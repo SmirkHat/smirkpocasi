@@ -19,12 +19,11 @@ export default function NowcastBar({ steps, source, now, isRaining, timeZone }: 
   if (!ahead.some((step) => step.time.getTime() > now && isWet(step))) return null;
 
   return (
-    <div className="motion-panel mt-4">
-      <h3 className="mb-1 text-sm font-semibold">
-        Srážky v nejbližší době <span className="font-normal text-muted-foreground">(mm/h, {source})</span>
-      </h3>
+    <div className="motion-panel mt-4 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Srážky v nejbližší době</h3>
+      <p className="mb-2 text-xs text-muted-foreground">mm/h, {source}</p>
       <PrecipBarsChart steps={ahead} label={`Srážky v nejbližší době podle ${source}`} timeZone={timeZone} />
-      {ahead.some(isUnsure) ? <p className="text-xs text-muted-foreground">Tlumené sloupce: pravděpodobnost pod 60 %.</p> : null}
+      {ahead.some(isUnsure) ? <p className="mt-1 text-xs text-muted-foreground">Tlumené sloupce: pravděpodobnost pod 60 %.</p> : null}
     </div>
   );
 }

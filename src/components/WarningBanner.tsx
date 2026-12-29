@@ -10,13 +10,13 @@ import { warningStart } from '../utils/warningStart';
  * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
  */
 const LEVELS = {
-  Extreme: { name: 'extrémní stupeň', text: 'text-level-3', stripe: 'bg-level-3' },
-  Severe: { name: 'vysoký stupeň', text: 'text-level-2', stripe: 'bg-level-2' },
-  Moderate: { name: 'nízký stupeň', text: 'text-level-1', stripe: 'bg-level-1' },
+  Extreme: { name: 'extrémní stupeň', badge: 'bg-level-3', tint: 'bg-level-3/18' },
+  Severe: { name: 'vysoký stupeň', badge: 'bg-level-2', tint: 'bg-level-2/14' },
+  Moderate: { name: 'nízký stupeň', badge: 'bg-level-1', tint: 'bg-level-1/12' },
 };
 const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
 /** Notices below the lowest level have none. */
-const NO_LEVEL = { name: null, text: 'text-muted-foreground', stripe: 'bg-input' };
+const NO_LEVEL = { name: null, badge: 'bg-muted-foreground', tint: 'bg-foreground/5' };
 
 function warningLevel(warning) {
   return LEVELS[warning.severity] ?? NO_LEVEL;
@@ -74,27 +74,28 @@ function validity(warning) {
     .join(' ');
 }
 
-function WarningDetail({ warning }) {
+function WarningDetail({ warning, isOnly }) {
   const areas = (warning.areas || []).slice(0, 4).map(formatWarningArea);
   return (
-    <li className="flex flex-col gap-1 border-t border-border pt-3 text-sm">
-      <p className="font-semibold">{warningName(warning)}</p>
+    <li className="flex flex-col gap-1 border-t border-border py-3 text-sm first:border-0 first:pt-0">
+      {/* The title above names a single one already. */}
+      {isOnly ? null : <p className="text-base leading-snug font-semibold">{warningName(warning)}</p>}
       {warningLevel(warning).name ? (
         <p className="flex items-center gap-2">
-          <span className={cn('size-2.5 rounded-full bg-current', warningLevel(warning).text)} aria-hidden="true" />
+          <span className={cn('size-2 rounded-full', warningLevel(warning).badge)} aria-hidden="true" />
           {warningLevel(warning).name} nebezpečí
         </p>
       ) : null}
       <p>{validity(warning)}</p>
-      {warning.description ? <p className="text-muted-foreground">{warning.description}</p> : null}
+      {warning.description ? <p className="text-pretty text-muted-foreground">{warning.description}</p> : null}
       {areas.length ? (
-        <p className="text-muted-foreground">
+        <p className="text-pretty text-muted-foreground">
           {areas.join(', ')}
           {warning.areas.length > 4 ? '…' : ''}
         </p>
       ) : null}
       {warning.web ? (
-        <a className="self-start py-1 underline underline-offset-2" href={warning.web} rel="noreferrer" target="_blank">
+        <a className="self-start rounded-sm py-1 underline underline-offset-2" href={warning.web} rel="noreferrer" target="_blank">
           Podrobnosti na webu ČHMÚ
         </a>
       ) : null}
@@ -132,32 +133,34 @@ export default function WarningBanner({ warnings, attribution, now }) {
 
   return (
     // On its own dark ground: the colour of the sky can be the very colour of the level.
-    <section aria-label="Výstrahy ČHMÚ" className="on-page motion-rise flex overflow-hidden rounded-lg bg-background text-foreground">
-      <span aria-hidden="true" className={cn('w-2 shrink-0', level.stripe)} />
-      <div className="min-w-0 flex-1">
+    <section aria-label="Výstrahy ČHMÚ" className="on-page motion-rise overflow-hidden rounded-2xl bg-background text-foreground">
+      <div className={level.tint}>
         <button
           type="button"
           aria-expanded={open}
           aria-controls={panelId}
           onClick={() => setOpen((value) => !value)}
-          className="flex min-h-14 w-full items-center gap-2.5 px-3 py-2 text-left transition-colors duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/7 active:bg-foreground/14 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+          className="flex w-full items-start gap-3 rounded-2xl p-2.5 pr-3.5 text-left hover:bg-foreground/5 active:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         >
-          <IconAlertTriangleFilled className={cn('size-5 shrink-0', level.text)} aria-hidden="true" />
+          <span className={cn('mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-background', level.badge)} aria-hidden="true">
+            <IconAlertTriangleFilled className="size-5" />
+          </span>
           <span className="min-w-0 flex-1">
-            <span className="line-clamp-2 text-base leading-snug font-semibold">{title}</span>
+            <span className="line-clamp-3 text-base leading-snug font-semibold">{title}</span>
             {/* As long as it needs to be: a name whose start is cut off reads as in force. */}
             <span className="block text-sm text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
           </span>
-          <IconChevronDownFilled className={cn('size-5 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
+          <IconChevronDownFilled className={cn('mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
         </button>
         {open ? (
-          <div id={panelId} className="motion-panel px-3 pb-3">
-            <ul className="flex flex-col gap-3">
+          // In line with the title, past its icon.
+          <div id={panelId} className="motion-panel pt-1.5 pr-3.5 pb-3 pl-14.5">
+            <ul>
               {sorted.map((warning) => (
-                <WarningDetail key={warning.id} warning={warning} />
+                <WarningDetail key={warning.id} warning={warning} isOnly={sorted.length === 1} />
               ))}
             </ul>
-            {attribution ? <p className="mt-3 text-xs text-muted-foreground">{attribution}</p> : null}
+            {attribution ? <p className="text-xs text-pretty text-muted-foreground">{attribution}</p> : null}
           </div>
         ) : null}
       </div>

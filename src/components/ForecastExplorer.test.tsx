@@ -73,6 +73,12 @@ describe('the temperature bars of the week', () => {
     expect(bars(week([[14, 22], [15, 24], [9, 9]])).map((cells) => cells.length)).toEqual([9, 10, 1])
   })
 
+  it('carry a dot at the temperature of this moment, today and only where it leaves some of the bar in sight', () => {
+    const dots = (markup: string) => [...markup.matchAll(/style="left:([\d.]+)%"/g)].map(([, left]) => Number(left))
+    expect(dots(week([[14, 22], [15, 24]]))).toEqual([4.55])
+    expect(dots(week([[14, 16], [15, 24]]))).toEqual([])
+  })
+
   it('stay within the row', () => {
     const boxes = [...week([[-3, 4], [15, 24], [9, 9]]).matchAll(/margin-left:([\d.]+)%;width:([\d.]+)%/g)].map(([, left, width]) => [Number(left), Number(width)])
     expect(boxes).toHaveLength(3)

@@ -14,13 +14,15 @@ const MIN_TEMPERATURE_SPAN = 7;
 const MIN_RAIN_SCALE_MM = 2;
 /** Less would read "0,0 mm". */
 const MIN_LABELLED_MM = 0.05;
-const MIN_HOURS_FOR_DAY_NAME = 3;
 /** Below this a percentage is noise: eight times "3 %" says no more than nothing, and touching the hour still tells it. */
 const MIN_LABELLED_PERCENT = 10;
 /** Heights of the coldest and the warmest column, in percent. The number needs the room above. */
 const COLUMN_HEIGHT = { from: 22, to: 82 };
 /** The rest of the lane belongs to the label of the wettest hour. */
-const MAX_RAIN_HEIGHT = 58;
+const MAX_RAIN_HEIGHT = 50;
+/** Parts today from tomorrow, also where there is no room for their names. */
+const MIDNIGHT_GAP = 'ml-0.5 sm:ml-1';
+const FADE = 'transition-opacity duration-(--t-fast) ease-(--ease-out)';
 
 const percent = (value: number) => `${value.toFixed(2)}%`;
 
@@ -39,9 +41,9 @@ function narrowPercent(value: number) {
   return `${Math.round(value)}\u202f%`;
 }
 
-/** The middle of an hour, except that the last label of a wide strip would stick out by a few pixels. */
-function labelPosition(index: number, count: number) {
-  return `clamp(1.1rem, ${percent(((index + 0.5) / count) * 100)}, 100% - 1.1rem)`;
+/** The middle of an hour, except that a label at the very edge would stick out by a few pixels. */
+function labelPosition(index: number, count: number, halfWidth = '1.1rem') {
+  return `clamp(${halfWidth}, ${percent(((index + 0.5) / count) * 100)}, 100% - ${halfWidth})`;
 }
 
 /**
@@ -53,6 +55,20 @@ function labelVisibility(index: number, count: number, wettest: number) {
   const phone = !atEdge(index) && index % 3 === (atEdge(wettest) ? 1 : wettest % 3) ? '' : 'hidden';
   const middle = index % 2 === (wettest < 0 ? 1 : wettest % 2) ? '@min-[560px]:block' : '@min-[560px]:hidden';
   return cn(phone, middle, '@min-[960px]:block');
+}
+
+/** The name of a day needs three hours of room on a phone, four on the narrowest, two on a tablet and one on a wide screen. */
+function dayNameVisibility(hours: number) {
+  if (hours >= 4) return '';
+  if (hours === 3) return '@max-[18rem]:hidden';
+  return cn('hidden', hours === 2 && '@min-[560px]:block', hours === 1 && '@min-[960px]:block');
+}
+
+/** The line parts two names, so it is there only where the first one is. */
+function dayLineVisibility(hoursBefore: number) {
+  if (hoursBefore >= 4) return 'border-l pl-2';
+  if (hoursBefore === 3) return '@min-[18rem]:border-l @min-[18rem]:pl-2';
+  return hoursBefore === 2 ? '@min-[560px]:border-l @min-[560px]:pl-2' : '@min-[960px]:border-l @min-[960px]:pl-2';
 }
 
 function rainText(hour: HourlyPoint) {
@@ -73,14 +89,17 @@ function hourText(hour: HourlyPoint) {
     .join(', ');
 }
 
+/** While one hour is picked, the others step back. */
+const steppedBack = (index: number, active: number | null) => active != null && index !== active && 'opacity-40';
+
 /** One value per hour, each centred under the hour it belongs to and describing nothing but that hour. */
-function LabelRow({ hours, wettest, className, children }: { hours: HourlyPoint[]; wettest: number; className: string; children: (hour: HourlyPoint, index: number) => ReactNode }) {
+function LabelRow({ hours, wettest, active, className, children }: { hours: HourlyPoint[]; wettest: number; active: number | null; className: string; children: (hour: HourlyPoint, index: number) => ReactNode }) {
   return (
     <div className={cn('relative tabular-nums', className)}>
       {hours.map((hour, index) => (
         <span
           key={hour.key}
-          className={cn('absolute -translate-x-1/2 whitespace-nowrap', labelVisibility(index, hours.length, wettest))}
+          className={cn('absolute -translate-x-1/2 whitespace-nowrap', FADE, steppedBack(index, active), labelVisibility(index, hours.length, wettest))}
           style={{ left: labelPosition(index, hours.length) }}
         >
           {children(hour, index)}
@@ -144,27 +163,27 @@ export default function NextHours({
   };
 
   return (
-    <section ref={stripRef} aria-label={`Dalších ${count} hodin`}>
+    <section ref={stripRef} aria-label={`Dalších ${count} hodin`} className="rounded-2xl bg-card p-4 outline-ring max-[22rem]:px-3 has-[:focus-visible]:outline-2 sm:p-5">
       <h2 className="sr-only">Dalších {count} hodin</h2>
-      <div className="@container relative outline-ring has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4">
+      <div className="@container relative">
         <div aria-hidden="true" className={cn('relative flex flex-col', STRIP_HEIGHT)}>
           {/* The reading of the touched hour takes over the day names, so nothing below it moves. */}
-          <div className="relative h-7 text-sm leading-7">
+          <div className="relative h-7 text-sm leading-6">
             {activeHour ? (
-              <p key={activeHour.key} className="motion-fade truncate tabular-nums">
-                <span className="font-semibold">{formatHour(activeHour.time, timeZone)}</span> {hourText(activeHour)}
+              <p className="motion-fade truncate tabular-nums">
+                <span className="mr-1 font-semibold">{formatHour(activeHour.time, timeZone)}</span> {hourText(activeHour)}
               </p>
             ) : (
               <>
-                {midnight < 0 || midnight > MIN_HOURS_FOR_DAY_NAME ? <span className="absolute left-0 font-semibold">Dnes</span> : null}
-                {midnight > 0 && midnight < count - MIN_HOURS_FOR_DAY_NAME ? (
-                  <span className="absolute font-semibold" style={{ left: percent((midnight / count) * 100) }}>Zítra</span>
+                <span className={cn('absolute left-0 font-semibold', dayNameVisibility(midnight < 0 ? count : midnight))}>Dnes</span>
+                {midnight > 0 ? (
+                  <span className={cn('absolute border-input font-semibold', dayLineVisibility(midnight), dayNameVisibility(count - midnight))} style={{ left: percent((midnight / count) * 100) }}>Zítra</span>
                 ) : null}
               </>
             )}
           </div>
 
-          <LabelRow hours={hours} wettest={peak} className="h-8">
+          <LabelRow hours={hours} wettest={peak} active={active} className="h-8">
             {(hour) => {
               if (hour.weatherCode == null) return null;
               const { Icon } = getWeatherInfo(hourWeatherCode(hour), { night: isNight(hour) });
@@ -178,53 +197,58 @@ export default function NextHours({
                 <span
                   key={hour.key}
                   className={cn(
-                    'min-w-0 flex-1 transition-[height,background-color] duration-(--t-base) ease-(--ease-out)',
-                    hour.temperature == null && 'bg-foreground/15',
+                    'min-w-0 flex-1 transition-[height,background-color,opacity] duration-(--t-base) ease-(--ease-out)',
+                    hour.temperature == null ? 'bg-foreground/15' : 'rounded-t-[3px] sm:rounded-t-[5px]',
+                    index === midnight && MIDNIGHT_GAP,
+                    steppedBack(index, active),
                   )}
                   style={
                     hour.temperature == null
                       ? { height: '2px' }
                       : {
                           height: percent(height(hour.temperature)),
-                          backgroundColor: index === active ? 'var(--foreground)' : (isNight(hour) ? nightTemperatureColor : temperatureColor)(hour.temperature),
+                          backgroundColor: (isNight(hour) && index !== active ? nightTemperatureColor : temperatureColor)(hour.temperature),
                         }
                   }
                 />
               ))}
             </div>
             {crossesZero ? (
-              <span className="absolute inset-x-0 border-t border-foreground/70 transition-[bottom,opacity] duration-(--t-base) ease-(--ease-out)" style={{ bottom: percent(height(0)) }}>
-                <span className="absolute right-1 -translate-y-full bg-background px-1 pb-0.5 text-xs leading-tight">0°</span>
+              <span className="absolute inset-x-0 border-t border-foreground/50 transition-[bottom] duration-(--t-base) ease-(--ease-out)" style={{ bottom: percent(height(0)) }}>
+                {/* In the margin of the card, where no column and no other number is in its way. */}
+                <span className="absolute left-full -translate-y-1/2 pl-0.5 text-xs leading-none text-muted-foreground">0°</span>
               </span>
             ) : null}
             {hours.map((hour, index) =>
               hour.temperature == null ? null : (
                 <span
                   key={hour.key}
-                  className={cn('absolute -translate-x-1/2 text-base leading-none font-semibold tabular-nums transition-[bottom,opacity] duration-(--t-base) ease-(--ease-out)', labelVisibility(index, count, peak))}
+                  className={cn('absolute -translate-x-1/2 text-base leading-none font-semibold tabular-nums @max-[18rem]:text-sm/none transition-[bottom] duration-(--t-base) ease-(--ease-out)', labelVisibility(index, count, peak))}
                   style={{ left: labelPosition(index, count), bottom: percent(labelHeight(index)) }}
                 >
                   {/* On its own ground, because the line of zero runs behind it. */}
-                  <span className="mb-1 block bg-background px-0.5">{formatDegrees(hour.temperature)}</span>
+                  <span className="mb-1 block bg-card px-0.5">
+                    <span className={cn(FADE, steppedBack(index, active))}>{formatDegrees(hour.temperature)}</span>
+                  </span>
                 </span>
               ),
             )}
           </div>
 
           {peak >= 0 ? (
-            <div className="relative h-8">
+            <div className="relative mt-0.5 h-7">
               <div className="absolute inset-0 flex items-start gap-px sm:gap-0.5">
-                {hours.map((hour) => (
-                  <span key={hour.key} className="flex h-full min-w-0 flex-1">
+                {hours.map((hour, index) => (
+                  <span key={hour.key} className={cn('flex h-full min-w-0 flex-1', FADE, index === midnight && MIDNIGHT_GAP, steppedBack(index, active))}>
                     {isWetHour(hour) ? (
-                      <span className={cn('w-full transition-[height,background-color] duration-(--t-base) ease-(--ease-out)', hour.rain === 'unsure' ? 'bg-info/45' : 'bg-info')} style={{ height: percent(rainHeight(hour)) }} />
+                      <span className={cn('w-full rounded-b-[3px] transition-[height,background-color] duration-(--t-base) ease-(--ease-out)', hour.rain === 'unsure' ? 'bg-info/45' : 'bg-info')} style={{ height: percent(rainHeight(hour)) }} />
                     ) : null}
                   </span>
                 ))}
               </div>
               <span
-                className="absolute -translate-x-1/2 pt-0.5 text-xs leading-none font-semibold whitespace-nowrap text-info-foreground tabular-nums transition-[top,left,opacity] duration-(--t-base) ease-(--ease-out)"
-                style={{ left: percent(Math.min(92, Math.max(8, ((peak + 0.5) / count) * 100))), top: percent(rainHeight(hours[peak])) }}
+                className={cn('absolute -translate-x-1/2 pt-1 text-xs leading-none font-semibold whitespace-nowrap text-info-foreground tabular-nums transition-[top,left,opacity] duration-(--t-base) ease-(--ease-out)', steppedBack(peak, active))}
+                style={{ left: labelPosition(peak, count, '1.4rem'), top: percent(rainHeight(hours[peak])) }}
               >
                 {formatDecimal(hours[peak].precipMm)} mm
               </span>
@@ -232,13 +256,13 @@ export default function NextHours({
           ) : null}
 
           {chances.some(Boolean) ? (
-            <LabelRow hours={hours} wettest={peak} className="mt-1.5 h-4 text-xs">
+            <LabelRow hours={hours} wettest={peak} active={active} className="mt-1.5 h-4 text-xs @max-[18rem]:tracking-tighter">
               {(hour, index) => (
                 <span className={isWetHour(hour) && hour.rain !== 'unsure' ? 'font-semibold text-info-foreground' : 'text-muted-foreground'}>{chances[index]}</span>
               )}
             </LabelRow>
           ) : null}
-          <LabelRow hours={hours} wettest={peak} className="mt-1.5 h-4 text-xs text-muted-foreground">
+          <LabelRow hours={hours} wettest={peak} active={active} className="mt-1.5 h-4 text-xs text-muted-foreground @max-[18rem]:tracking-tighter">
             {(hour) => formatHour(hour.time, timeZone)}
           </LabelRow>
         </div>

@@ -1,6 +1,5 @@
 /** Direct per-icon imports avoid loading Tabler's 5,300-icon barrel during Vite/Nitro SSR builds. */
 export { default as IconAlertTriangleFilled } from '@tabler/icons-react/icons/IconAlertTriangleFilled'
-export { default as IconArrowBigLeftFilled } from '@tabler/icons-react/icons/IconArrowBigLeftFilled'
 export { default as IconArrowBigUpFilled } from '@tabler/icons-react/icons/IconArrowBigUpFilled'
 export { default as IconArrowsMaximize } from '@tabler/icons-react/icons/IconArrowsMaximize'
 export { default as IconBoltFilled } from '@tabler/icons-react/icons/IconBoltFilled'
@@ -8,6 +7,7 @@ export { default as IconCarFilled } from '@tabler/icons-react/icons/IconCarFille
 export { default as IconCheckFilled } from '@tabler/icons-react/icons/IconCheckFilled'
 export { default as IconChevronDownFilled } from '@tabler/icons-react/icons/IconChevronDownFilled'
 export { default as IconChevronRightFilled } from '@tabler/icons-react/icons/IconChevronRightFilled'
+export { default as IconChevronLeft } from '@tabler/icons-react/icons/IconChevronLeft'
 export { default as IconCloudFilled } from '@tabler/icons-react/icons/IconCloudFilled'
 export { default as IconDownloadFilled } from '@tabler/icons-react/icons/IconDownloadFilled'
 export { default as IconDropletsFilled } from '@tabler/icons-react/icons/IconDropletsFilled'

@@ -21,11 +21,11 @@ const ICONS: Record<QuietLine['kind'], ComponentType<{ className?: string; 'aria
   snow: IconSnowflake,
   season: IconTemperatureFilled,
 }
-const LINE_CLASS = 'flex items-center gap-2.5 leading-snug text-pretty'
+const LINE_CLASS = 'flex gap-2.5 leading-snug text-pretty'
 
 function Details({ rows = [], text, quote, credit }: QuietDetails) {
   return (
-    <div className="mt-2 mb-1 ml-7.5 flex flex-col gap-2 border-l border-border pl-3 text-sm text-pretty group-open:motion-panel">
+    <div className="mt-1 mb-1.5 flex flex-col gap-2 rounded-lg bg-foreground/8 p-3 text-sm text-pretty group-open:motion-panel sm:ml-7.5">
       {rows.length ? (
         <ul className="flex flex-col gap-1.5">
           {rows.map(({ name, note, value }) => (
@@ -50,15 +50,15 @@ function Details({ rows = [], text, quote, credit }: QuietDetails) {
 
 function Line({ kind, text, details }: QuietLine) {
   const Icon = ICONS[kind]
-  const icon = <Icon className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+  const icon = <Icon className="mt-px size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
   if (!details) return <li className={LINE_CLASS}>{icon}{text}</li>
   return (
     <li>
       <details className="group">
-        <summary className={cn(LINE_CLASS, 'press-row min-h-11 list-none hover:no-underline [&::-webkit-details-marker]:hidden')}>
+        <summary className={cn(LINE_CLASS, 'press-row min-h-11 list-none py-2.75 hover:no-underline [&::-webkit-details-marker]:hidden')}>
           {icon}
           <span className="min-w-0">{text}</span>
-          <IconChevronDownFilled className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) group-open:rotate-180" aria-hidden="true" />
+          <IconChevronDownFilled className="mt-0.75 size-4 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out) group-open:rotate-180" aria-hidden="true" />
         </summary>
         <Details {...details} />
       </details>

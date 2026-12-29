@@ -68,7 +68,7 @@ Client calls go through `apiUrl()` (`src/lib/apiBase.ts`). Health check: `GET /a
 
 **The first screen without the app:** the server writes the styles and a small script into the page (`pageHeadPlugin.ts`). The script runs before the first paint and draws the top of the home page from the best thing known: an answer, a copy from the last minutes, a forecast from the last twelve hours, or the first answer of the server (`src/early`). It consists of the same components, rendered once by a tiny stand-in for React, and `src/early/earlyPage.test.tsx` holds its output against React's own. So the components used in `HomeTop` and `WeekList` must stay free of heavy libraries.
 
-**Flat on purpose:** no gradients, shadows, blurs or animations; `src/flatDesign.test.ts` finds them. The colour at the top of the page is the temperature (`src/utils/skyColor.ts`).
+**Flat on purpose:** no gradients, shadows, glows or blurs; `src/flatDesign.test.ts` finds them. Depth is three flat surfaces (page, card, popover) and hairlines, motion is opacity and transform only, and pages change by a short cross-fade. The colour at the top of the page is the temperature (`src/utils/skyColor.ts`); until it is known the accent is neutral. The text font is a subset of Inclusive Sans with tabular digits added, so `tabular-nums` works.
 
 ### Vercel
 

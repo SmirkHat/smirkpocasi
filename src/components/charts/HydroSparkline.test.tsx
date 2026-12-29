@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import HydroSparkline from './HydroSparkline';
 
-const draw = (values: number[], floodLevel = 0) =>
+const draw = (values: number[], floodLevel: number | null = 0) =>
   renderToStaticMarkup(<HydroSparkline history={values.map((v) => ({ v }))} floodLevel={floodLevel} className="" />);
 const heights = (markup: string) => {
   const line = markup.match(/<path d="([^"]+)" fill="none"/)![1];
@@ -53,6 +53,7 @@ describe('HydroSparkline', () => {
   it('takes the colour of the flood level and stays away without a history', () => {
     expect(draw([1, 2, 3], 3)).toContain('var(--level-3)');
     expect(draw([1, 2, 3])).toContain('var(--info)');
+    expect(draw([1, 2, 3], null)).toContain('stroke="var(--muted-foreground)"');
     expect(draw([1, 2])).toBe('');
   });
 });

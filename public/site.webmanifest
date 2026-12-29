@@ -10,8 +10,8 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui", "browser"],
   "orientation": "portrait-primary",
-  "theme_color": "#181818",
-  "background_color": "#181818",
+  "theme_color": "#0e0f11",
+  "background_color": "#0e0f11",
   "prefer_related_applications": false,
   "categories": ["weather", "utilities"],
   "icons": [

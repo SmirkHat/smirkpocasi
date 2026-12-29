@@ -21,6 +21,7 @@ export function getRouter() {
     scrollRestoration: true,
     // Each page keeps its position, as the tabs of an app do. By default only the back button returns to it.
     getScrollRestorationKey: ({ pathname }) => pathname,
+    defaultViewTransition: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     trailingSlash: 'never',

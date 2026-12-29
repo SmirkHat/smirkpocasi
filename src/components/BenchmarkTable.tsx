@@ -25,15 +25,26 @@ function HighlightButton({ source, slot, onToggle }: { source: BenchmarkSource; 
       aria-pressed={slot !== undefined}
       aria-label={`Zvýraznit v grafech: ${source.name}`}
       onClick={() => onToggle(source.id)}
-      className="flex size-6 shrink-0 items-center justify-center rounded-full outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+      className="relative -ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-full after:absolute hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:-inset-2.5"
     >
       <span
-        className={cn('size-3 rounded-full border', slot === undefined ? 'border-muted-foreground/60' : 'border-transparent')}
+        className={cn('size-3 rounded-full border-[1.5px] transition-colors duration-(--t-fast)', slot === undefined ? 'border-muted-foreground/60' : 'border-transparent')}
         style={slot === undefined ? undefined : { background: SERIES_COLORS[slot] }}
       />
     </button>
   )
 }
+
+/**
+ * Stays at the edge while the numbers scroll under it, so it needs a ground of its own, also under the pointer. The
+ * line at its side is there only where a table can be wider than the screen.
+ */
+export const STICKY_CELL =
+  'sticky left-0 z-1 bg-card pl-4 font-medium after:absolute after:inset-y-0 after:right-0 after:w-px after:bg-border sm:pl-5 lg:after:hidden [tr:hover>&]:bg-[color-mix(in_srgb,var(--foreground)_4%,var(--card))]'
+
+/** Lines belong to the cells: those of rows disappear under a cell that stays. */
+export const TABLE_CLASS =
+  'border-separate border-spacing-0 tabular-nums [&_td]:py-1.5 [&_td:last-child]:pr-4 [&_th]:border-b [&_th:last-child]:pr-4 [&_tr:not(:last-child)>td]:border-b sm:[&_td:last-child]:pr-5 sm:[&_th:last-child]:pr-5'
 
 export default function BenchmarkTable({
   sources,
@@ -59,11 +70,15 @@ export default function BenchmarkTable({
   let rank = 0
 
   return (
-    <Table className="text-sm">
+    <Table className={cn(TABLE_CLASS, 'text-muted-foreground')}>
       <TableHeader>
         <TableRow>
-          <TableHead className="hidden w-8 text-right sm:table-cell">#</TableHead>
-          <TableHead>Zdroj</TableHead>
+          <TableHead className={STICKY_CELL}>
+            <span className="flex">
+              <span className="mr-9 hidden w-5 text-right sm:block" aria-hidden="true">#</span>
+              Zdroj
+            </span>
+          </TableHead>
           {isRain ? (
             <>
               <TableHead className="text-right">ETS</TableHead>
@@ -90,16 +105,18 @@ export default function BenchmarkTable({
           const stats = source.groups[group]
           const counted = hasEnoughData(source, group)
           if (counted) rank += 1
-          const errorCell = <TableCell className="text-right tabular-nums">{formatNumber(stats.mae, field === 'wind' ? 1 : 2)}</TableCell>
+          // The table is sorted by this one, the rest only explains it.
+          const mainCell = cn('text-right font-medium', counted && 'text-foreground')
+          const errorCell = <TableCell className="text-right">{formatNumber(stats.mae, field === 'wind' ? 1 : 2)}</TableCell>
           return (
-            <TableRow key={source.id} className={cn(!counted && 'text-muted-foreground')}>
-              <TableCell className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">{counted ? rank : '–'}</TableCell>
-              <TableCell>
-                <span className="flex items-center gap-1.5">
-                  <HighlightButton source={source} slot={slotOf.get(source.id)} onToggle={onToggleHighlight} />
-                  {/* On a phone a long name would push every number out of view. */}
-                  <span className="flex w-28 flex-wrap items-center gap-1 whitespace-normal sm:w-auto sm:whitespace-nowrap">
-                    <span className={cn(source.id === REFERENCE_SOURCE && 'font-medium')}>{source.name}</span>
+            <TableRow key={source.id}>
+              <TableCell className={STICKY_CELL}>
+                {/* On a phone a long name would push every number out of view. */}
+                <span className="flex w-36 items-center gap-1.5 sm:w-auto">
+                  <span className="hidden w-5 shrink-0 text-right font-normal sm:block">{counted ? rank : '–'}</span>
+                  <span className="ml-1.5 max-sm:contents"><HighlightButton source={source} slot={slotOf.get(source.id)} onToggle={onToggleHighlight} /></span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 leading-tight whitespace-normal sm:whitespace-nowrap">
+                    <span className={cn(counted && 'text-foreground', source.id === REFERENCE_SOURCE && 'font-semibold')}>{source.name}</span>
                     {source.id === BASELINE_SOURCE ? <Badge variant="secondary">srovnání</Badge> : null}
                     {source.restricted ? <Badge variant="secondary">2 stanice</Badge> : null}
                     {counted ? null : <Badge variant="secondary">málo dat</Badge>}
@@ -108,25 +125,25 @@ export default function BenchmarkTable({
               </TableCell>
               {isRain ? (
                 <>
-                  <TableCell className="text-right tabular-nums">{formatNumber(stats.ets, 2)}</TableCell>
+                  <TableCell className={mainCell}>{formatNumber(stats.ets, 2)}</TableCell>
                   {errorCell}
-                  <TableCell className="text-right tabular-nums">{formatPercent(stats.hitRate)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatPercent(stats.falseAlarmRatio)}</TableCell>
+                  <TableCell className="text-right">{formatPercent(stats.hitRate)}</TableCell>
+                  <TableCell className="text-right">{formatPercent(stats.falseAlarmRatio)}</TableCell>
                 </>
               ) : (
                 <>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className={mainCell}>
                     {source.id === REFERENCE_SOURCE ? 'základ' : formatSignedPercent(stats.vsReference)}
                   </TableCell>
                   {errorCell}
-                  <TableCell className="text-right tabular-nums">{formatSigned(stats.bias, field === 'wind' ? 1 : 2)}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatPercent(stats.withinShare)}</TableCell>
+                  <TableCell className="text-right">{formatSigned(stats.bias, field === 'wind' ? 1 : 2)}</TableCell>
+                  <TableCell className="text-right">{formatPercent(stats.withinShare)}</TableCell>
                 </>
               )}
-              <TableCell className="text-right tabular-nums">{formatHorizon(source.horizonHours)}</TableCell>
-              <TableCell className="text-right tabular-nums">{formatHorizon(source.reachHours)}</TableCell>
-              {hasAvailability ? <TableCell className="text-right tabular-nums">{formatPercent(source.availability)}</TableCell> : null}
-              <TableCell className="text-right tabular-nums">{formatCount(stats.n)}</TableCell>
+              <TableCell className="text-right">{formatHorizon(source.horizonHours)}</TableCell>
+              <TableCell className="text-right">{formatHorizon(source.reachHours)}</TableCell>
+              {hasAvailability ? <TableCell className="text-right">{formatPercent(source.availability)}</TableCell> : null}
+              <TableCell className="text-right">{formatCount(stats.n)}</TableCell>
             </TableRow>
           )
         })}

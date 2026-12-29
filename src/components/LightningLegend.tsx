@@ -44,12 +44,15 @@ export function LightningLegend(props: Props) {
       type="button"
       aria-pressed={isOn}
       title={isOn ? 'Skrýt blesky' : 'Zobrazit blesky'}
-      // As wide as its usual texts: another line in the credits would move the slider away from under the thumb.
-      className="flex min-h-6 w-44 items-center justify-end gap-1 rounded-sm text-right outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      // As wide as its usual texts, and no text takes more than the two lines its row is high: another one would move the
+      // slider away from under the thumb.
+      className="relative flex min-h-8 w-44 shrink-0 items-center rounded-md text-left leading-4 outline-none after:absolute after:inset-x-0 after:-inset-y-1.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring max-sm:justify-end max-sm:text-right max-[350px]:w-36"
       onClick={onToggle}
     >
-      <IconBoltFilled aria-hidden="true" className={cn('size-3.5 shrink-0', isOn && 'text-white')} />
-      {isOn ? legendWords(props) : 'zobrazit blesky'}
+      <span>
+        <IconBoltFilled aria-hidden="true" className={cn('mr-1 inline size-3.5 align-[-2px]', isOn && 'text-foreground')} />
+        {isOn ? legendWords(props) : 'zobrazit blesky'}
+      </span>
     </button>
   )
 }

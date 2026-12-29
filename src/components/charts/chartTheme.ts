@@ -1,5 +1,3 @@
-import { useEffect, useState } from 'react';
-
 const TOKEN_KEYS = [
   '--foreground',
   '--muted-foreground',
@@ -28,11 +26,11 @@ function readToken(styles, key, fallback) {
 export function getChartTheme() {
   if (typeof window === 'undefined') {
     return {
-      foreground: '#e5e5e5',
-      muted: '#a3a3a3',
-      border: '#333333',
-      card: '#222222',
-      primary: '#f59e0b',
+      foreground: '#edeef0',
+      muted: '#9b9ea6',
+      border: '#26282d',
+      card: '#17181b',
+      primary: '#edeef0',
       info: '#38bdf8',
       success: '#22c55e',
       warning: '#f59e0b',
@@ -50,11 +48,11 @@ export function getChartTheme() {
   const map = Object.fromEntries(TOKEN_KEYS.map((key) => [key, readToken(styles, key, '')]));
 
   return {
-    foreground: map['--foreground'] || '#e5e5e5',
-    muted: map['--muted-foreground'] || '#a3a3a3',
-    border: map['--border'] || '#333333',
-    card: map['--card'] || '#222222',
-    primary: map['--primary'] || '#f59e0b',
+    foreground: map['--foreground'] || '#edeef0',
+    muted: map['--muted-foreground'] || '#9b9ea6',
+    border: map['--border'] || '#26282d',
+    card: map['--card'] || '#17181b',
+    primary: map['--primary'] || '#edeef0',
     info: map['--info'] || '#38bdf8',
     success: map['--success'] || '#22c55e',
     warning: map['--warning'] || '#f59e0b',
@@ -72,28 +70,4 @@ export function getChartTheme() {
 export function floodFill(level, theme) {
   if (level == null) return theme.muted;
   return level >= 1 ? theme.levels[Math.min(3, level) - 1] : theme.info;
-}
-
-/**
- * Live --primary (and full chart theme) as place-photo tokens update on <html style>.
- * Leaflet needs concrete colors, not CSS variables.
- */
-export function useChartTheme() {
-  const [theme, setTheme] = useState(() => getChartTheme());
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return undefined;
-
-    const sync = () => setTheme(getChartTheme());
-    sync();
-
-    const observer = new MutationObserver(sync);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ['style'],
-    });
-    return () => observer.disconnect();
-  }, []);
-
-  return theme;
 }

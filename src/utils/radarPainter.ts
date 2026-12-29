@@ -2,11 +2,12 @@ import L from 'leaflet'
 import { RADAR_MAX_NATIVE_ZOOM, RADAR_TILE_SIZE as TILE_SIZE } from '../config/radar'
 import { CHMI_RADAR_MAP_BOUNDS, CHMI_RADAR_IMAGE } from './geo'
 import type { RadarFrame } from './radarFrames'
+import { paintField, smoothField, type RadarField, type RadarGrid, type RadarView } from './radarField'
 import { createPictureLoader, pictureOf } from './radarPictures'
-import { createPalette, drawPicture, type RadarEncoding } from './radarPixels'
+import { createPalette, placePicture, type RadarEncoding } from './radarPixels'
 import { piecesOf, tilesInView, type Origin, type Piece, type TileBlock } from './radarTiles'
 
-const RADAR_OPACITY = 0.7
+const RADAR_OPACITY = 0.8
 /** Together with the opacity above it matches the "outside the range" pixels inside ČHMÚ's image. */
 const NO_DATA_STYLE = { stroke: false, fillColor: '#94a3b8', fillOpacity: 0.16, interactive: false }
 
@@ -18,24 +19,56 @@ const WORLD: L.LatLngTuple[] = [[-85, -540], [85, -540], [85, 540], [-85, 540]]
 /** `incomplete` shows some of its tiles and will not get the others. */
 export type FrameStatus = 'loading' | 'ready' | 'incomplete' | 'failed'
 
-const palettes = new Map<RadarEncoding, Uint32Array>()
+/** How far the rain of a point spreads. Wide enough for the cells of the coarsest source, which are about 2 km. */
+const SMOOTHING_KM = 1.1
+/** Ground covered by a pixel of the world map at zoom 0 on the equator. */
+const EQUATOR_KM_PER_PIXEL = 40075 / TILE_SIZE
+/** Drawn around the view, so that a short drag needs no new picture. */
+const MARGIN = 0.2
+/** Enough for a smooth picture of a large screen, and still a few milliseconds of work. */
+const MAX_PIXELS = 400_000
+const BLEND_MS = 220
+/** On a device that draws slower than this the frames change at once; a stuttering blend looks worse than none. */
+const BLEND_BUDGET_MS = 12
+
+const palettes = new Map<RadarEncoding, Uint8Array>()
 function paletteOf(encoding: RadarEncoding) {
   if (!palettes.has(encoding)) palettes.set(encoding, createPalette(encoding))
   return palettes.get(encoding)
-}
-
-function boundsOf({ zoom, x, y, columns, rows }: TileBlock) {
-  const corner = (tileX: number, tileY: number) => L.CRS.EPSG3857.pointToLatLng(L.point(tileX * TILE_SIZE, tileY * TILE_SIZE), zoom)
-  return L.latLngBounds(corner(x, y), corner(x + columns, y + rows))
 }
 
 function sameBlock(a: TileBlock | null, b: TileBlock) {
   return a?.zoom === b.zoom && a.x === b.x && a.y === b.y && a.columns === b.columns && a.rows === b.rows
 }
 
+type Rect = { left: number; top: number; right: number; bottom: number }
+
+const intersection = (a: Rect, b: Rect): Rect => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+})
+const isInside = (inner: Rect, outer: Rect) =>
+  inner.left >= outer.left && inner.top >= outer.top && inner.right <= outer.right && inner.bottom <= outer.bottom
+
+const project = (point: L.LatLngExpression, zoom: number) => L.CRS.EPSG3857.latLngToPoint(L.latLng(point), zoom)
+const unproject = (x: number, y: number, zoom: number) => L.CRS.EPSG3857.pointToLatLng(L.point(x, y), zoom)
+
+/** Where ČHMÚ's image lies among the pixels of the world map. */
+function chmiRect(zoom: number): Rect {
+  const { x: left, y: top } = project(CHMI_BOUNDS.getNorthWest(), zoom)
+  const { x: right, y: bottom } = project(CHMI_BOUNDS.getSouthEast(), zoom)
+  return { left, top, right, bottom }
+}
+
+function blockRect({ x, y, columns, rows }: TileBlock): Rect {
+  return { left: x * TILE_SIZE, top: y * TILE_SIZE, right: (x + columns) * TILE_SIZE, bottom: (y + rows) * TILE_SIZE }
+}
+
 /**
- * Draws radar frames into the map. One canvas in the radar's own resolution covers the whole view and only its pixels
- * change, so the next frame appears at once and no seams show between tiles.
+ * Draws radar frames into the map. One canvas covers the view with a little around it. All sources go the same way: their
+ * pixels become one grid of rain strengths, the grid is smoothed over the same distance and coloured by the same palette.
  */
 export function createRadarPainter(map: L.Map, origin: Origin, onProgress: () => void) {
   const canvas = document.createElement('canvas')
@@ -43,17 +76,23 @@ export function createRadarPainter(map: L.Map, origin: Origin, onProgress: () =>
   // Leaflet's SVG overlay places any element; a canvas saves encoding every frame into an image.
   const overlay = L.svgOverlay(canvas as unknown as SVGElement, CHMI_BOUNDS, { opacity: RADAR_OPACITY })
   const outsideChmi = L.polygon([WORLD, CHMI_OUTLINE], NO_DATA_STYLE)
+  const canBlend = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let coverage: L.TileLayer | null = null
 
   const loader = createPictureLoader((url) => {
-    if (shown && pieces(shown).some((piece) => piece.url === url)) paint()
+    if (shown && pieces(shown).some((piece) => piece.url === url)) draw(false)
     onProgress()
   })
   let shown: RadarFrame | null = null
   let upcoming: RadarFrame[] = []
   let block: TileBlock | null = null
-  let area: 'chmi' | 'tiles' | null = null
+  let drawn: { area: 'chmi' | 'tiles'; mapZoom: number; rect: Rect; view: RadarView; sigma: number } | null = null
   let pixels: ImageData | null = null
+  let field: RadarField | null = null
+  /** The memory of the last but one frame serves the next one. */
+  let spare: RadarField | null = null
+  let blending = 0
+  let paintMs = 0
   let removed = false
 
   function pieces(frame: RadarFrame): Piece[] {
@@ -61,45 +100,94 @@ export function createRadarPainter(map: L.Map, origin: Origin, onProgress: () =>
     return block ? piecesOf(frame, block, origin) : []
   }
 
-  function setArea(bounds: L.LatLngBounds, width: number, height: number) {
-    canvas.width = width
-    canvas.height = height
-    pixels = new ImageData(width, height)
-    overlay.setBounds(bounds)
-  }
-
   /** Returns whether the canvas now covers another part of the world and has to be painted again. */
   function followView() {
-    if (shown?.source === 'chmi') {
-      if (area === 'chmi') return false
-      area = 'chmi'
-      setArea(CHMI_BOUNDS, CHMI_RADAR_IMAGE.width, CHMI_RADAR_IMAGE.height)
-      return true
+    const area = shown.source === 'chmi' ? 'chmi' : 'tiles'
+    const center = map.getCenter()
+    const mapZoom = map.getZoom()
+    const { x: screenWidth, y: screenHeight } = map.getSize()
+    const inView = tilesInView({ lat: center.lat, lon: center.lng }, mapZoom, screenWidth, screenHeight)
+    const { zoom } = inView
+    /** Pixels of the screen for one of the world map at the zoom of the tiles. */
+    const scale = 2 ** (mapZoom - zoom)
+    const middle = project(center, zoom)
+    const around = (margin: number): Rect => {
+      const x = (screenWidth / scale) * (0.5 + margin)
+      const y = (screenHeight / scale) * (0.5 + margin)
+      return { left: middle.x - x, top: middle.y - y, right: middle.x + x, bottom: middle.y + y }
     }
-    const { lat, lng } = map.getCenter()
-    const { x: width, y: height } = map.getSize()
-    const inView = tilesInView({ lat, lon: lng }, map.getZoom(), width, height)
-    if (area === 'tiles' && sameBlock(block, inView)) return false
-    area = 'tiles'
+    const available = area === 'chmi' ? chmiRect(zoom) : blockRect(inView)
+    const sameTiles = area === 'chmi' || sameBlock(block, inView)
+    if (drawn?.area === area && drawn.mapZoom === mapZoom && sameTiles && isInside(intersection(around(0), available), drawn.rect)) return false
+
     block = inView
-    setArea(boundsOf(block), block.columns * TILE_SIZE, block.rows * TILE_SIZE)
+    const rect = intersection(around(MARGIN), available)
+    const width = Math.max(0, rect.right - rect.left)
+    const height = Math.max(0, rect.bottom - rect.top)
+    const sigma = Math.max(0.6, (SMOOTHING_KM * 2 ** zoom) / (EQUATOR_KM_PER_PIXEL * Math.cos((center.lat * Math.PI) / 180)))
+    // A blurred picture needs no more pixels than its blur is wide; the browser fills in the rest.
+    const perPixel = Math.max(Math.min(3, Math.max(1, sigma * scale * 0.6)) / scale, Math.sqrt((width * height) / MAX_PIXELS))
+    const view = { left: rect.left, top: rect.top, width, height, columns: Math.ceil(width / perPixel), rows: Math.ceil(height / perPixel) }
+    drawn = { area, mapZoom, rect, view, sigma }
+    field = null
+    spare = null
+    pixels = width && height ? new ImageData(view.columns, view.rows) : null
+    canvas.width = view.columns
+    canvas.height = view.rows
+    if (pixels) overlay.setBounds(L.latLngBounds(unproject(rect.left, rect.top, zoom), unproject(rect.right, rect.bottom, zoom)))
     return true
   }
 
-  function paint() {
-    if (!shown || !pixels) return
-    const target = new Uint32Array(pixels.data.buffer)
-    target.fill(0)
-    for (const { url, encoding, left, top } of pieces(shown)) {
-      const picture = pictureOf(url)
-      if (picture) drawPicture(target, pixels, picture, paletteOf(encoding), left, top)
+  function gridOf(frame: RadarFrame): RadarGrid | null {
+    if (frame.source === 'chmi') {
+      const picture = pictureOf(frame.url)
+      if (!picture) return null
+      const { left, top, right, bottom } = chmiRect(block.zoom)
+      return { ...picture, left, top, stepX: (right - left) / picture.width, stepY: (bottom - top) / picture.height }
     }
-    context.putImageData(pixels, 0, 0)
+    const area = { width: block.columns * TILE_SIZE, height: block.rows * TILE_SIZE }
+    const levels = new Uint8Array(area.width * area.height)
+    for (const { url, left, top } of pieces(frame)) {
+      const picture = pictureOf(url)
+      if (picture) placePicture(levels, area, picture, left, top)
+    }
+    return { levels, ...area, left: block.x * TILE_SIZE, top: block.y * TILE_SIZE, stepX: 1, stepY: 1 }
   }
 
-  function refresh() {
+  function paint(before: RadarField | null = null, share = 1) {
+    if (!pixels || !shown) return
+    const startedAt = performance.now()
+    const [{ encoding }] = pieces(shown)
+    if (field) paintField(pixels.data, paletteOf(encoding), field, before, share)
+    else pixels.data.fill(0)
+    context.putImageData(pixels, 0, 0)
+    paintMs = performance.now() - startedAt
+  }
+
+  /** Shows the current frame, from the one before it through a short blend when both cover the same place. */
+  function draw(blend: boolean) {
+    cancelAnimationFrame(blending)
+    if (!drawn || !pixels || !shown) return
+    const before = field
+    const grid = gridOf(shown)
+    field = grid && smoothField(grid, drawn.view, drawn.sigma, spare?.values)
+    spare = before
+    if (!blend || !before || !field || !canBlend || paintMs > BLEND_BUDGET_MS) {
+      paint()
+      return
+    }
+    const startedAt = performance.now()
+    const step = (now: number) => {
+      const share = Math.min(1, Math.max(0, (now - startedAt) / BLEND_MS))
+      paint(share < 1 ? before : null, share)
+      if (share < 1) blending = requestAnimationFrame(step)
+    }
+    blending = requestAnimationFrame(step)
+  }
+
+  function refresh(blend = false) {
     loader.want(pieces(shown), upcoming.flatMap(pieces))
-    paint()
+    draw(blend)
     onProgress()
   }
 
@@ -125,19 +213,27 @@ export function createRadarPainter(map: L.Map, origin: Origin, onProgress: () =>
 
   function show(frame: RadarFrame | null, next: RadarFrame[]) {
     if (removed) return
+    const isAnother = shown?.id !== frame?.id
     shown = frame
     upcoming = next
     setCoverage(frame)
     if (frame?.source === 'chmi') outsideChmi.addTo(map)
     else outsideChmi.remove()
     if (!frame) {
+      cancelAnimationFrame(blending)
       overlay.remove()
       loader.stop()
       return
     }
-    followView()
+    const hasMoved = followView()
     overlay.addTo(map)
-    refresh()
+    if (isAnother || hasMoved) {
+      refresh(status(frame) === 'ready')
+      return
+    }
+    // The same picture, but the list of the others or their state may have changed.
+    loader.want(pieces(shown), upcoming.flatMap(pieces))
+    onProgress()
   }
 
   function status(frame: RadarFrame): FrameStatus {

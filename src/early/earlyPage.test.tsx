@@ -5,6 +5,7 @@ import { pageHead, pageSourceHash } from '../../pageHeadPlugin'
 import { firstAnswerUrl, homeUrl } from '../lib/homeRequests'
 import { MIDNIGHT } from '../server/upstreams.testing'
 import { HOME_CACHE_KEY, withClientMeta } from '../utils/homeBundles'
+import { SKY_COLOR_NAMES } from '../utils/skyColor'
 import { earlyPage } from './earlyPage'
 import { earlyState } from './earlyState'
 
@@ -118,7 +119,7 @@ describe('the page drawn before React', () => {
     const drawn = draw(known)
     expect(drawn.stage).toBe(stage)
     expect(normalized(drawn.html)).toEqual(normalized(drawn.expected))
-    expect(Object.keys(drawn.colors)).toHaveLength(stage === 'blank' ? 0 : 4)
+    expect(Object.keys(drawn.colors)).toHaveLength(stage === 'blank' ? 0 : SKY_COLOR_NAMES.length)
   })
 
   it('names the hours and the days before any number is known', () => {

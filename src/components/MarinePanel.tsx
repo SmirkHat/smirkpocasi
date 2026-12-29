@@ -1,29 +1,20 @@
 import { useState } from 'react';
-import { IconRipple } from '@/components/ui/icons';
-import { Area, AreaChart, ResponsiveContainer, XAxis, YAxis, Tooltip as RechartsTooltip } from 'recharts';
+import { IconRefresh } from '@/components/ui/icons';
+import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from '@/components/ui/card';
+import { monotonePath } from '../utils/chartScale';
 import { formatClock, formatDecimal } from '../utils/formatters';
-import { getChartTheme } from './charts/chartTheme';
+import { temperatureColor } from '../utils/temperatureColor';
+import { EmptyNote } from './StatusScreen';
 
-/** "2026-12-24" → "24. 12." */
-function shortDate(date) {
-  const [, month, day] = String(date || '').split('-');
-  return day ? `${Number(day)}. ${Number(month)}.` : '';
+/** "2026-12-24" → "čt". The day belongs to the date itself, whatever the zone of the phone. */
+function weekday(date) {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString('cs-CZ', { weekday: 'short', timeZone: 'UTC' });
 }
 
-function formatSeaTemp(value) {
-  if (!Number.isFinite(Number(value))) return '—';
-  return `${formatDecimal(value)} °C`;
-}
-
-function sstFill(temp) {
-  if (!Number.isFinite(temp)) return 'var(--muted-foreground)';
-  if (temp < 16) return '#38bdf8';
-  if (temp < 20) return '#22d3ee';
-  if (temp < 24) return '#2dd4bf';
-  if (temp < 27) return '#f59e0b';
-  return '#f97316';
+function seaColor(temperature) {
+  return Number.isFinite(temperature) ? temperatureColor(temperature) : undefined;
 }
 
 const CALM_WAVE_M = 0.1;
@@ -34,88 +25,103 @@ function formatTrend(trend) {
   return `${arrow} ${formatDecimal(Math.abs(trend))} °C za 7 dní`;
 }
 
-function TempSparkline({ history, temperature }) {
-  const theme = getChartTheme();
-  const data = (history || []).map((row) => ({ v: row.v }));
-  if (data.length < 2) return null;
-  const color = sstFill(temperature);
+/** Room above and below the line in degrees, so that a sea cooling by one does not seem to freeze. */
+const ROOM_C = 1;
 
-  return (
-    <div className="mt-2 h-8 w-full max-w-[200px]" role="img" aria-label="Průběh teploty vody">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 2, right: 0, left: 0, bottom: 0 }}>
-          <Area
-            type="monotone"
-            dataKey="v"
-            stroke={color || theme.info}
-            fill={color || theme.info}
-            fillOpacity={0.2}
-            strokeWidth={1.5}
-            isAnimationActive={false}
-            dot={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-function ForecastStrip({ forecast, temperature }) {
-  const theme = getChartTheme();
-  const data = (forecast || []).map((row) => ({
-    day: shortDate(row.date),
-    t: row.temperature,
+/** Every day says its temperature, so the line needs no axis and nothing hides behind a touch. */
+function WeekAhead({ forecast }) {
+  const days = (forecast || []).filter((row) => Number.isFinite(row.temperature));
+  if (days.length < 2) return null;
+  const temperatures = days.map((day) => day.temperature);
+  const top = Math.max(...temperatures) + ROOM_C;
+  const range = top - Math.min(...temperatures) + ROOM_C;
+  const points = temperatures.map((temperature, index) => ({
+    x: ((index + 0.5) / days.length) * 100,
+    y: ((top - temperature) / range) * 100,
   }));
-  if (data.length < 2) return null;
-  const color = sstFill(temperature);
+  const spoken = days.map((day) => `${weekday(day.date)} ${formatDecimal(day.temperature)} °C`).join(', ');
 
   return (
-    <div className="mt-3 h-28 w-full" role="img" aria-label="Předpověď teploty vody na 7 dní">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 8, right: 26, left: 0, bottom: 0 }}>
-          <XAxis dataKey="day" interval={1} tick={{ fill: theme.muted, fontSize: 12 }} axisLine={false} tickLine={false} />
-          <YAxis
-            domain={['dataMin - 1', 'dataMax + 1']}
-            tick={{ fill: theme.muted, fontSize: 12 }}
-            tickFormatter={(value) => `${Math.round(value)}°`}
-            axisLine={false}
-            tickLine={false}
-            width={36}
-          />
-          <RechartsTooltip
-            contentStyle={{
-              background: theme.card,
-              border: `1px solid ${theme.border}`,
-              borderRadius: 8,
-              fontSize: 12,
-            }}
-            formatter={(value) => [`${formatDecimal(value)} °C`, 'Voda']}
-          />
-          <Area
-            type="monotone"
-            dataKey="t"
-            stroke={color || theme.info}
-            fill={color || theme.info}
-            fillOpacity={0.18}
-            strokeWidth={2}
-            isAnimationActive={false}
-            dot={{ r: 2.5, fill: color || theme.info, strokeWidth: 0 }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+    <div className="mt-4 text-xs tabular-nums" role="img" aria-label={`Předpověď teploty vody na 7 dní: ${spoken}`}>
+      <div className="relative mt-3 h-18">
+        <svg className="absolute inset-0 size-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <path d={monotonePath(points)} fill="none" stroke="var(--input)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
+        </svg>
+        {points.map(({ x, y }, index) => (
+          <span key={days[index].date} className="absolute" style={{ left: `${x}%`, top: `${y}%` }}>
+            <span className="absolute size-2 -translate-1/2 rounded-full" style={{ background: seaColor(temperatures[index]) }} />
+            <span className="absolute bottom-1.5 -translate-x-1/2 font-medium">{formatDecimal(temperatures[index])}°</span>
+          </span>
+        ))}
+      </div>
+      <div className="flex text-muted-foreground">
+        {days.map((day) => (
+          <span key={day.date} className="flex-1 text-center">{weekday(day.date)}</span>
+        ))}
+      </div>
     </div>
   );
 }
 
-function waveMeta(spot) {
-  if (!Number.isFinite(spot.waveHeight)) return [];
-  if (spot.waveHeight < CALM_WAVE_M) return ['moře klidné'];
+function seaState(spot) {
+  if (!Number.isFinite(spot.waveHeight)) return null;
+  if (spot.waveHeight < CALM_WAVE_M) return 'moře klidné';
 
-  const parts = [`vlny ${formatDecimal(spot.waveHeight)} m${spot.waveDirectionLabel ? ` od ${spot.waveDirectionLabel}` : ''}`];
-  if (spot.wavePeriod != null) parts.push(`perioda ${formatDecimal(spot.wavePeriod)} s`);
-  if (spot.windWaveHeight >= CALM_WAVE_M) parts.push(`od větru ${formatDecimal(spot.windWaveHeight)} m`);
-  if (spot.swellWaveHeight >= CALM_WAVE_M) parts.push(`mrtvé vlny ${formatDecimal(spot.swellWaveHeight)} m`);
-  return parts;
+  const parts = [`vlny ${formatDecimal(spot.waveHeight)}\u00a0m${spot.waveDirectionLabel ? ` od\u00a0${spot.waveDirectionLabel}` : ''}`];
+  if (spot.wavePeriod != null) parts.push(`perioda ${formatDecimal(spot.wavePeriod)}\u00a0s`);
+  if (spot.windWaveHeight >= CALM_WAVE_M) parts.push(`od\u00a0větru ${formatDecimal(spot.windWaveHeight)}\u00a0m`);
+  if (spot.swellWaveHeight >= CALM_WAVE_M) parts.push(`mrtvé vlny ${formatDecimal(spot.swellWaveHeight)}\u00a0m`);
+  return parts.join(', ');
+}
+
+function spotPlace(spot) {
+  return [spot.region?.replaceAll(' · ', ', '), spot.distanceKm == null ? null : `${spot.distanceKm}\u00a0km`].filter(Boolean).join(', ');
+}
+
+function Temperature({ value, className }) {
+  if (!Number.isFinite(value)) return <span className={className}>—</span>;
+  return (
+    <span className={className} style={{ color: seaColor(value) }}>
+      {formatDecimal(value)} °C
+    </span>
+  );
+}
+
+function NearestSpot({ spot }) {
+  const state = seaState(spot);
+  const trend = formatTrend(spot.trend);
+  return (
+    <>
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="min-w-0 text-lg font-semibold">{spot.name}</p>
+        <Temperature value={spot.temperature} className="shrink-0 text-3xl leading-9 font-semibold tracking-tight" />
+      </div>
+      <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+        <p className="min-w-0 text-pretty">{spotPlace(spot)}</p>
+        {trend ? <p className="shrink-0 tabular-nums">{trend}</p> : null}
+      </div>
+      {state ? <p className="text-sm text-pretty text-muted-foreground">{state}</p> : null}
+      <WeekAhead forecast={spot.forecast} />
+    </>
+  );
+}
+
+function SpotRow({ spot }) {
+  const state = seaState(spot);
+  const trend = formatTrend(spot.trend);
+  return (
+    <li className="border-t border-border py-3 text-sm text-muted-foreground first:border-0 first:pt-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 text-base font-medium text-foreground">{spot.name}</span>
+        <Temperature value={spot.temperature} className="shrink-0 text-lg leading-6 font-semibold tabular-nums" />
+      </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 text-pretty">{spotPlace(spot)}</span>
+        {trend ? <span className="shrink-0 tabular-nums">{trend}</span> : null}
+      </div>
+      {state ? <p className="text-pretty">{state}</p> : null}
+    </li>
+  );
 }
 
 const FIRST_SHOWN = 5;
@@ -123,118 +129,56 @@ const FIRST_SHOWN = 5;
 export default function MarinePanel({ data, loading, error }) {
   const [showAll, setShowAll] = useState(false);
   const nearest = data?.nearest;
-  // The nearest beach has its own box above the list.
+  // The nearest beach has its own card.
   const spots = (data?.spots || []).filter((spot) => spot.id !== nearest?.id);
 
-  if (loading && !data) return <p className="py-6 text-muted-foreground">Načítá se teplota moře…</p>;
-
-  if (error && !data) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Moře</CardTitle>
-        </CardHeader>
-        <CardPanel>
-          <p className="text-sm text-destructive">Teplotu moře se nepodařilo načíst. {error}</p>
-        </CardPanel>
-      </Card>
-    );
-  }
-
-  if (!nearest && !spots.length) {
-    return <p className="py-10 text-center text-sm text-muted-foreground">Teploty moře teď chybí.</p>;
-  }
+  if (loading && !data) return <p className="text-sm text-muted-foreground">Načítá se teplota moře…</p>;
+  if (error && !data) return <EmptyNote title="Teplotu moře se nepodařilo načíst" description={error} />;
+  if (!nearest && !spots.length) return <EmptyNote title="Teploty moře teď chybí" />;
 
   const shown = showAll ? spots : spots.slice(0, FIRST_SHOWN);
-
-  const nearestMeta = nearest ? waveMeta(nearest) : [];
-  const nearestTrend = nearest ? formatTrend(nearest.trend) : null;
+  const credit = data?.attribution ? <p className="mt-4 text-xs text-muted-foreground">Data: {data.attribution}</p> : null;
 
   return (
-    <Card className="max-sm:-mx-4">
-      <CardHeader className="gap-1">
-        <CardTitle render={<h2 />}>Teplota moře</CardTitle>
-        {data?.attribution ? (
-          <p className="text-xs text-muted-foreground">{data.attribution}</p>
-        ) : null}
-        {error ? <p className="text-xs text-warning">{error} Data jsou z {formatClock(data.updatedAt)}.</p> : null}
-      </CardHeader>
-      <CardPanel>
-        {nearest ? (
-          <div className="mb-4 rounded-lg bg-background px-3 py-3">
-            <p className="text-sm text-muted-foreground">
-              Nejbližší pláž
-              {nearest.distanceKm != null ? ` · ${nearest.distanceKm} km` : ''}
-            </p>
-            <div className="mt-1 flex items-baseline justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold text-foreground">{nearest.name}</p>
-                <p className="truncate text-xs text-muted-foreground">{nearest.region}</p>
-              </div>
-              <p className="shrink-0 text-2xl font-semibold tabular-nums" style={{ color: sstFill(nearest.temperature) }}>
-                {formatSeaTemp(nearest.temperature)}
-              </p>
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-sm text-muted-foreground">
-              {nearestMeta.map((part) => (
-                <span key={part}>{part}</span>
+    <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">
+      {error ? (
+        <Alert role="status" variant="warning" className="lg:col-span-2">
+          <IconRefresh stroke={2.25} aria-hidden="true" />
+          <AlertTitle className="font-medium">{error} Data jsou z&nbsp;{formatClock(data.updatedAt)}.</AlertTitle>
+        </Alert>
+      ) : null}
+      {nearest ? (
+        <Card>
+          <CardHeader>
+            <CardTitle render={<h2 />}>Teplota moře</CardTitle>
+            <CardDescription>Nejbližší pláž</CardDescription>
+          </CardHeader>
+          <CardPanel>
+            <NearestSpot spot={nearest} />
+            {spots.length ? null : credit}
+          </CardPanel>
+        </Card>
+      ) : null}
+      {spots.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle render={<h2 />}>{nearest ? 'Další pláže' : 'Teplota moře'}</CardTitle>
+          </CardHeader>
+          <CardPanel>
+            <ul>
+              {shown.map((spot) => (
+                <SpotRow key={spot.id} spot={spot} />
               ))}
-              {nearestTrend ? (
-                <span>{nearestTrend}</span>
-              ) : null}
-            </div>
-            <TempSparkline history={nearest.history} temperature={nearest.temperature} />
-            <ForecastStrip forecast={nearest.forecast} temperature={nearest.temperature} />
-          </div>
-        ) : null}
-
-        <div className="divide-y divide-border">
-          {shown.map((spot) => {
-            const meta = waveMeta(spot);
-            const trend = formatTrend(spot.trend);
-            return (
-              <div
-                key={spot.id}
-                className="grid w-full grid-cols-[auto_1fr_auto] items-start gap-3 py-3 text-left first:pt-0 last:pb-0"
-              >
-                <IconRipple stroke={2.25}
-                  className="mt-0.5 size-6"
-                  style={{ color: sstFill(spot.temperature) }}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-foreground">{spot.name}</div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {spot.region}
-                    {spot.distanceKm != null ? ` · ${spot.distanceKm} km` : ''}
-                  </div>
-                  {meta.length || trend ? (
-                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                      {meta.map((part) => (
-                        <span key={part}>{part}</span>
-                      ))}
-                      {trend ? (
-                        <span>{trend}</span>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <span
-                  className="text-sm font-semibold tabular-nums"
-                  style={{ color: sstFill(spot.temperature) }}
-                >
-                  {formatSeaTemp(spot.temperature)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        {shown.length < spots.length ? (
-          <Button type="button" variant="outline" size="xl" className="mt-3 w-full" onClick={() => setShowAll(true)}>
-            Další místa ({spots.length - shown.length})
-          </Button>
-        ) : null}
-      </CardPanel>
-    </Card>
+            </ul>
+            {shown.length < spots.length ? (
+              <Button type="button" variant="secondary" size="lg" className="mt-4 w-full tabular-nums" onClick={() => setShowAll(true)}>
+                Další pláže ({spots.length - shown.length})
+              </Button>
+            ) : null}
+            {credit}
+          </CardPanel>
+        </Card>
+      ) : null}
+    </div>
   );
 }

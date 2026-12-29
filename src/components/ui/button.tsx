@@ -10,17 +10,19 @@ const FINGER = 'pointer-coarse:after:absolute pointer-coarse:after:size-full poi
 
 const VARIANTS = {
   default: 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
-  ghost: 'border-transparent text-foreground hover:bg-foreground/10',
-  outline: 'border-input bg-background text-foreground hover:bg-foreground/10',
+  ghost: 'border-transparent text-foreground hover:bg-foreground/8',
+  outline: 'border-input bg-transparent text-foreground hover:bg-foreground/7',
+  /** The usual quiet button: a tint instead of a frame. */
+  secondary: 'border-transparent bg-foreground/8 text-foreground hover:bg-foreground/13',
 }
 
 const SIZES = {
-  default: 'h-9 px-3 text-base sm:h-8 sm:text-sm',
-  icon: 'size-9 sm:size-8',
-  'icon-sm': 'size-8 sm:size-7',
-  lg: 'h-10 px-3.5 text-base sm:h-9 sm:text-sm',
-  sm: 'h-8 gap-1.5 px-2.5 text-base sm:h-7 sm:text-sm',
-  xl: 'h-11 px-4 text-lg sm:h-10 sm:text-base',
+  default: 'h-10 px-3.5 text-base sm:h-9 sm:text-sm',
+  icon: 'size-10 sm:size-9',
+  'icon-sm': 'size-8 rounded-md',
+  lg: 'h-11 px-4 text-base sm:h-10',
+  sm: 'h-8 gap-1.5 rounded-md px-2.5 text-sm',
+  xl: 'h-12 px-5 text-base sm:h-11',
 }
 
 type ButtonProps = React.ComponentProps<'button'> & {

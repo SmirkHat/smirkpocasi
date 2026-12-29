@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { IconHomeFilled, IconRadarFilled, IconRefresh } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { claimAutomaticRecovery } from '@/lib/recovery'
 import { cn } from '@/lib/utils'
 import { hardRecoverApp, isStaleChunkError } from '../utils/hardRecover'
@@ -40,25 +41,45 @@ export function StatusScreen({
   return (
     <div
       className={cn(
-        'mx-auto flex min-h-[min(70dvh,36rem)] w-full max-w-xl flex-col items-center justify-center px-2 py-10 text-center sm:py-16',
+        'mx-auto flex min-h-[min(72dvh,38rem)] w-full max-w-md flex-col items-center justify-center py-8 text-center',
         className,
       )}
     >
-      <Icon face={face} className="size-40 sm:size-48" aria-hidden="true" />
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight text-balance text-foreground sm:text-3xl">{title}</h1>
-      <p className="mt-2 max-w-md text-sm leading-relaxed text-pretty text-muted-foreground sm:text-base">{description}</p>
+      <Icon face={face} className="size-36 sm:size-44" aria-hidden="true" />
+      <h1 className="mt-5 text-[1.75rem] leading-tight font-bold tracking-tight text-balance text-foreground">{title}</h1>
+      <p className="mt-2 text-base leading-relaxed text-balance text-muted-foreground">{description}</p>
 
       {detail ? (
-        <pre className="mt-4 max-h-28 w-full overflow-auto rounded-xl border border-border bg-background px-3 py-2 text-left font-mono text-[0.6875rem] leading-relaxed text-muted-foreground">
+        <pre className="mt-5 max-h-32 w-full overflow-auto rounded-lg bg-foreground/5 px-3.5 py-3 text-left font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
           {detail}
         </pre>
       ) : null}
 
-      <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
+      <div className="mt-7 flex w-full flex-col justify-center gap-2 sm:flex-row">
         {primary}
         {secondary}
       </div>
     </div>
+  )
+}
+
+/** The same cloud for a part of a page that has nothing to show, smaller and without a heading of its own page. */
+export function EmptyNote({ Icon = icons.unknown, face, title, description, action }: {
+  Icon?: ComponentType<WeatherIconProps>
+  face?: boolean
+  title: string
+  description?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <Empty className="gap-5 px-2 py-10 sm:py-14">
+      <EmptyHeader>
+        <Icon face={face} className="mb-1 size-24" aria-hidden="true" />
+        <EmptyTitle className="tracking-tight">{title}</EmptyTitle>
+        {description ? <EmptyDescription className="leading-relaxed">{description}</EmptyDescription> : null}
+      </EmptyHeader>
+      {action}
+    </Empty>
   )
 }
 
@@ -72,15 +93,15 @@ export function NotFoundScreen() {
       <StatusScreen
         kind="not-found"
         title="Tady nic není"
-        description="Tahle adresa v SmirkPočasí neexistuje. Možná je v ní překlep, nebo stránka zmizela v mlze."
+        description={'Tahle adresa v\u00a0SmirkPočasí neexistuje. Možná je v\u00a0ní překlep, nebo stránka zmizela v\u00a0mlze.'}
         primary={
-          <Button render={<Link to="/" />}>
+          <Button size="lg" render={<Link to="/" />}>
             <IconHomeFilled aria-hidden="true" />
             Domů na počasí
           </Button>
         }
         secondary={
-          <Button render={<Link to="/radar" />} variant="outline">
+          <Button size="lg" render={<Link to="/radar" />} variant="secondary">
             <IconRadarFilled aria-hidden="true" />
             Radar
           </Button>
@@ -115,12 +136,12 @@ export function RouteErrorScreen({
         title="Něco se pokazilo"
         description={
           staleChunk
-            ? 'Aplikace se mezitím aktualizovala. Obnovení s vyčištěním cache to spraví.'
+            ? 'Aplikace se mezitím aktualizovala. Obnovení s\u00a0vyčištěním cache to spraví.'
             : 'Při načítání stránky nastala chyba. Pomůže nový pokus nebo návrat na přehled počasí.'
         }
         detail={import.meta.env.DEV ? failure.message : null}
         primary={
-          <Button type="button" onClick={() => void hardRecoverApp('retry')}>
+          <Button type="button" size="lg" onClick={() => void hardRecoverApp('retry')}>
             <IconRefresh stroke={2.25} aria-hidden="true" />
             Obnovit a vyčistit
           </Button>
@@ -128,12 +149,12 @@ export function RouteErrorScreen({
         secondary={
           <>
             {onRetry && !staleChunk ? (
-              <Button type="button" variant="outline" onClick={onRetry}>
+              <Button type="button" size="lg" variant="secondary" onClick={onRetry}>
                 <IconRefresh stroke={2.25} aria-hidden="true" />
                 Zkusit znovu
               </Button>
             ) : null}
-            <Button render={<Link to="/" />} variant="outline">
+            <Button size="lg" render={<Link to="/" />} variant="secondary">
               <IconHomeFilled aria-hidden="true" />
               Domů
             </Button>
@@ -169,23 +190,23 @@ export function CrashScreen({ error }: { error: Error }) {
           title="Aplikace spadla"
           description={
             staleChunk
-              ? 'Aplikace se mezitím aktualizovala. Obnovení s vyčištěním cache to spraví.'
+              ? 'Aplikace se mezitím aktualizovala. Obnovení s\u00a0vyčištěním cache to spraví.'
               : 'Pomůže obnovení stránky. Když problém zůstane, spraví ho Reset cache.'
           }
           detail={error.message}
           primary={
-            <Button type="button" onClick={() => void hardRecoverApp('crash')}>
+            <Button type="button" size="lg" onClick={() => void hardRecoverApp('crash')}>
               <IconRefresh stroke={2.25} aria-hidden="true" />
               Obnovit a vyčistit
             </Button>
           }
           secondary={
             <>
-              <Button render={<a href="/" />} variant="outline">
+              <Button size="lg" render={<a href="/" />} variant="secondary">
                 <IconHomeFilled aria-hidden="true" />
                 Domů
               </Button>
-              <Button render={<a href="/clear-sw.html" />} variant="ghost">
+              <Button size="lg" render={<a href="/clear-sw.html" />} variant="ghost">
                 Reset cache
               </Button>
             </>

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
 /** The owner keeps a flat design with no gradients, shadows, glows or blurs; smooth compositor-only motion is allowed. */
-const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-/
+const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-/i
 
 /** Names, not effects: a layer of Leaflet, and an SVG attribute that keeps its spelling. */
 const ALLOWED = /leaflet-shadow-pane|gradientUnits/

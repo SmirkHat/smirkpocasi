@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { IconChevronDownFilled, IconExternalLinkFilled, IconFlaskFilled } from '@/components/ui/icons';
 import { Badge } from '@/components/ui/badge';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import { FieldSources, SourceFavicon, type FieldSourceEntry } from './FieldSources';
 import {
   formatAbsoluteHumidity,
   formatCloudCover,
@@ -97,12 +97,6 @@ function DerivedValue({ source, field, fields, children }) {
   return <span className={derived ? 'italic' : undefined}>{children}</span>;
 }
 
-function statusVariant(source) {
-  if (source.status === 'pending') return 'secondary';
-  if (source.status !== 'ok') return source.status === 'error' ? 'error' : 'secondary';
-  return source.included ? 'success' : 'secondary';
-}
-
 function statusLabel(source) {
   if (source.status === 'pending') return 'Načítá se';
   if (source.status === 'no-data') return 'Bez dat';
@@ -164,65 +158,54 @@ function formatSourceHost(url) {
   }
 }
 
-function sourceFaviconUrl(url) {
-  if (!url) return null;
-  try {
-    const host = new URL(url).hostname;
-    if (!host) return null;
-    return `https://icons.duckduckgo.com/ip3/${host}.ico`;
-  } catch {
-    return null;
-  }
-}
+/** The same edges for everything in the panel, so that one line runs down from its title to the last source. */
+const EDGE_CLASS = 'px-4 sm:px-5';
+/** Hairlines are the ground seen between the cells. */
+const CELLS_CLASS = 'grid gap-px border-t border-border bg-border';
+const CELL_CLASS = 'flex min-w-0 flex-col bg-card py-3.5';
 
-function SourceFavicon({ url, name }) {
-  const [failed, setFailed] = useState(false);
-  const src = sourceFaviconUrl(url);
-  if (!src || failed) {
-    return (
-      <span
-        className="inline-flex size-4 shrink-0 items-center justify-center rounded-sm bg-muted text-[0.5rem] font-bold text-muted-foreground"
-        aria-hidden="true"
-      >
-        {(name || '?').slice(0, 1).toUpperCase()}
-      </span>
-    );
-  }
-
+function GroupHeader({ title, aside }: { title: string; aside?: ReactNode }) {
   return (
-    <img
-      src={src}
-      alt=""
-      width={16}
-      height={16}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      className="size-4 shrink-0 rounded-sm"
-      onError={() => setFailed(true)}
-    />
+    <div className={cn('flex items-baseline justify-between gap-3 border-t border-border bg-foreground/4 py-2.5', EDGE_CLASS)}>
+      <h3 className="text-sm font-semibold">{title}</h3>
+      {aside == null ? null : <span className="text-xs text-muted-foreground tabular-nums">{aside}</span>}
+    </div>
   );
 }
 
 function NerdStat({ label, value, detail }) {
   return (
-    <div className="rounded-lg bg-background p-3">
-      <div className="text-[0.6875rem] font-medium text-muted-foreground">{label}</div>
-      <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">{value}</div>
-      {detail ? <div className="mt-1 text-xs text-muted-foreground">{detail}</div> : null}
+    <div className={cn(CELL_CLASS, EDGE_CLASS)}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd>
+        <span className="block text-xl font-semibold tabular-nums">{value}</span>
+        <span className="block text-xs text-muted-foreground">{detail}</span>
+      </dd>
     </div>
+  );
+}
+
+function SettingRow({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (enabled: boolean) => void }) {
+  return (
+    <label className={cn('flex cursor-pointer items-center justify-between gap-4 bg-card py-3 transition-colors duration-(--t-fast) hover:bg-popover', EDGE_CLASS)}>
+      <span className="min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        <span className="block text-xs text-muted-foreground">{description}</span>
+      </span>
+      <Switch checked={checked} onCheckedChange={onChange} aria-label={label} />
+    </label>
   );
 }
 
 function ApiValue({ source, label, value, field, fields }) {
   return (
     <div className="min-w-0">
-      <div className="text-[0.6875rem] font-medium text-muted-foreground">{label}</div>
-      <div className="mt-0.5 text-sm font-medium text-foreground">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm font-medium tabular-nums">
         <DerivedValue field={field} fields={fields} source={source}>
           {value}
         </DerivedValue>
-      </div>
+      </dd>
     </div>
   );
 }
@@ -298,23 +281,30 @@ function ExpertMetricsGrid({
   fieldSources?: Record<string, FieldSourceEntry[] | undefined> | null
 }) {
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <dl className={cn(CELLS_CLASS, 'sm:grid-cols-2 lg:grid-cols-4')}>
       {expertMetrics.map((metric) => (
-        <div key={metric.key} className="rounded-lg bg-background p-3">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[0.6875rem] font-medium text-muted-foreground">{metric.label}</span>
-            <Badge variant="secondary">odhad</Badge>
-          </div>
-          <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">
-            {metric.format(consensusValues?.[metric.key])}
-          </div>
-          <FieldSources label={metric.label} formatValue={metric.format} sources={fieldSources?.[metric.key]} />
-          <p className="mt-1 text-xs leading-snug text-muted-foreground">{metric.description}</p>
+        <div key={metric.key} className={cn(CELL_CLASS, EDGE_CLASS)}>
+          <dt className="text-sm text-muted-foreground">{metric.label}</dt>
+          <dd className="flex grow flex-col">
+            <span className="text-xl font-semibold tabular-nums">{metric.format(consensusValues?.[metric.key])}</span>
+            <span className="text-xs text-pretty text-muted-foreground">{metric.description}</span>
+            <div className="mt-auto">
+              <FieldSources label={metric.label} formatValue={metric.format} sources={fieldSources?.[metric.key]} className="mt-1 -mb-1.5" />
+            </div>
+          </dd>
         </div>
       ))}
-    </div>
+    </dl>
   );
 }
+
+function ApiValues({ source, items }: { source: any; items: ApiField[] }) {
+  return items.map((item) => (
+    <ApiValue key={item.label} field={item.field} fields={item.fields} label={item.label} source={source} value={item.value(source)} />
+  ));
+}
+
+const VALUES_CLASS = 'grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-6';
 
 function SourceValuesPanel({ source }) {
   const Icon = source.ConditionIcon;
@@ -322,104 +312,94 @@ function SourceValuesPanel({ source }) {
   const distance = formatDistance(source.distanceKm);
 
   return (
-    <div className="flex flex-col gap-3 py-1">
+    <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-          <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
+          <Icon className="size-5 shrink-0" aria-hidden="true" />
           {source.condition}
         </span>
-        {distance ? <span>{distance}</span> : null}
+        {distance ? <span className="tabular-nums">{distance}</span> : null}
         {source.symbol ? <span className="truncate">{source.symbol}</span> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-        {apiPrimaryFields.map((item) => (
-          <ApiValue
-            field={item.field}
-            fields={item.fields}
-            key={item.label}
-            label={item.label}
-            source={source}
-            value={item.value(source)}
-          />
-        ))}
-      </div>
+      <dl className={VALUES_CLASS}>
+        <ApiValues source={source} items={apiPrimaryFields} />
+      </dl>
+      <dl className={cn(VALUES_CLASS, 'border-t border-border pt-3.5')}>
+        <ApiValues source={source} items={apiSecondaryFields} />
+      </dl>
 
-      <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-3 lg:grid-cols-4">
-        {apiSecondaryFields.map((item) => (
-          <ApiValue
-            field={item.field}
-            fields={item.fields}
-            key={item.label}
-            label={item.label}
-            source={source}
-            value={item.value(source)}
-          />
-        ))}
-      </div>
-
-      {details !== '—' ? <p className="text-xs leading-snug text-muted-foreground">{details}</p> : null}
-      {source.error ? <p className="text-xs leading-snug text-destructive-foreground" title={source.error}>{sourceFailure(source.error)}</p> : null}
-      {source.attribution ? <p className="text-xs leading-snug text-muted-foreground">{source.attribution}</p> : null}
+      {details !== '—' || source.error || source.attribution ? (
+        <div className="space-y-1 text-xs text-pretty text-muted-foreground">
+          {details !== '—' ? <p>{details}</p> : null}
+          {source.error ? <p className="text-destructive-foreground" title={source.error}>{sourceFailure(source.error)}</p> : null}
+          {source.attribution ? <p>{source.attribution}</p> : null}
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+function SourceStatus({ source, className }) {
+  return (
+    <span className={cn('items-center gap-2 text-muted-foreground', className)}>
+      <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(source))} aria-hidden="true" />
+      {statusLabel(source)}
+    </span>
   );
 }
 
 function SourceTableRows({ source }) {
   const [open, setOpen] = useState(false);
   const detailId = `source-detail-${source.id}`;
+  const host = formatSourceHost(source.url);
+  const isSilent = source.status !== 'ok' && source.status !== 'pending';
 
   return (
     <>
-      <TableRow className={cn(source.status !== 'ok' && source.status !== 'pending' && 'opacity-70')}>
-        <TableCell className="py-2 whitespace-normal">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className={cn('size-1.5 shrink-0 rounded-full', statusDotClass(source))} aria-hidden="true" />
-            <SourceFavicon name={source.name} url={source.url} />
+      {/* The whole row opens the details. The button in it is there for the keyboard and for screen readers; its click ends up here too. */}
+      <TableRow className={cn('cursor-pointer', open && 'border-b-0 bg-foreground/4')} onClick={() => setOpen((value) => !value)}>
+        <TableCell className="py-2 pl-4 leading-tight whitespace-normal sm:pl-5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <SourceFavicon url={source.url} className={cn('size-4', isSilent && 'opacity-60')} />
             <span className="min-w-0">
-              <span className="font-medium text-foreground">{source.name}</span>
+              <span className={cn('font-medium', isSilent && 'text-muted-foreground')}>{source.name}</span>
               {/* On a phone the state goes under the name, a column of its own would cut the name off. */}
-              <span className="block text-xs text-muted-foreground sm:hidden">{statusLabel(source)}</span>
+              <SourceStatus source={source} className="mt-0.5 flex text-xs sm:hidden" />
             </span>
-            {source.url ? (
-              <a
-                aria-label={`Otevřít ${formatSourceHost(source.url) || source.name}`}
-                className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                href={source.url}
-                rel="noreferrer"
-                target="_blank"
-                title={formatSourceHost(source.url) || source.url}
-              >
-                <IconExternalLinkFilled className="size-3.5" aria-hidden="true" />
-              </a>
-            ) : null}
           </div>
         </TableCell>
-        <TableCell className="py-1.5 max-sm:p-0">
-          <Badge className="max-w-full truncate max-sm:hidden" variant={statusVariant(source)}>
-            {statusLabel(source)}
-          </Badge>
+        <TableCell className="py-2 max-sm:p-0">
+          <SourceStatus source={source} className="flex max-sm:hidden" />
         </TableCell>
-        <TableCell className="py-1.5 text-right">
-          <Button
-            aria-controls={detailId}
-            aria-expanded={open}
-            className="px-2"
-            onClick={() => setOpen((value) => !value)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <span className="max-sm:sr-only">Detaily</span>
-            <span className="sr-only">{source.name}</span>
-            {open ? <IconChevronDownFilled className="rotate-180" aria-hidden="true" /> : <IconChevronDownFilled aria-hidden="true" />}
-          </Button>
+        <TableCell className="py-1 pr-2 text-right sm:pr-3">
+          <span className="inline-flex items-center gap-1 text-muted-foreground pointer-coarse:gap-3">
+            {source.url ? (
+              <Button
+                render={<a href={source.url} rel="noreferrer" target="_blank" />}
+                aria-label={`Otevřít ${host || source.name}`}
+                title={host || source.url}
+                variant="ghost"
+                size="icon-sm"
+                className="text-inherit hover:text-foreground"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <IconExternalLinkFilled className="size-3.5" aria-hidden="true" />
+              </Button>
+            ) : null}
+            <Button aria-controls={detailId} aria-expanded={open} variant="ghost" size="icon-sm" className="text-inherit hover:text-foreground">
+              <span className="sr-only">Detaily {source.name}</span>
+              <Chevron open={open} />
+            </Button>
+          </span>
         </TableCell>
       </TableRow>
       {open ? (
-        <TableRow>
-          <TableCell className="motion-panel whitespace-normal border-t border-border py-3" colSpan={3} id={detailId}>
-            <SourceValuesPanel source={source} />
+        <TableRow className="bg-foreground/4 hover:bg-foreground/4">
+          <TableCell className="p-0 leading-normal whitespace-normal" colSpan={3} id={detailId}>
+            <div className="motion-panel px-4 pt-1.5 pb-4 sm:pr-5 sm:pl-11.5">
+              <SourceValuesPanel source={source} />
+            </div>
           </TableCell>
         </TableRow>
       ) : null}
@@ -429,21 +409,21 @@ function SourceTableRows({ source }) {
 
 function ApiSourcesTable({ rows }) {
   return (
-    <Table className="table-fixed">
+    <Table className="table-fixed border-t border-border">
       <TableHeader>
-        <TableRow>
-          <TableHead>Zdroj</TableHead>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="h-9 pl-4 text-xs sm:pl-5">Zdroj</TableHead>
           {/* Empty on a phone but still there: the details of a source span three columns, and with two the table made up a third. */}
-          <TableHead className="w-0 max-sm:p-0 sm:w-[30%]">
+          <TableHead className="h-9 w-0 text-xs max-sm:p-0 sm:w-[30%]">
             <span className="max-sm:hidden">Stav</span>
           </TableHead>
-          <TableHead className="w-14 text-right sm:w-28">Data</TableHead>
+          <TableHead className="h-9 w-24 pr-4 text-right text-xs pointer-coarse:w-26 sm:pr-5">Data</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.length === 0 ? (
-          <TableRow>
-            <TableCell className="text-muted-foreground" colSpan={3}>
+          <TableRow className="hover:bg-transparent">
+            <TableCell className="py-4 pl-4 text-muted-foreground sm:pl-5" colSpan={3}>
               Zatím žádné zdroje.
             </TableCell>
           </TableRow>
@@ -455,6 +435,24 @@ function ApiSourcesTable({ rows }) {
   );
 }
 
+function Chevron({ open, className }: { open: boolean; className?: string }) {
+  return (
+    <IconChevronDownFilled
+      className={cn('size-4 shrink-0 transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180', className)}
+      aria-hidden="true"
+    />
+  );
+}
+
+function StampRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-4">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
 /** When the server got the data, when they reached this device, and how far apart the two are. */
 function DataStamps({ updatedAt, clientMeta }) {
   const serverAt = clientMeta?.serverUpdatedAt || updatedAt || clientMeta?.serverHttpDate;
@@ -463,14 +461,10 @@ function DataStamps({ updatedAt, clientMeta }) {
   const seconds = Math.round((Date.parse(deviceAt) - Date.parse(serverAt)) / 1000);
 
   return (
-    <dl className="grid gap-x-4 gap-y-1 text-sm tabular-nums sm:grid-cols-[auto_1fr]">
-      <dt className="text-muted-foreground">Server získal data</dt>
-      <dd>{formatDateTimeDetailed(serverAt)}</dd>
-      <dt className="text-muted-foreground">Do zařízení dorazila</dt>
-      <dd>
-        {formatDateTimeDetailed(deviceAt)}
-        {Number.isFinite(seconds) ? ` (Δ ${seconds < 0 ? '−' : '+'}${Math.abs(seconds)} s)` : ''}
-      </dd>
+    <dl className="space-y-1 text-sm max-[22rem]:text-xs">
+      <StampRow label="Server získal data">{formatDateTimeDetailed(serverAt)}</StampRow>
+      <StampRow label="Do zařízení dorazila">{formatDateTimeDetailed(deviceAt)}</StampRow>
+      {Number.isFinite(seconds) ? <StampRow label="Rozdíl">Δ {seconds < 0 ? '−' : '+'}{Math.abs(seconds)} s</StampRow> : null}
     </dl>
   );
 }
@@ -521,98 +515,76 @@ export default function NerdZone({
   const panelId = 'nerd-zone-panel';
 
   return (
-    <div className="overflow-hidden bg-card sm:rounded-2xl">
-      <Button
+    <div className="overflow-hidden rounded-2xl bg-card">
+      <button
         type="button"
-        variant="ghost"
-        size="lg"
-        className="h-auto w-full justify-between rounded-none border-0 px-4 py-4 hover:bg-foreground/7 sm:h-auto sm:px-6"
+        className={cn('flex w-full items-center gap-3 py-4 text-left outline-none hover:bg-foreground/4 active:bg-foreground/8 focus-visible:rounded-2xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset', EDGE_CLASS)}
         aria-controls={panelId}
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className="flex min-w-0 items-center gap-2 text-left">
-          <IconFlaskFilled className="size-5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="block font-semibold text-foreground">Nerd zóna</span>
-            <span className="block truncate text-sm font-normal text-muted-foreground">
-              {includedCount ? `Výpočet z ${includedCount} zdrojů` : 'Zdroje a výpočet'}
-            </span>
+        <IconFlaskFilled className="size-5 shrink-0 text-muted-foreground max-[22rem]:hidden" aria-hidden="true" />
+        <span className="min-w-0 grow">
+          <span className="block text-lg leading-tight font-semibold tracking-tight">Nerd zóna</span>
+          <span className="block truncate text-sm text-muted-foreground">
+            {includedCount ? `Výpočet z ${includedCount} zdrojů` : 'Zdroje a výpočet'}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <Badge variant={confidence.variant}>{confidence.label}</Badge>
-          {open ? <IconChevronDownFilled className="size-5 rotate-180" aria-hidden="true" /> : <IconChevronDownFilled className="size-5" aria-hidden="true" />}
-        </span>
-      </Button>
+        <Badge variant={confidence.variant}>{confidence.label}</Badge>
+        <Chevron open={open} className="text-muted-foreground" />
+      </button>
 
       {open ? (
-        <div id={panelId} className="motion-panel border-t border-border px-4 py-5">
-          <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-              Předpovědi ze všech zdrojů se skládají do jedné. Aktuální teplotu, vlhkost a rosný bod pak upřesní čerstvá měření z blízkých stanic.
+        <div id={panelId} className="motion-panel">
+          <div className={cn('grid gap-x-12 gap-y-4 border-t border-border py-4 sm:grid-cols-[1fr_auto]', EDGE_CLASS)}>
+            <p className="max-w-prose text-sm text-pretty text-muted-foreground">
+              Všechny předpovědi v jedné, teď upřesněné měřením okolních stanic.
               {offline ? ' Zobrazena jsou uložená data.' : ''}
             </p>
-            {onShowFieldSourcesChange || onShowHourlyCalculationsChange ? (
-              <div className="flex shrink-0 flex-col gap-2.5 sm:items-end">
-                {onShowFieldSourcesChange ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-                    <span>Zdroje u hodnot</span>
-                    <Switch
-                      checked={showFieldSources}
-                      onCheckedChange={onShowFieldSourcesChange}
-                      aria-label="Zdroje u hodnot"
-                    />
-                  </label>
-                ) : null}
-                {onShowHourlyCalculationsChange ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
-                    <span>Výpočty v grafu</span>
-                    <Switch
-                      checked={showHourlyCalculations}
-                      onCheckedChange={onShowHourlyCalculationsChange}
-                      aria-label="Výpočty v grafu"
-                    />
-                  </label>
-                ) : null}
-              </div>
-            ) : null}
+            <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />
           </div>
+
+          <dl className={cn(CELLS_CLASS, 'grid-cols-2 sm:grid-cols-4')}>
+            <NerdStat label="Celkem" value={rows.length} detail="zapojených zdrojů" />
+            <NerdStat label="Dostupné" value={okCount} detail={unavailableCount ? `${unavailableCount} bez dat` : 'vše běží'} />
+            <NerdStat label="Ve výpočtu" value={includedCount} detail="pro hlavní hodnoty" />
+            <NerdStat label={confidence.label} value={divergence} detail="rozptyl teploty" />
+          </dl>
+
+          {onShowFieldSourcesChange || onShowHourlyCalculationsChange ? (
+            <div className={cn(CELLS_CLASS, onShowFieldSourcesChange && onShowHourlyCalculationsChange && 'sm:grid-cols-2')}>
+              {onShowFieldSourcesChange ? (
+                <SettingRow label="Zdroje u hodnot" description="Kdo za číslem stojí a co říká." checked={showFieldSources} onChange={onShowFieldSourcesChange} />
+              ) : null}
+              {onShowHourlyCalculationsChange ? (
+                <SettingRow label="Výpočty v grafu" description="Z čeho se skládá každá hodina." checked={showHourlyCalculations} onChange={onShowHourlyCalculationsChange} />
+              ) : null}
+            </div>
+          ) : null}
           {fieldSourcesError ? (
-            <p className="mb-5 text-sm text-warning-foreground" role="status">
+            <p className={cn('border-t border-border bg-warning/12 py-3 text-sm text-warning-foreground', EDGE_CLASS)} role="status">
               Výpočty u hodin v grafu se nepodařilo načíst. {fieldSourcesError}
             </p>
           ) : null}
 
-          <div className="flex flex-col gap-5">
-            <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <NerdStat label="Celkem" value={rows.length} detail="zapojených zdrojů" />
-              <NerdStat label="Dostupné" value={okCount} detail={unavailableCount ? `${unavailableCount} bez dat` : 'vše běží'} />
-              <NerdStat label="Ve výpočtu" value={includedCount} detail="pro hlavní hodnoty" />
-              <NerdStat label={confidence.label} value={divergence} detail="rozptyl teploty" />
-            </div>
+          <section aria-label="Expertní metriky">
+            <GroupHeader title="Expertní metriky" aside="odhady" />
+            <ExpertMetricsGrid consensusValues={consensusValues} fieldSources={fieldSources} />
+          </section>
 
-            <section aria-label="Expertní metriky" className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Expertní metriky</h3>
-              <ExpertMetricsGrid consensusValues={consensusValues} fieldSources={fieldSources} />
-            </section>
-
-            <section aria-label="Zdroje počasí" className="flex flex-col gap-2">
-              <h3 className="text-sm font-semibold text-foreground">Zdroje počasí</h3>
-              <p className="text-xs text-muted-foreground">
-                Stav zahrnuje i to, jestli zdroj vstupuje do konsensu. Detaily se otevřou pod řádkem zdroje.{' '}
-                <Link to="/benchmark" className="font-medium text-foreground underline underline-offset-2">
-                  Přesnost zdrojů proti stanicím ČHMÚ
-                </Link>
-              </p>
-              <ApiSourcesTable rows={rows} />
-              <p className="text-xs text-muted-foreground">
-                Obvyklé teploty v předpovědi na týden jsou normály ČHMÚ za roky 1991 až 2020 ({CC_BY}), přepočtené z okolních stanic na výšku místa.
-                Slova ČHMÚ pod grafem jsou doslovný výňatek z jeho předpovědí pro kraje a pohoří ({CC_BY}), bez větru, tlaku a rozptylových podmínek.
-              </p>
-            </section>
-          </div>
+          <section aria-label="Zdroje počasí">
+            <GroupHeader title="Zdroje počasí" aside={rows.length} />
+            <p className={cn('border-t border-border py-3 text-xs text-pretty text-muted-foreground', EDGE_CLASS)}>
+                            <Link to="/benchmark" className="font-medium text-foreground underline underline-offset-2">
+                Přesnost zdrojů proti stanicím ČHMÚ
+              </Link>
+            </p>
+            <ApiSourcesTable rows={rows} />
+            <p className={cn('border-t border-border py-4 text-xs text-pretty text-muted-foreground', EDGE_CLASS)}>
+              Obvyklé teploty: normály ČHMÚ 1991–2020, přepočtené na výšku místa ({CC_BY}).
+              Slovní předpověď: zkrácený výňatek z ČHMÚ ({CC_BY}).
+            </p>
+          </section>
         </div>
       ) : null}
     </div>
