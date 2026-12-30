@@ -8,6 +8,7 @@ import { homeView } from '../utils/homeView'
 export function earlyPage({ stage, place, bundle }: { stage: HomeStage; place: any; bundle: any }, now: number) {
   const home = homeFields(bundle)
   const view = homeView(home, { latitude: Number(place?.lat), now, isOutdated: stage === 'older' })
+  if (stage === 'blank') return { page: <HomeTop stage={stage} place={place} home={home} view={view} now={now} />, colors: null }
   const page = (
     <>
       <HomeTop stage={stage} place={place} home={home} view={view} now={now} />

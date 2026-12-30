@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { IconXFilled } from '@/components/ui/icons';
 import { DEFAULT_TIME_ZONE, type HourlyPoint } from '../utils/hourlyForecast';
 import { formatDecimal, formatDegrees, formatHour, formatPercent, formatWind, hourOfDay } from '../utils/formatters';
 import { hourWeatherCode, isWetHour, upcomingHours } from '../utils/rainOutlook';
@@ -47,14 +48,14 @@ function labelPosition(index: number, count: number, halfWidth = '1.1rem') {
 }
 
 /**
- * Every third hour is labelled on a phone, every second one from 560 px and every hour from 960 px. The wettest hour
+ * Every third hour is labelled on a phone, every second one from 560 px. The wettest hour
  * is always among them, so its icon and chance never fall between two labels. A phone has no room at the very edges.
  */
 function labelVisibility(index: number, count: number, wettest: number) {
   const atEdge = (hour: number) => hour <= 0 || hour >= count - 1;
   const phone = !atEdge(index) && index % 3 === (atEdge(wettest) ? 1 : wettest % 3) ? '' : 'hidden';
   const middle = index % 2 === (wettest < 0 ? 1 : wettest % 2) ? '@min-[560px]:block' : '@min-[560px]:hidden';
-  return cn(phone, middle, '@min-[960px]:block');
+  return cn(phone, middle);
 }
 
 /** The name of a day needs three hours of room on a phone, four on the narrowest, two on a tablet and one on a wide screen. */
@@ -72,21 +73,18 @@ function dayLineVisibility(hoursBefore: number) {
 }
 
 function rainText(hour: HourlyPoint) {
-  const amount = isWetHour(hour) ? `${formatDecimal(hour.precipMm)} mm` : null;
+  const amount = hour.precipMm != null && isWetHour(hour) ? `${formatDecimal(hour.precipMm)} mm` : null;
   const probability = hour.precipProb == null ? null : formatPercent(hour.precipProb);
-  if (!amount) return probability ? `srážky ${probability}` : 'beze srážek';
+  if (!amount) return probability ? `srážky ${probability}` : hour.precipMm == null ? null : 'beze srážek';
   return probability ? `${amount} (${probability})` : amount;
 }
 
-function hourText(hour: HourlyPoint) {
-  if (hour.temperature == null) return 'zatím bez předpovědi';
-  return [
-    formatDegrees(hour.temperature),
-    rainText(hour),
-    hour.windSpeed == null ? null : `vítr ${formatWind(hour.windSpeed)}`,
-  ]
-    .filter(Boolean)
-    .join(', ');
+function hourReading(hour: HourlyPoint, today: string, timeZone: string) {
+  const time = `${hour.dayKey === today ? 'Dnes' : 'Zítra'} ${formatHour(hour.time, timeZone)}`;
+  if (hour.temperature == null) return { time, temperature: '', condition: '', details: 'zatím bez předpovědi' };
+  const condition = hour.weatherCode == null ? '' : getWeatherInfo(hourWeatherCode(hour)).label;
+  const wind = hour.windSpeed == null ? null : `vítr ${formatWind(hour.windSpeed)}`;
+  return { time, temperature: formatDegrees(hour.temperature), condition, details: [rainText(hour), wind].filter(Boolean).join(', ') };
 }
 
 /** While one hour is picked, the others step back. */
@@ -126,7 +124,11 @@ export default function NextHours({
   sunrise?: number | null;
   sunset?: number | null;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  const hours = useMemo(() => upcomingHours(allHours, now), [allHours, now]);
+  const [pickedKey, setPickedKey] = useState<string | null>(null);
+  const index = hours.findIndex((hour) => hour.key === pickedKey);
+  const active = index < 0 ? null : index;
+  const sliderRef = useRef<HTMLInputElement>(null);
   const stripRef = useRef<HTMLElement>(null);
   const isPicked = active != null;
 
@@ -134,13 +136,12 @@ export default function NextHours({
   useEffect(() => {
     if (!isPicked) return undefined;
     const release = (event: Event) => {
-      if (!stripRef.current?.contains(event.target as Node)) setActive(null);
+      if (!stripRef.current?.contains(event.target as Node)) setPickedKey(null);
     };
     document.addEventListener('pointerdown', release);
     return () => document.removeEventListener('pointerdown', release);
   }, [isPicked]);
 
-  const hours = useMemo(() => upcomingHours(allHours, now), [allHours, now]);
   const count = hours.length;
   if (count < MIN_HOURS) return null;
 
@@ -154,42 +155,61 @@ export default function NextHours({
   /** Labels are wider than their hour, so they stand above the highest of the columns under them. */
   const labelHeight = (index: number) =>
     Math.max(...hours.slice(Math.max(0, index - 1), index + 2).flatMap((hour) => (hour.temperature == null ? [] : [height(hour.temperature)])));
-  const activeHour = active == null ? null : hours[active];
+  const reading = hourReading(hours[active ?? 0], hours[0].dayKey, timeZone);
+  const clearSelection = () => {
+    sliderRef.current?.focus({ preventScroll: true });
+    setPickedKey(null);
+  };
 
   const pick = (event: PointerEvent<HTMLElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const index = Math.floor(((event.clientX - box.left) / box.width) * count);
-    setActive(Math.min(count - 1, Math.max(0, index)));
+    setPickedKey(hours[Math.min(count - 1, Math.max(0, index))].key);
   };
 
   return (
-    <section ref={stripRef} aria-label={`Dalších ${count} hodin`} className="rounded-2xl bg-card p-4 outline-ring max-[22rem]:px-3 has-[:focus-visible]:outline-2 sm:p-5">
+    <section
+      ref={stripRef}
+      aria-label={`Dalších ${count} hodin`}
+      className="rounded-2xl bg-card p-4 outline-ring max-[22rem]:px-3 has-[input:focus-visible]:outline-2 sm:p-5"
+      onPointerLeave={(event) => event.pointerType === 'mouse' && setPickedKey(null)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setPickedKey(null);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && isPicked) clearSelection();
+      }}
+    >
       <h2 className="sr-only">Dalších {count} hodin</h2>
       <div className="@container relative">
         <div aria-hidden="true" className={cn('relative flex flex-col', STRIP_HEIGHT)}>
-          {/* The reading of the touched hour takes over the day names, so nothing below it moves. */}
-          <div className="relative h-7 text-sm leading-6">
-            {activeHour ? (
-              <p className="motion-fade truncate tabular-nums">
-                <span className="mr-1 font-semibold">{formatHour(activeHour.time, timeZone)}</span> {hourText(activeHour)}
-              </p>
-            ) : (
-              <>
+          <div className="relative h-15 text-sm leading-6">
+            <div className={cn(FADE, isPicked && 'opacity-0 @min-[560px]:opacity-100')}>
+              <div className={cn('relative h-7', isPicked && 'invisible')}>
                 <span className={cn('absolute left-0 font-semibold', dayNameVisibility(midnight < 0 ? count : midnight))}>Dnes</span>
                 {midnight > 0 ? (
                   <span className={cn('absolute border-input font-semibold', dayLineVisibility(midnight), dayNameVisibility(count - midnight))} style={{ left: percent((midnight / count) * 100) }}>Zítra</span>
                 ) : null}
-              </>
-            )}
+              </div>
+              <LabelRow hours={hours} wettest={peak} active={active} className="h-8">
+                {(hour) => {
+                  if (hour.weatherCode == null) return null;
+                  const { Icon } = getWeatherInfo(hourWeatherCode(hour), { night: isNight(hour) });
+                  return <Icon className={hour.rain === 'unsure' ? 'size-7 opacity-60 sm:size-8' : 'size-7 sm:size-8'} />;
+                }}
+              </LabelRow>
+            </div>
+            {isPicked ? (
+              <div className="motion-fade absolute inset-x-0 top-0 pr-10 tabular-nums @min-[560px]:flex @min-[560px]:gap-4">
+                <p className="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+                  <strong className="font-semibold">{reading.time}</strong>
+                  <span className="font-semibold">{reading.temperature}</span>
+                  <span className="truncate">{reading.condition}</span>
+                </p>
+                <p className="shrink-0 text-muted-foreground @max-[20rem]:text-xs">{reading.details}</p>
+              </div>
+            ) : null}
           </div>
-
-          <LabelRow hours={hours} wettest={peak} active={active} className="h-8">
-            {(hour) => {
-              if (hour.weatherCode == null) return null;
-              const { Icon } = getWeatherInfo(hourWeatherCode(hour), { night: isNight(hour) });
-              return <Icon className={hour.rain === 'unsure' ? 'size-7 opacity-60 sm:size-8' : 'size-7 sm:size-8'} />;
-            }}
-          </LabelRow>
 
           <div className="relative min-h-0 flex-1">
             <div className="absolute inset-0 flex items-end gap-px sm:gap-0.5">
@@ -269,21 +289,41 @@ export default function NextHours({
 
         {/* A native slider gives keyboard and screen-reader access to every hour; the picture stays decorative. */}
         <input
+          ref={sliderRef}
           type="range"
           min={0}
           max={count - 1}
           value={active ?? 0}
           aria-label="Hodina předpovědi"
-          aria-valuetext={`${formatHour(hours[active ?? 0].time, timeZone)}: ${hourText(hours[active ?? 0])}`}
-          className="absolute inset-0 m-0 size-full cursor-crosshair touch-pan-y opacity-0"
-          onChange={(event) => setActive(Number(event.target.value))}
-          onPointerDown={pick}
+          aria-valuetext={[reading.time, reading.temperature, reading.condition, reading.details].filter(Boolean).join(', ')}
+          className="absolute inset-x-0 top-7 bottom-0 m-0 h-[calc(100%-1.75rem)] w-full cursor-crosshair touch-pan-y opacity-0"
+          onChange={(event) => setPickedKey(hours[event.target.valueAsNumber].key)}
+          onFocus={(event) => {
+            if (event.target.matches(':focus-visible')) setPickedKey(hours[active ?? 0].key);
+          }}
+          onPointerDown={(event) => {
+            // The browser maps the thumb's travel, which is shorter than the full width of the hour columns.
+            event.preventDefault();
+            event.currentTarget.focus({ preventScroll: true });
+            event.currentTarget.setPointerCapture(event.pointerId);
+            pick(event);
+          }}
           onPointerMove={pick}
-          onPointerLeave={(event) => event.pointerType === 'mouse' && setActive(null)}
           // The browser took the finger over to scroll the page: nobody meant to pick an hour.
-          onPointerCancel={() => setActive(null)}
-          onBlur={() => setActive(null)}
+          onPointerCancel={() => setPickedKey(null)}
         />
+        {isPicked ? (
+          <button
+            type="button"
+            className="motion-fade absolute -top-2.5 -right-2.5 grid size-11 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label="Zpět na přehled hodin"
+            onClick={clearSelection}
+          >
+            <span className="grid size-6 place-items-center rounded-full bg-muted">
+              <IconXFilled className="size-3.5" aria-hidden="true" />
+            </span>
+          </button>
+        ) : null}
       </div>
     </section>
   );

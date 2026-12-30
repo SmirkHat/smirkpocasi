@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   IconAlertTriangleFilled,
   IconCheckFilled,
@@ -11,15 +11,13 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogPopup, DialogTitle } from '@/components/ui/dialog'
-import { apiUrl } from '@/lib/apiBase'
 import { cn } from '@/lib/utils'
 import { loadChosenPlace } from '../hooks/useHomeBundle'
 import { useLocation } from '../hooks/useLocation'
-import { useMeteostatHistory } from '../hooks/useMeteostatHistory'
+import { usePlaceSearch, type GeocodeSuggestion } from '../hooks/usePlaceSearch'
 import { useWeatherStore, type WeatherLocation } from '../store/weatherStore'
 import { formatPlaceName } from '../utils/formatters'
 import { hapticLight, hapticMedium } from '../utils/haptics'
-import { badAnswer, failureMessage } from '../utils/loadFailure'
 import {
   dedupeRemotePlaces,
   favoriteSubtitle,
@@ -28,22 +26,6 @@ import {
   placeSubtitle,
   savedPlaceLabel,
 } from '../utils/locationSearch'
-
-const MeteostatHistoryChart = lazy(() => import('./charts/MeteostatHistoryChart'))
-
-const MIN_QUERY_LENGTH = 2
-const SEARCH_DEBOUNCE_MS = 150
-
-type GeocodeSuggestion = {
-  id?: string
-  name: string
-  lat: number
-  lon: number
-  label?: string | null
-  subtitle?: string | null
-  fullName?: string | null
-  source?: string | null
-}
 
 type SelectableItem =
   | { kind: 'locate'; key: string }
@@ -76,7 +58,7 @@ function HighlightedText({ text, query }: { text: string; query: string }) {
   )
 }
 
-function RowText({ name, detail, query, matchDetail = false }: { name: string; detail?: string; query: string; matchDetail?: boolean }) {
+function RowText({ name, detail, query }: { name: string; detail?: string; query: string }) {
   return (
     <span className="min-w-0 flex-1">
       <span className="block truncate text-base leading-tight font-medium sm:text-sm sm:leading-tight">
@@ -84,7 +66,7 @@ function RowText({ name, detail, query, matchDetail = false }: { name: string; d
       </span>
       {detail ? (
         <span className="mt-0.5 block truncate text-xs leading-tight text-muted-foreground">
-          {matchDetail ? <HighlightedText text={detail} query={query} /> : detail}
+          <HighlightedText text={detail} query={query} />
         </span>
       ) : null}
     </span>
@@ -188,70 +170,23 @@ export default function LocationPickerDialog({
   const listed = orderBefore ?? favorites
 
   const popupRef = useRef<HTMLDivElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const optionRefs = useRef<Map<string, HTMLElement>>(new Map())
   const movedByKey = useRef(false)
 
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<GeocodeSuggestion[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [activeIndex, setActiveIndex] = useState(-1)
+  const [markedKey, setMarkedKey] = useState<string | null>(null)
+  const trimmedQuery = query.trim().replace(/\s+/g, ' ')
+  const { searching, results, loading, error } = usePlaceSearch(trimmedQuery, open)
 
-  const trimmedQuery = query.trim()
-  const searching = trimmedQuery.length >= MIN_QUERY_LENGTH
-  const meteostat = useMeteostatHistory(open ? location : null)
-  const apiKeyProvidersEnabled = import.meta.env.VITE_ENABLE_API_KEY_PROVIDERS === 'true'
-
-  useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setResults([])
-      setError(null)
-      setLoading(false)
-      setOrderBefore(null)
-      setRestored(null)
-      setActiveIndex(-1)
-      clearGpsMessages()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- resets once per close; the setter identity is irrelevant
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return undefined
-    if (trimmedQuery.length < MIN_QUERY_LENGTH) {
-      setResults([])
-      setLoading(false)
-      setError(null)
-      return undefined
-    }
-
-    const controller = new AbortController()
-    const timeoutId = window.setTimeout(() => {
-      setLoading(true)
-      setError(null)
-      fetch(apiUrl(`/api/geocode?q=${encodeURIComponent(trimmedQuery)}`), { signal: controller.signal })
-        .then(async (response) => {
-          if (!response.ok) throw badAnswer(response)
-          return response.json()
-        })
-        .then((items) => setResults(Array.isArray(items) ? items : []))
-        .catch((searchError) => {
-          if (searchError.name !== 'AbortError') {
-            setResults([])
-            setError(failureMessage(searchError))
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) setLoading(false)
-        })
-    }, SEARCH_DEBOUNCE_MS)
-
-    return () => {
-      window.clearTimeout(timeoutId)
-      controller.abort()
-    }
-  }, [open, trimmedQuery])
+  function afterOpenChange(isOpen: boolean) {
+    if (isOpen) return
+    updateQuery('')
+    setOrderBefore(null)
+    setRestored(null)
+    clearGpsMessages()
+  }
 
   const isKept = (favorite: WeatherLocation) =>
     favorites.some((kept) => kept.name === favorite.name && kept.lat === favorite.lat && kept.lon === favorite.lon)
@@ -290,22 +225,16 @@ export default function LocationPickerDialog({
     return map
   }, [selectableItems])
 
-  useEffect(() => {
-    if (!trimmedQuery || selectableItems.length === 0) {
-      setActiveIndex(-1)
-      return
-    }
-    const firstNonCurrent = selectableItems.findIndex(
-      (item) =>
-        item.kind !== 'favorite' ||
-        !(
-          item.place.name === location.name &&
-          item.place.lat === location.lat &&
-          item.place.lon === location.lon
-        ),
-    )
-    setActiveIndex(firstNonCurrent >= 0 ? firstNonCurrent : 0)
-  }, [trimmedQuery, selectableItems, location.name, location.lat, location.lon])
+  // A late network response must not move the selection off a saved place.
+  const activeIndex = (markedKey ? indexByKey.get(markedKey) : undefined) ??
+    (trimmedQuery && selectableItems.length ? 0 : -1)
+
+  function updateQuery(value: string) {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0
+    setQuery(value)
+    setMarkedKey(null)
+    movedByKey.current = false
+  }
 
   useEffect(() => {
     if (activeIndex < 0 || !movedByKey.current) return
@@ -356,10 +285,11 @@ export default function LocationPickerDialog({
     if (!selectableItems.length) return
     event.preventDefault()
     movedByKey.current = true
-    setActiveIndex(index)
+    setMarkedKey(selectableItems[index].key)
   }
 
   function handleSearchKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing) return
     const last = selectableItems.length - 1
     if (event.key === 'ArrowDown') moveTo(event, activeIndex >= last ? 0 : activeIndex + 1)
     else if (event.key === 'ArrowUp') moveTo(event, activeIndex <= 0 ? last : activeIndex - 1)
@@ -395,7 +325,7 @@ export default function LocationPickerDialog({
       isActive,
       tint: cn(ROW_TINT, isActive && 'bg-foreground/9'),
       onPointerMove: (event: PointerEvent) => {
-        if (isMouseMove(event)) setActiveIndex(index)
+        if (isMouseMove(event)) setMarkedKey(key)
       },
     }
   }
@@ -414,7 +344,7 @@ export default function LocationPickerDialog({
         onPointerMove={onPointerMove}
         onClick={locate}
       >
-        <IconMapPinFilled className="size-4.5 shrink-0" aria-hidden="true" />
+        <IconMapPinFilled className="size-4.5 shrink-0 text-primary" aria-hidden="true" />
         <RowText name="Moje poloha" detail={loadingGps ? 'Hledám…' : 'GPS nebo odhad podle sítě'} query="" />
         {isActive ? <EnterHint /> : null}
       </button>
@@ -472,7 +402,7 @@ export default function LocationPickerDialog({
           onClick={() => chooseFavorite(favorite)}
         >
           <IconStarFilled className={cn('size-4.5 shrink-0', isCurrent ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
-          <RowText name={placeName} detail={favoriteSubtitle(favorite, listed)} query={trimmedQuery} matchDetail />
+          <RowText name={placeName} detail={favoriteSubtitle(favorite, listed)} query={trimmedQuery} />
           {isActive ? <EnterHint /> : null}
           {isCurrent ? (
             <>
@@ -523,7 +453,7 @@ export default function LocationPickerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} onOpenChangeComplete={afterOpenChange}>
       <DialogPopup
         ref={popupRef}
         // On a phone the keyboard would cover the saved places, which most visits are after. Not `autoFocus`: it takes the
@@ -549,9 +479,10 @@ export default function LocationPickerDialog({
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="Hledat město…"
+              placeholder="Město nebo adresa"
+              maxLength={100}
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => updateQuery(event.target.value)}
               onKeyDown={handleSearchKeyDown}
               className="h-full min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground"
             />
@@ -563,9 +494,7 @@ export default function LocationPickerDialog({
                 className="motion-fade text-muted-foreground hover:text-foreground"
                 aria-label="Vymazat hledání"
                 onClick={() => {
-                  setQuery('')
-                  setResults([])
-                  setError(null)
+                  updateQuery('')
                   searchRef.current?.focus()
                 }}
               >
@@ -578,12 +507,15 @@ export default function LocationPickerDialog({
           </DialogClose>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto [@media(min-height:30rem)]:min-h-56 overscroll-contain p-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
+        <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto [@media(min-height:30rem)]:min-h-56 overscroll-contain p-2 [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
           {gpsError ? <Notice variant="error">{gpsError}</Notice> : null}
           {gpsNotice && !gpsError ? <Notice variant="warning">{gpsNotice}</Notice> : null}
           {error ? <Notice variant="error">{`Hledání se nepodařilo. ${error}`}</Notice> : null}
 
-          <div id="location-suggestions" role="listbox" aria-label="Místa">
+          <span role="status" className="sr-only">
+            {searching && !error ? loading ? 'Hledám…' : `Počet nalezených míst: ${selectableItems.length}` : ''}
+          </span>
+          <div id="location-suggestions" role="listbox" aria-label="Místa" aria-busy={loading}>
             {trimmedQuery ? null : renderLocateRow()}
 
             {hasSavedSection ? (
@@ -592,74 +524,34 @@ export default function LocationPickerDialog({
                 <div className="space-y-0.5">{visibleFavorites.map(renderFavoriteRow)}</div>
               </div>
             ) : !trimmedQuery ? (
-              <Hint title="Zatím nic uloženého">Vyhledané místo se po výběru uloží samo.</Hint>
+              <Hint>Vybraná místa se sem uloží automaticky.</Hint>
             ) : null}
 
             {hasRemoteSection ? (
               <div role="group" aria-label="Návrhy" className="motion-fade">
                 <GroupLabel note={loading ? 'Hledám…' : null}>Návrhy</GroupLabel>
-                {remoteSuggestions.length > 0 ? (
-                  <div className="space-y-0.5">{remoteSuggestions.map(renderRemoteRow)}</div>
-                ) : null}
+                {loading ? (
+                  <div aria-hidden="true" className="motion-fade space-y-0.5">
+                    {['w-24', 'w-36', 'w-28'].map((width) => (
+                      <div key={width} className="flex h-12 items-center gap-3 px-3">
+                        <span className="size-4.5 rounded-full bg-foreground/7" />
+                        <div className="flex-1 space-y-2">
+                          <div className={cn('h-3 rounded-full bg-foreground/10', width)} />
+                          <div className="h-2 w-3/5 rounded-full bg-foreground/7" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div key="results" className="motion-fade space-y-0.5">{remoteSuggestions.map(renderRemoteRow)}</div>
+                )}
               </div>
             ) : null}
 
-            {trimmedQuery.length === 1 && !hasSavedSection ? <Hint>Napiš alespoň 2 znaky pro vyhledání.</Hint> : null}
+            {trimmedQuery.length === 1 && !hasSavedSection ? <Hint>Napiš ještě jeden znak.</Hint> : null}
 
-            {showEmptySearch ? <Hint title="Nic nenalezeno">Zkus kratší název nebo bez přívlastků.</Hint> : null}
+            {showEmptySearch ? <Hint title="Nic nenalezeno">Zkus kratší název nebo přidej okres.</Hint> : null}
           </div>
-
-          {apiKeyProvidersEnabled ? (
-            <section className="mt-2 border-t border-border px-3 pt-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <h3 className="text-xs font-medium text-muted-foreground">Historie (Meteostat)</h3>
-                {meteostat.loading ? <span className="text-xs text-muted-foreground">Načítání…</span> : null}
-              </div>
-              {meteostat.data?.disabled ? (
-                <p className="text-xs text-muted-foreground">
-                  Meteostat je zapnutý flagem, ale na serveru chybí <code>METEOSTAT_KEY</code>.
-                </p>
-              ) : null}
-              {meteostat.error ? <Notice variant="error">{meteostat.error}</Notice> : null}
-              {meteostat.data?.station ? (
-                <p className="mb-2 text-xs text-muted-foreground">
-                  Bod {meteostat.data.station.name}
-                  {meteostat.data.attribution ? ` · ${meteostat.data.attribution}` : ''}
-                </p>
-              ) : null}
-              {meteostat.data?.days?.length ? (
-                <>
-                  <Suspense fallback={<div className="h-48" />}>
-                    <MeteostatHistoryChart days={meteostat.data.days} />
-                  </Suspense>
-                  <div className="mt-3 overflow-x-auto">
-                    <table className="w-full min-w-[28rem] text-left text-xs">
-                      <thead className="text-muted-foreground">
-                        <tr>
-                          <th className="py-1 pr-3 font-medium">Den</th>
-                          <th className="py-1 pr-3 font-medium">Ø</th>
-                          <th className="py-1 pr-3 font-medium">Min</th>
-                          <th className="py-1 pr-3 font-medium">Max</th>
-                          <th className="py-1 font-medium">Srážky</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {meteostat.data.days.map((day: any) => (
-                          <tr key={day.date} className="border-t border-border">
-                            <td className="py-1.5 pr-3">{day.date}</td>
-                            <td className="py-1.5 pr-3">{day.tavg != null ? `${day.tavg}°` : '—'}</td>
-                            <td className="py-1.5 pr-3">{day.tmin != null ? `${day.tmin}°` : '—'}</td>
-                            <td className="py-1.5 pr-3">{day.tmax != null ? `${day.tmax}°` : '—'}</td>
-                            <td className="py-1.5">{day.prcp != null ? `${day.prcp} mm` : '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : null}
-            </section>
-          ) : null}
         </div>
 
         <PickerFooter />

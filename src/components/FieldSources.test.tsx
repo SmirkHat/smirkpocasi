@@ -22,6 +22,27 @@ describe('sources of a value', () => {
     expect(iconEntries(sources).map((entry) => entry.id)).toEqual(['b', 'yr', 'w'])
   })
 
+  it('uses the working icons for data hosts and groups aliases without losing the source count', () => {
+    const sources = [
+      model('ČHMÚ', 1, 'https://opendata.chmi.cz/'),
+      model('ALADIN', 2, 'https://www.chmi.cz/'),
+      model('SMHI', 3, 'https://opendata.smhi.se/'),
+      model('Pirate Weather', 4, 'https://pirateweather.net/'),
+    ]
+    const html = renderToStaticMarkup(<FieldSources label="Teplota" sources={sources} />)
+    expect(html).toContain('4 zdroje')
+    expect(html.match(/ip3\/[^"]+/g)).toEqual(['ip3/www.chmi.cz.ico', 'ip3/www.smhi.se.ico', 'ip3/docs.pirateweather.net.ico'])
+  })
+
+  it('keeps a decorative initial without a usable URL and a named way to close the dialog', () => {
+    const html = renderToStaticMarkup(<FieldSources label="Tlak" sources={[model('ČHMÚ', 1, 'invalid')]} />)
+    expect(html).not.toContain('<img')
+    expect(html).toContain('>Č</span>')
+    expect(html).toContain('aria-label="Tlak: 1 zdroj"')
+    expect(html).toContain('aria-label="Zavřít zdroje"')
+    expect(html).toMatch(/popoverTargetAction="hide"/i)
+  })
+
   it('lists the highest value first and sources without one last', () => {
     expect(byValue([model('none', null), model('low', 1), model('high', 9)]).map((entry) => entry.id)).toEqual(['high', 'low', 'none'])
   })

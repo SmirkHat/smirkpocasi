@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { IconArrowBigUpFilled } from '@/components/ui/icons';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { useReadingMotion } from './useReadingMotion';
 import { cn } from '@/lib/utils';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
 import {
@@ -61,13 +62,21 @@ function rainTotal(total, currentRain) {
 }
 
 /** Beyond the polar circle the sun may stay up or down all day; the same midnight twice would say neither. */
-function sunWords(sunrise: number | null, sunset: number | null) {
+function sunWords(sunrise: number | null, sunset: number | null, minutes: number) {
   if (sunrise === null && sunset === null) return { value: '—' }
   if (sunrise !== null && sunset !== null) {
     if (sunrise === sunset) return { value: 'nevychází', note: 'polární noc' }
     if (sunset - sunrise >= 24 * 60) return { value: 'nezapadá', note: 'polární den' }
   }
-  return { value: `${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`, note: 'východ a západ' }
+  let note = 'východ a západ'
+  if (sunrise != null && sunset != null && sunset < 1440 && minutes < sunset) {
+    const morning = minutes < sunrise
+    const left = (morning ? sunrise : sunset) - minutes
+    const hours = Math.floor(left / 60)
+    const duration = [hours && `${hours} h`, left % 60 && `${left % 60} min`].filter(Boolean).join(' ')
+    note = `${morning ? 'východ' : 'západ'} za ${duration}`
+  }
+  return { value: `${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`, note }
 }
 
 /** One cell of the grid. What stands in a row lines up: the labels, the values, their context, and the sources at the bottom. */
@@ -81,7 +90,7 @@ function Detail({
   children = null,
 }: {
   label: string
-  value: ReactNode
+  value: string
   note?: ReactNode
   aside?: ReactNode
   meter?: ReactNode
@@ -92,7 +101,7 @@ function Detail({
     <div className={cn('relative flex min-w-0 flex-col bg-card px-4 py-3.5 sm:px-5 sm:py-4', className)}>
       <dt className="truncate text-sm text-muted-foreground">{label}</dt>
       <dd className="flex grow flex-col">
-        <span className="text-lg font-semibold tabular-nums">{value}</span>
+        <span ref={useReadingMotion(value)} className="text-lg font-semibold tabular-nums">{value}</span>
         {note ? <span className="-mr-2 text-sm text-pretty text-muted-foreground">{note}</span> : null}
         {meter}
         <div className="mt-auto">{children}</div>
@@ -230,7 +239,7 @@ function Sources({ lists, field, label, formatValue }: { lists: FieldSourcesMap;
 
 /** Everything measured or computed for this moment that the hero does not already say. */
 export default function CurrentDetails({
-  title = 'Právě teď podrobně',
+  title = 'Aktuální podmínky',
   weather,
   consensusValues,
   currentRain = null,
@@ -258,6 +267,7 @@ export default function CurrentDetails({
   timeZone: string
   now: number
 }) {
+  const minutes = toLocalDayMinutes(now, timeZone) ?? 0;
   const current = weather?.current;
   const daily = weather?.daily;
   const formatSunTime = (minutes) => (minutes == null ? '—' : formatDayMinutes(pragueMinutesInZone(minutes, timeZone, now)));
@@ -343,13 +353,13 @@ export default function CurrentDetails({
         <Detail
           className="sm:col-span-2"
           label="Slunce"
-          {...sunWords(sunrise, sunset)}
-          meter={<DaylightMeter sunrise={sunrise} sunset={sunset} nowMinutes={toLocalDayMinutes(now, timeZone) ?? 0} />}
+          {...sunWords(sunrise, sunset, minutes)}
+          meter={<DaylightMeter sunrise={sunrise} sunset={sunset} nowMinutes={minutes} />}
         >
           {/* Both times come from the same one. */}
           <Sources lists={fieldSources} field="sunrise" label="Východ slunce" formatValue={formatSunTime} />
         </Detail>
-        <Detail label="Oblačnost" value={formatPercent(cloudCover)} note="zakryté oblohy">
+        <Detail label="Oblačnost" value={formatPercent(cloudCover)}>
           <Sources lists={fieldSources} field="cloudCover" label="Oblačnost" formatValue={formatPercent} />
         </Detail>
         <Detail label="Viditelnost" value={formatVisibility(visibility)} note="u země">

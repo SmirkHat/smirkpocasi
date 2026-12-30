@@ -278,7 +278,8 @@ export function useHomeBundle(location, { withSources = false } = {}) {
             } else {
               // Intermediate `quick` / `core` frames paint immediately without persisting partial data as final.
               setState((prev) => {
-                if (prev.key === targetKey && prev.bundle && !prev.bundle.quick && event === 'quick') return prev
+                // Keep a complete forecast visible during refresh, including its warnings and sources.
+                if (prev.key === targetKey && prev.bundle && !prev.bundle.quick && (!prev.loading || event === 'quick')) return prev
                 return { key: targetKey, bundle: payload, loading: true, error: null }
               })
             }

@@ -57,3 +57,13 @@ it('says in words when the sun does not set or does not rise', () => {
   expect(sun(0, 0)).toMatch(/nevychází +polární noc/)
   expect(sun(177, 1442)).toMatch(/02:57–00:02 +východ a západ/)
 })
+
+it('counts down to the next solar event in the selected place', () => {
+  const sun = (now: string) => renderToString(
+    <CurrentDetails sunrise={480} sunset={960} timeZone="Europe/Prague" now={Date.parse(now)} />,
+  )
+  expect(sun('2026-12-24T05:30Z')).toContain('východ za 1 h 30 min')
+  expect(sun('2026-12-24T07:00Z')).toContain('západ za 8 h')
+  expect(sun('2026-12-24T14:59Z')).toContain('západ za 1 min')
+  expect(sun('2026-12-24T15:00Z')).toContain('východ a západ')
+})

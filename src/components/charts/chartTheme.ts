@@ -27,7 +27,7 @@ export function getChartTheme() {
   if (typeof window === 'undefined') {
     return {
       foreground: '#edeef0',
-      muted: '#9b9ea6',
+      muted: '#a3a6ae',
       border: '#26282d',
       card: '#17181b',
       primary: '#edeef0',
@@ -49,7 +49,7 @@ export function getChartTheme() {
 
   return {
     foreground: map['--foreground'] || '#edeef0',
-    muted: map['--muted-foreground'] || '#9b9ea6',
+    muted: map['--muted-foreground'] || '#a3a6ae',
     border: map['--border'] || '#26282d',
     card: map['--card'] || '#17181b',
     primary: map['--primary'] || '#edeef0',

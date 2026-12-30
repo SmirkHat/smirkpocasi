@@ -54,7 +54,7 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
   const { days: expectedDays, steps } = applyNowcast(modelDays, nowcast, now)
   const days = applyFallenRain(expectedDays, home.fallenRain)
   const isBlank = !days.length
-  const shownDays = isBlank ? blankDays(now, timeZone) : days
+  const shownDays = isBlank && weather ? blankDays(now, timeZone) : days
   const hours = shownDays.flatMap((day) => day.hours)
   // The arrows in the hero belong to the 24 hours drawn right under them, not to a day that may be almost over.
   const range = temperatureRange(days, upcomingHours(hours, now))
@@ -90,7 +90,6 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
   return {
     isBlank: temperature === null,
     timeZone,
-    /** From today on; without any data the days and hours alone, which the clock knows. */
     days: shownDays,
     hours,
     sourceNames,

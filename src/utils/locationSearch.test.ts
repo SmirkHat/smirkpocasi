@@ -47,6 +47,19 @@ describe('locationSearch helpers', () => {
     expect(filterSavedPlaces(places, 'klatovy').map((p) => p.name)).toEqual(['Klatovy', 'Sušice (okres Klatovy)'])
   })
 
+  it('ranks an exact name before a longer prefix and combines town and district fragments', () => {
+    const places = [
+      { name: 'Mosty u Jablunkova', label: 'Frýdek-Místek' },
+      { name: 'Most', label: 'Ústecký kraj' },
+      { name: 'Sušice', label: 'okres Přerov' },
+      { name: 'Sušice', label: 'okres Klatovy' },
+    ]
+    expect(filterSavedPlaces(places, 'most')).toEqual([places[1], places[0]])
+    expect(filterSavedPlaces(places, 'sus, klat')).toEqual([places[3]])
+    expect(filterSavedPlaces(places, 'prerov susice')).toEqual([places[2]])
+    expect(filterSavedPlaces(places, ', ')).toEqual([])
+  })
+
   it('deduplicates remote suggestions that match a shown favorite nearby', () => {
     const saved = [{ name: 'Sušice', lat: 49.231, lon: 13.516 }]
     const remote = [

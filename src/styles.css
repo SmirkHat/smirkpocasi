@@ -113,7 +113,7 @@
   --secondary: #1e2024;
   --secondary-foreground: #edeef0;
   --muted: #1e2024;
-  --muted-foreground: #9b9ea6;
+  --muted-foreground: #a3a6ae;
   --border: #26282d;
   --input: #3a3d44;
   --ring: #edeef0;
@@ -443,7 +443,7 @@ svg {
 /* And back again, for what stands on a dark ground of its own in there. */
 .on-page {
   --foreground: #edeef0;
-  --muted-foreground: #9b9ea6;
+  --muted-foreground: #a3a6ae;
   --ring: var(--primary);
   --border: #26282d;
 }

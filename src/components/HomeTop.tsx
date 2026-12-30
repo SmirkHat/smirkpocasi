@@ -5,6 +5,8 @@ import { formatClock, formatPlaceName } from '../utils/formatters'
 import { isAutoLocation, isPreciseLocation } from '../utils/locationPolicy'
 import { readShowFieldSources } from '@/lib/showFieldSources'
 import type { FieldSourceEntry } from './FieldSources'
+import { HOME_GRID_CLASS } from './homeLayout'
+import { useReadingMotion } from './useReadingMotion'
 import NextHours from './NextHours'
 import WarningBanner, { MissingWarnings } from './WarningBanner'
 import WeatherHero from './WeatherHero'
@@ -22,9 +24,9 @@ function placeNote(place: Place, isLocating: boolean) {
 
 function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNode {
   const at = formatClock(home.updatedAt, view.timeZone)
-  if (stage === 'older' && !view.isBlank) return `Předpověď z ${at}, načítá se novější`
-  if (stage === 'first') return 'První odhad, upřesňuje se'
-  if (stage === 'rough') return 'Hrubý odhad, přesnější se nepodařilo načíst'
+  if (stage === 'older' && !view.isBlank) return `Předpověď z ${at} · aktualizuji…`
+  if (stage === 'first') return 'První odhad'
+  if (stage === 'rough') return 'K dispozici je jen první odhad'
   if (stage === 'offline') return `${view.isBlank ? 'Data' : 'Předpověď'} z ${at}, novější se nepodařilo načíst`
   return home.warningsMissing && !view.warnings.length ? <MissingWarnings /> : null
 }
@@ -48,6 +50,7 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
   feelsLikeSources?: FieldSourceEntry[] | null
 }): ReactNode {
   const isWaiting = stage === 'blank' || stage === 'older' || stage === 'first'
+  const hoursRef = useReadingMotion<HTMLDivElement>(view.hours.length ? 'ready' : null)
   const coords =
     place && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon))
       ? { lat: Number(place.lat), lon: Number(place.lon) }
@@ -59,8 +62,13 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
         onPickPlace={onPickPlace}
         note={stageNote(stage, home, view) ?? placeNote(place, isLocating)}
         isWaiting={isWaiting}
-        waitingText={place ? 'Načítá se předpověď…' : 'Zjišťuje se, kde jsi…'}
+        waitingText={!isWaiting ? 'Teplota není k dispozici' : place ? 'Načítám předpověď…' : 'Zjišťuji polohu…'}
         failure={stage === 'failed' ? { message: error ?? '', onRetry: onRetry! } : null}
+        update={home.updatedAt && !isWaiting && !view.isBlank ? {
+          time: formatClock(home.updatedAt, view.timeZone),
+          refresh: onRetry,
+          failed: Boolean(error),
+        } : null}
         weather={view}
         outlook={view.outlook}
         quietLines={view.quietLines}
@@ -71,10 +79,35 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
         feelsLikeSources={feelsLikeSources}
       />
       {stage === 'failed' ? null : (
-        <div className="mx-auto w-full max-w-6xl px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
-          <NextHours hours={view.hours} now={now} timeZone={view.timeZone} sunrise={view.sunrise} sunset={view.sunset} />
+        <div ref={hoursRef} className="mx-auto w-full max-w-6xl px-3 pt-3 sm:px-6 sm:pt-4 lg:px-8">
+          {stage === 'blank' ? (
+            <div aria-hidden="true" className="rounded-2xl bg-card p-4 sm:p-5">
+              <div className="flex h-64 flex-col justify-between">
+                <div className="h-4 w-24 rounded-full bg-foreground/7" />
+                <div className="grid grow grid-cols-8 items-center gap-3">
+                  {Array.from({ length: 8 }, (_, i) => <span key={i} className="mx-auto h-2/3 w-full max-w-12 rounded-lg bg-foreground/4" />)}
+                </div>
+                <div className="h-3 rounded-full bg-foreground/5" />
+              </div>
+            </div>
+          ) : (
+            <NextHours hours={view.hours} now={now} timeZone={view.timeZone} sunrise={view.sunrise} sunset={view.sunset} />
+          )}
         </div>
       )}
+      {stage === 'blank' ? (
+        <div aria-hidden="true" className={HOME_GRID_CLASS}>
+          <div className="divide-y divide-border rounded-2xl bg-card px-4 sm:px-5">
+            {Array.from({ length: 7 }, (_, i) => (
+              <div key={i} className="flex h-16 items-center justify-between">
+                <span className="h-3 w-16 rounded-full bg-foreground/7" />
+                <span className="h-2 w-1/3 rounded-full bg-foreground/5" />
+              </div>
+            ))}
+          </div>
+          <div className="hidden aspect-square rounded-2xl bg-card lg:block" />
+        </div>
+      ) : null}
     </>
   )
 }

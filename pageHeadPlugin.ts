@@ -54,7 +54,7 @@ async function buildEarlyPage(mode: string) {
     },
   })
   const [{ output }] = [result].flat() as Rollup.RollupOutput[]
-  return output[0].code.trim()
+  return { code: output[0].code.trim(), files: Object.keys(output[0].modules) }
 }
 
 /**
@@ -63,10 +63,18 @@ async function buildEarlyPage(mode: string) {
  */
 export function pageHead(): Plugin {
   let mode = 'production'
+  let earlyFiles = new Set<string>()
   return {
     name: 'page-head',
     configResolved(config) {
       mode = config.mode
+    },
+    hotUpdate({ file }) {
+      // The nested build is invisible to Vite's normal dependency tracking.
+      if (!earlyFiles.has(file)) return
+      const graph = this.environment.moduleGraph
+      const early = graph.getModuleById(`\0${EARLY_PAGE}`)
+      if (early) graph.invalidateModule(early)
     },
     resolveId(source) {
       return source === EARLY_PAGE || source === PAGE_STYLES ? `\0${source}` : undefined
@@ -75,7 +83,10 @@ export function pageHead(): Plugin {
       const isBrowser = this.environment.name === 'client'
       if (id === `\0${PAGE_STYLES}`) return isBrowser ? `${await fontImports()}\nexport default ''` : `export { default } from '${STYLES}?inline'`
       if (id !== `\0${EARLY_PAGE}`) return undefined
-      return `export default ${JSON.stringify(isBrowser ? '' : (await buildEarlyPage(mode)).replaceAll('</script', '<\\/script'))}`
+      if (isBrowser) return "export default ''"
+      const { code, files } = await buildEarlyPage(mode)
+      earlyFiles = new Set(files)
+      return `export default ${JSON.stringify(code.replaceAll('</script', '<\\/script'))}`
     },
   }
 }

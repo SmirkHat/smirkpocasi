@@ -44,7 +44,7 @@ function Timeline({ frames, index, observationIndex, timeZone, valueText, onSele
   const positionOf = (frame: number) => `${(frame / last) * 100}%`
 
   return (
-    <div className="relative h-9 min-w-0 flex-[1_0_auto]">
+    <div className="relative h-9 min-w-0 flex-[1_0_auto] rounded-md has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-ring">
       {/* Narrower by the radius of the thumb, whose middle marks the frame. */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-2.5 top-2.5 sm:inset-x-2">
         <span

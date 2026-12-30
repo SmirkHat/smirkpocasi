@@ -10,6 +10,7 @@ const root = document.getElementById(EARLY_PAGE_ID)
 function selectorOf(element: Element | null) {
   const control = element?.closest('button, input')
   if (!control) return undefined
+  if (control.matches('[data-refresh]')) return '[data-refresh]'
   if (control.matches('h1 button')) return 'h1 button'
   if (control.matches('input')) return 'input[type="range"]'
   const panel = control.getAttribute('aria-controls')

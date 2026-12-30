@@ -122,10 +122,17 @@ describe('the page drawn before React', () => {
     expect(Object.keys(drawn.colors)).toHaveLength(stage === 'blank' ? 0 : SKY_COLOR_NAMES.length)
   })
 
-  it('names the hours and the days before any number is known', () => {
+  it('shows a single location status until a place is available', () => {
+    const { html } = draw({ place: null })
+    expect(html).toContain('Zjišťuji polohu')
+    expect(html).not.toContain('Načítám předpověď')
+    expect(html).not.toContain('Hodina předpovědi')
+  })
+
+  it('keeps the place picker available without offering an empty forecast', () => {
     const html = draw({}).html.replaceAll('\u00a0', ' ')
-    for (const known of ['Praha', 'Načítá se předpověď', '11:00', '14:00', 'Dnes', 'Zítra', 'ne 27. 12.']) expect(html).toContain(known)
-    expect(html).not.toMatch(/NaN|undefined|Neznámé počasí/)
+    for (const known of ['Praha', 'Načítám předpověď', 'Změnit místo', 'aria-busy="true"']) expect(html).toContain(known)
+    expect(html).not.toMatch(/NaN|undefined|Neznámé počasí|type="range"|aria-expanded|Zítra|11:00/)
   })
 })
 

@@ -272,7 +272,7 @@ A provider that declares `requiredEnv` and finds none of those keys is left out 
 | OpenWeatherMap | `OPENWEATHERMAP_KEY` | `handlers/openweathermap.ts` | Popular fallback, but not a precision upgrade. |
 | Netatmo PWS | `NETATMO_CLIENT_ID`, `NETATMO_CLIENT_SECRET`, `NETATMO_REFRESH_TOKEN` | `handlers/netatmo.ts` | Public weathermap PWS; weight 0. |
 | Weather Underground PWS | `WUNDERGROUND_KEY` | `handlers/wunderground.ts` | Nearby PWS observation; weight 0. |
-| Meteostat | `METEOSTAT_KEY` | `/api/meteostat` | Last 7 daily values on Settings (not consensus). |
+| Meteostat | `METEOSTAT_KEY` | `/api/meteostat` | Seven days of history via API only. Excluded from the consensus. |
 
 ### Experimental no-key providers
 

@@ -92,8 +92,8 @@ export function NotFoundScreen() {
     <AppPage>
       <StatusScreen
         kind="not-found"
-        title="Tady nic není"
-        description={'Tahle adresa v\u00a0SmirkPočasí neexistuje. Možná je v\u00a0ní překlep, nebo stránka zmizela v\u00a0mlze.'}
+        title="Stránka nenalezena"
+        description={'Zkontroluj adresu nebo se vrať na předpověď.'}
         primary={
           <Button size="lg" render={<Link to="/" />}>
             <IconHomeFilled aria-hidden="true" />
@@ -133,11 +133,11 @@ export function RouteErrorScreen({
     <AppPage>
       <StatusScreen
         kind="error"
-        title="Něco se pokazilo"
+        title="Stránku se nepodařilo načíst"
         description={
           staleChunk
-            ? 'Aplikace se mezitím aktualizovala. Obnovení s\u00a0vyčištěním cache to spraví.'
-            : 'Při načítání stránky nastala chyba. Pomůže nový pokus nebo návrat na přehled počasí.'
+            ? 'Je dostupná nová verze. Obnov stránku a vymaž mezipaměť.'
+            : 'Zkus to znovu nebo se vrať na předpověď.'
         }
         detail={import.meta.env.DEV ? failure.message : null}
         primary={
@@ -190,8 +190,8 @@ export function CrashScreen({ error }: { error: Error }) {
           title="Aplikace spadla"
           description={
             staleChunk
-              ? 'Aplikace se mezitím aktualizovala. Obnovení s\u00a0vyčištěním cache to spraví.'
-              : 'Pomůže obnovení stránky. Když problém zůstane, spraví ho Reset cache.'
+              ? 'Je dostupná nová verze. Obnov stránku a vymaž mezipaměť.'
+              : 'Obnov stránku. Pokud chyba přetrvá, vymaž mezipaměť.'
           }
           detail={error.message}
           primary={
@@ -207,7 +207,7 @@ export function CrashScreen({ error }: { error: Error }) {
                 Domů
               </Button>
               <Button size="lg" render={<a href="/clear-sw.html" />} variant="ghost">
-                Reset cache
+                Vymazat mezipaměť
               </Button>
             </>
           }

@@ -57,7 +57,7 @@ async function pageWith(world: Partial<World>) {
   return {
     temperature: bundle.consensus.consensus.temperature as number,
     hero: page.match(/sr-only">Teď <\/span>(−?\d+)°/)?.[1] ?? page.match(/>(−?\d+)°<\/p>/)?.[1],
-    strip: page.match(/aria-valuetext="10:00: (−?\d+)°/)?.[1],
+    strip: page.match(/aria-valuetext="Dnes 10:00, (−?\d+)°/)?.[1],
     firstHour: bundle.forecast.hours.temperature[bundle.forecast.hours.time.indexOf(MIDNIGHT + 10 * 60 * MINUTE)] as number,
     note: page.match(/<p>(Teplot[^<]*)<\/p>/)?.[1],
     page,

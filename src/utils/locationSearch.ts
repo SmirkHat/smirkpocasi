@@ -86,23 +86,26 @@ export function favoriteSubtitle(favorite: PlaceLike, allFavorites: PlaceLike[])
   return ''
 }
 
-/** Diacritic-insensitive local filter for saved places; prefix matches come before mid-word matches. */
+/** Keep exact matches first, even when a longer namesake was saved more recently. */
 export function filterSavedPlaces<T extends PlaceLike>(favorites: T[], query: string): T[] {
   const normQuery = normalizeSearch(query)
   if (!normQuery) return favorites
 
+  const words = normQuery.split(/[\s,]+/).filter(Boolean)
   const scored: Array<{ item: T; rank: number; index: number }> = []
   favorites.forEach((item, index) => {
     const shortNorm = normalizeSearch(formatPlaceName(item.name) || item.name)
     const nameNorm = normalizeSearch(item.name)
     const contextNorm = normalizeSearch([cleanLabel(item.label), item.fullName].filter(Boolean).join(' '))
 
-    if (shortNorm.startsWith(normQuery) || nameNorm.startsWith(normQuery)) {
+    if (shortNorm === normQuery || nameNorm === normQuery) {
       scored.push({ item, rank: 0, index })
-    } else if (shortNorm.includes(normQuery) || nameNorm.includes(normQuery)) {
+    } else if (shortNorm.startsWith(normQuery) || nameNorm.startsWith(normQuery)) {
       scored.push({ item, rank: 1, index })
-    } else if (contextNorm.includes(normQuery)) {
+    } else if (shortNorm.includes(normQuery) || nameNorm.includes(normQuery)) {
       scored.push({ item, rank: 2, index })
+    } else if (words.length && words.every((word) => nameNorm.includes(word) || contextNorm.includes(word))) {
+      scored.push({ item, rank: 3, index })
     }
   })
 

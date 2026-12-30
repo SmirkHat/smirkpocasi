@@ -110,22 +110,26 @@ function Weather({ location }: { location: any }) {
     if (hasAnswer) whenIdle(() => loadRadarMap().catch(() => {}))
   }, [hasAnswer])
 
+  const top = (
+    <HomeTop
+      stage={stage}
+      place={location}
+      home={home}
+      view={view}
+      now={now}
+      isLocating={locating}
+      onPickPlace={openLocationPicker}
+      onRetry={refresh}
+      error={error}
+      temperatureSources={fieldSources?.temperature}
+      feelsLikeSources={view.feelsLike == null ? null : fieldSources?.apparentTemperature}
+    />
+  )
+  if (stage === 'blank') return top
+
   return (
     <>
-      <HomeTop
-        stage={stage}
-        place={location}
-        home={home}
-        view={view}
-        now={now}
-        isLocating={locating}
-        onPickPlace={openLocationPicker}
-        onRetry={refresh}
-        error={error}
-        temperatureSources={fieldSources?.temperature}
-        feelsLikeSources={view.feelsLike == null ? null : fieldSources?.apparentTemperature}
-      />
-
+      {top}
       <div className={HOME_GRID_CLASS}>
         {hasFailed ? null : (
           <div className={COLUMN_CLASS}>
@@ -144,7 +148,7 @@ function Weather({ location }: { location: any }) {
                 showCalculations={showHourlyCalculations && hasAnswer && !home.forecast}
               />
             </section>
-            <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Aktuální podmínky">
+            <section className="order-3 min-w-0 lg:grow lg:*:h-full" aria-label="Podrobnosti o počasí">
               <CurrentDetails
                 title={isOffline ? `Podrobnosti z ${formatClock(home.updatedAt, view.timeZone)}` : undefined}
                 weather={hasDetails ? home.weather : null}

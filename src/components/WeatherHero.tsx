@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconChevronDownFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@/components/ui/icons';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import { useReadingMotion } from './useReadingMotion';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
@@ -9,7 +10,7 @@ import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
 
 /** Tall enough for a finger, although it looks like small print. */
-const CREDIT_CLASS = 'pointer-events-auto inline-block py-1 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-(--sky-ink)';
+const CREDIT_CLASS = 'pointer-events-auto inline-block py-2 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-(--sky-ink)';
 
 export type HeroCoords = { lat: number; lon: number } | null;
 
@@ -44,14 +45,15 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
     return () => ro.disconnect();
   }, []);
 
+  const lat = coords?.lat;
+  const lon = coords?.lon;
   const grid = useMemo(
-    () => (coords ? computeHeroTiles(coords.lat, coords.lon, size.width, size.height) : null),
-    [coords, size.width, size.height],
+    () => (lat != null && lon != null ? computeHeroTiles(lat, lon, size.width, size.height) : null),
+    [lat, lon, size.width, size.height],
   );
 
-  const anyLoaded = grid
-    ? grid.tiles.some((tile) => loadedUrls.has(tile.url) || (tile.fallbackUrl ? loadedUrls.has(tile.fallbackUrl) : false))
-    : false;
+  // Reveal one continuous photograph, even when individual tiles arrive out of order.
+  const ready = grid?.tiles.every((tile) => loadedUrls.has(tile.url) || (tile.fallbackUrl && loadedUrls.has(tile.fallbackUrl)));
 
   const markLoaded = (url: string) =>
     setLoadedUrls((prev) => {
@@ -74,7 +76,8 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
       <div
         ref={hostRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-(--photo-opacity) mix-blend-luminosity [filter:var(--photo-filter)]"
+        style={{ opacity: ready ? 'var(--photo-opacity)' : 0 }}
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden mix-blend-luminosity transition-opacity duration-[420ms] ease-(--ease-out) [filter:var(--photo-filter)]"
       >
         {grid
           ? grid.tiles.map((tile) => {
@@ -124,8 +127,8 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
             })
           : null}
       </div>
-      {grid && anyLoaded ? (
-        <p className="motion-fade pointer-events-none absolute inset-x-0 bottom-1 z-2 mx-auto w-full max-w-6xl truncate px-4 text-right text-xs sm:px-6 lg:bottom-2 lg:px-8">
+      {grid && ready ? (
+        <p className="motion-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 mx-auto w-full max-w-6xl truncate px-4 text-right text-xs sm:px-6 lg:bottom-1 lg:px-8">
           {grid.isCzech ? (
             <>
               <a href="https://geoportal.cuzk.gov.cz/" rel="noreferrer" target="_blank" className={CREDIT_CLASS}>
@@ -148,11 +151,50 @@ const TEMPERATURE_CLASS = '-ml-[0.03em] text-[clamp(5rem,28vw,8.5rem)] leading-[
 /** Its picture has empty space above and below, which would push the number away from the name. */
 const ICON_CLASS = '-my-4 size-[clamp(5rem,28vw,8.5rem)] shrink-0';
 
+function Degrees({ value }: { value?: number | null }) {
+  const text = formatDegrees(value);
+  return <span ref={useReadingMotion(text)} className="inline-block">{text}</span>;
+}
+
 function CurrentTemperature({ temperature }: { temperature: number | null }) {
   return (
-    <p className={TEMPERATURE_CLASS}>
-      {temperature === null ? '\u00a0' : <><span className="sr-only">Teď </span>{formatDegrees(temperature)}</>}
+    <p ref={useReadingMotion<HTMLParagraphElement>(temperature == null ? null : formatDegrees(temperature))} className={TEMPERATURE_CLASS}>
+      {temperature === null ? (
+        <span aria-hidden="true" className="block h-[0.86em] w-[0.96em] bg-[url('/logo.svg')] bg-contain bg-center bg-no-repeat" />
+      ) : (
+        <><span className="sr-only">Teď </span>{formatDegrees(temperature)}</>
+      )}
     </p>
+  );
+}
+
+type Update = { time: string; refresh?: () => Promise<unknown>; failed: boolean };
+
+function RefreshWeather({ time, refresh, failed }: Update) {
+  const [busy, setBusy] = useState(false);
+  const label = busy ? 'Obnovuji počasí' : failed ? 'Obnovení se nezdařilo. Zkusit znovu' : 'Obnovit počasí';
+  return (
+    <button
+      type="button"
+      data-refresh=""
+      aria-label={`${label}. Data z ${time}`}
+      title={`${label} · data z ${time}`}
+      aria-disabled={busy}
+      onClick={async () => {
+        if (busy || !refresh) return;
+        setBusy(true);
+        try {
+          await refresh();
+        } finally {
+          setBusy(false);
+        }
+      }}
+      className="-mr-2 flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl px-2 text-sm tabular-nums hover:bg-current/10 focus-visible:outline-2"
+    >
+      <span aria-live="polite" className="sr-only">{busy ? 'Obnovuji počasí' : failed ? 'Obnovení se nezdařilo' : 'Data z '}</span>
+      {failed && !busy ? 'Zkusit znovu' : time}
+      <IconRefresh className={busy ? 'size-4 motion-safe:animate-spin' : 'size-4'} aria-hidden="true" />
+    </button>
   );
 }
 
@@ -212,6 +254,7 @@ function HeroError({ message, onRetry }: { message: string; onRetry: () => Promi
 export default function WeatherHero({
   placeName,
   onPickPlace,
+  update = null,
   note = null,
   isWaiting = false,
   waitingText = '',
@@ -229,6 +272,7 @@ export default function WeatherHero({
   placeName: string | null
   onPickPlace?: () => void
   /** How good the numbers are, when they are not simply current. */
+  update?: Update | null
   note?: ReactNode
   /** Better numbers are on their way. */
   isWaiting?: boolean
@@ -265,25 +309,29 @@ export default function WeatherHero({
       aria-busy={isWaiting || undefined}
       className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
     >
-      <HeroBackdrop coords={coords} />
-      <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-8 sm:px-6 lg:px-8 lg:pb-11">
+      <HeroBackdrop coords={isKnown ? coords : null} />
+      <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-11 sm:px-6 lg:px-8 lg:pb-12">
         <p className="min-h-5 text-sm" aria-live="polite">{note}</p>
         {/* Above the number, whose glyphs are taller than its line and would take the taps. */}
-        <h1 className="relative z-1 text-[clamp(1.375rem,5.6vw,1.75rem)] leading-tight font-semibold tracking-tight">
-          <button
-            type="button"
-            onClick={onPickPlace}
-            aria-haspopup="dialog"
-            className="-mx-2 min-h-11 max-w-[calc(100%+--spacing(4))] rounded-lg px-2 py-1.5 text-left text-balance break-words hover:bg-(--sky-ink)/10 active:bg-(--sky-ink)/18 focus-visible:outline-2 focus-visible:outline-(--sky-ink)"
-          >
-            {placeName ?? 'Tvoje poloha'}
-            {'\u00a0'}
-            <span className="mb-1 ml-0.5 inline-flex size-6 items-center justify-center rounded-full bg-(--sky-ink)/16 align-middle" aria-hidden="true">
-              <IconChevronDownFilled className="size-4" />
-            </span>
-            <span className="sr-only">Změnit místo</span>
-          </button>
-        </h1>
+        <div className="relative z-1 flex items-center justify-between gap-3">
+          <h1 className="min-w-0 text-[clamp(1.375rem,5.6vw,1.75rem)] leading-tight font-semibold tracking-tight">
+            <span className="sr-only">{placeName ? 'Počasí pro ' : 'Počasí · '}</span>
+            <button
+              type="button"
+              onClick={onPickPlace}
+              aria-haspopup="dialog"
+              className="-mx-2 min-h-11 max-w-[calc(100%+--spacing(4))] rounded-lg px-2 py-1.5 text-left text-balance break-words hover:bg-(--sky-ink)/10 active:bg-(--sky-ink)/18 focus-visible:outline-2 focus-visible:outline-(--sky-ink)"
+            >
+              {placeName ?? 'Tvoje poloha'}
+              {'\u00a0'}
+              <span className="mb-1 ml-0.5 inline-flex size-6 items-center justify-center rounded-full bg-(--sky-ink)/16 align-middle" aria-hidden="true">
+                <IconChevronDownFilled className="size-4" />
+              </span>
+              <span className="sr-only">Změnit místo</span>
+            </button>
+          </h1>
+          {update ? <RefreshWeather key={placeName} {...update} /> : null}
+        </div>
 
         {failure ? (
           <HeroError {...failure} />
@@ -297,28 +345,33 @@ export default function WeatherHero({
               </div>
               <div className="mt-3 flex items-baseline justify-between gap-4 text-lg leading-snug">
                 <p className="min-w-0 font-semibold text-pretty">
-                  {isKnown ? label : waitingText}
+                  {isKnown ? label : (
+                    <span role="status" className="flex items-center gap-2 text-base font-medium">
+                      {isWaiting ? <span aria-hidden="true" className="size-4 rounded-full border-2 border-current/25 border-t-current motion-safe:animate-spin" /> : null}
+                      {waitingText}
+                    </span>
+                  )}
                   {feelsLike == null ? null : <span className="font-normal">, <span className="whitespace-nowrap">pocitově {formatDegrees(feelsLike)}</span></span>}
                 </p>
                 {isKnown ? (
-                  <p className="flex shrink-0 gap-2.5">
+                  <p className="flex shrink-0 gap-2.5 tabular-nums">
                     <span>
                       <span className="sr-only">V dalších 24 hodinách nejvýš </span>
                       <span aria-hidden="true">↑ </span>
-                      {formatDegrees(tempMax)}
+                      <Degrees value={tempMax} />
                     </span>
                     <span>
                       <span className="sr-only">, nejníž </span>
                       <span aria-hidden="true">↓ </span>
-                      {formatDegrees(tempMin)}
+                      <Degrees value={tempMin} />
                     </span>
                   </p>
                 ) : null}
               </div>
             </div>
             <div className="mt-4 flex flex-col gap-3 sm:max-w-xl lg:mt-1">
-              {/* Room for two lines on a phone, so the page does not jump when the sentence comes. */}
-              <div className="flex min-h-13 flex-col gap-2.5 sm:min-h-6">
+              <div className="flex min-h-6 flex-col gap-2.5">
+                {!isKnown && isWaiting ? <span aria-hidden="true" className="my-1.5 h-3 w-3/4 rounded-full bg-current/8" /> : null}
                 {warnings}
                 {outlook ? <RainLine outlook={outlook} /> : null}
                 <QuietLines lines={quietLines} />

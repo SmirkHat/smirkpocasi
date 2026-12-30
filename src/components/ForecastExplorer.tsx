@@ -363,9 +363,9 @@ function dailyCalculationCopy(day: ForecastDay, tab: TabId) {
 /** Written when somebody opens it: formatting a number for it at module scope held the first weather up by 100 ms on a phone. */
 function calculationExplanation(tab: TabId) {
   const texts: Record<TabId, string> = {
-    temp: `Hodinový bod je robustní vážený průměr: vzdálené hodnoty se přitáhnou k ostatním, takže jeden model výsledek neodtáhne. V nejbližších hodinách se přičte slábnoucí rozdíl mezi tím, co právě měří stanice, a tím, co pro tuto chvíli čekaly modely. Při alespoň 4 vstupech se odlehlé teploty vyřadí s minimální tolerancí ${ROBUST_FIELD.temperature.tolerance} °C.`,
-    precip: `Srážky i pravděpodobnost jsou vážené průměry. Při alespoň 4 vstupech se vyřadí jen odlehlé hodnoty, s minimální tolerancí ${ROBUST_FIELD.precipitation.tolerance} mm, respektive ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Hodina, na kterou po zprůměrování zbude méně než ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)}, platí za suchou. Pravděpodobnost se nakonec sníží, protože zdroje slibují déšť častěji, než přijde: z hodin, kterým daly 50 %, jich ve skutečnosti pršelo asi 30 %.`,
-    wind: `Rychlost je robustní vážený průměr s minimální tolerancí filtru ${ROBUST_FIELD.windSpeed.tolerance} km/h. Směr je kruhový průměr vážený rychlostí větru, takže slabý vítr ho skoro neovlivní.`,
+    temp: `Teploty modelů vážíme podle zdroje. Od čtyř hodnot vyřazujeme odlehlé teploty s tolerancí nejméně ${ROBUST_FIELD.temperature.tolerance} °C. Pro nejbližší hodiny průměr upravujeme podle měření stanic. Vliv měření postupně klesá.`,
+    precip: `Množství srážek i jejich pravděpodobnost počítáme váženým průměrem. Od čtyř hodnot vyřazujeme odlehlé údaje s tolerancí nejméně ${ROBUST_FIELD.precipitation.tolerance} mm a ${ROBUST_FIELD.precipitationProbability.tolerance} procentních bodů. Pod ${formatPrecipitation(ROBUST_FIELD.precipitation.floor)} počítáme hodinu jako suchou. Pravděpodobnost upravujeme podle měření. Při předpovědi 50 % pršelo asi ve 30 % hodin.`,
+    wind: `Rychlost větru počítáme váženým průměrem. Filtr odlehlých hodnot má toleranci nejméně ${ROBUST_FIELD.windSpeed.tolerance} km/h. Při výpočtu směru má silnější vítr větší váhu.`,
   };
   return texts[tab];
 }

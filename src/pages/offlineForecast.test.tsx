@@ -75,7 +75,7 @@ it('shows the forecast for this moment without a connection, not what was measur
   expect(html).toMatch(/">Teď <\/span>13°/)
   expect(html).toContain('Předpověď z 10:05')
   expect(html).toContain('Podrobnosti z 10:05')
-  for (const old of ['33°', '32°', 'pocitově', 'Silný vítr', 'Prší', 'naměřeno', 'Právě teď podrobně']) expect(html).not.toContain(old)
+  for (const old of ['33°', '32°', 'pocitově', 'Silný vítr', 'Prší', 'naměřeno', 'Aktuální podmínky']) expect(html).not.toContain(old)
   expect(html).toContain('Náledí')
 })
 
@@ -83,14 +83,14 @@ it('leaves an answer from the last minutes as it is when the connection drops', 
   const html = pageAfterFailure(4 * 60_000)
   expect(html).toMatch(/">Teď <\/span>33°/)
   expect(html).not.toContain('Předpověď z')
-  expect(html).toContain('Právě teď podrobně')
+  expect(html).toContain('Aktuální podmínky')
 })
 
 it('bridges the wait for a new answer with the same forecast, and says so', () => {
   const at = NOW - 145 * 60_000
   const html = page(answeredWith(withClientMeta({ ...saved, updatedAt: new Date(at).toISOString() }, undefined, at), 'older'))
   expect(html).toMatch(/">Teď <\/span>13°/)
-  expect(html).toContain('Předpověď z 10:05, načítá se novější')
+  expect(html).toContain('Předpověď z 10:05 · aktualizuji…')
   // The details are the measurements of back then. Their places wait empty.
   for (const old of ['33°', '77 km/h', 'Prší', 'nepodařilo']) expect(html).not.toContain(old)
 })

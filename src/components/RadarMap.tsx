@@ -266,7 +266,7 @@ export default function RadarMap({ location, fullscreen = false }: {
             {player}
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
           <RadarCredits source={source} className="contents" />
           <RangeLegend source={source} />
           <RadarLegend source={source} snow={progress.snow} className="contents" />

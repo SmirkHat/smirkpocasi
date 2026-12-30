@@ -67,11 +67,11 @@ function DegreeBar({ day, scale, current }: { day: DayOutlook; scale: Scale; cur
   return (
     <>
       {/* In a wide week one degree is narrower than the bar is high, so the least it gets is a dot. */}
-      <span className="flex h-full min-w-1.5 overflow-hidden rounded-full" style={{ marginLeft: share(min - scale.from), width: share(cells.length) }}>
+      <span className="flex h-full min-w-1.5 overflow-hidden rounded-full transition-[margin-left,width] duration-(--t-slow) ease-(--ease-out)" style={{ marginLeft: share(min - scale.from), width: share(cells.length) }}>
         {cells.map((degrees) => <span key={degrees} className="flex-1" style={{ backgroundColor: temperatureColor(degrees) }} />)}
       </span>
       {currentCell >= 0 && cells.length >= MIN_DEGREES_FOR_DOT ? (
-        <span className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground" style={{ left: share(min - scale.from + currentCell + 0.5) }} />
+        <span className="absolute top-1/2 size-3 -translate-1/2 rounded-full border-2 border-card bg-foreground transition-[left] duration-(--t-slow) ease-(--ease-out)" style={{ left: share(min - scale.from + currentCell + 0.5) }} />
       ) : null}
     </>
   );

@@ -36,7 +36,7 @@ function Signature() {
         <a className="font-medium text-foreground underline underline-offset-4" href="https://smirkhat.org" rel="noreferrer" target="_blank">
           SmirkHat.org
         </a>
-        . Za počasí nemůžeme.
+        .
       </span>
     </p>
   )

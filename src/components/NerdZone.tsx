@@ -538,8 +538,8 @@ export default function NerdZone({
         <div id={panelId} className="motion-panel">
           <div className={cn('grid gap-x-12 gap-y-4 border-t border-border py-4 sm:grid-cols-[1fr_auto]', EDGE_CLASS)}>
             <p className="max-w-prose text-sm text-pretty text-muted-foreground">
-              Všechny předpovědi v jedné, teď upřesněné měřením okolních stanic.
-              {offline ? ' Zobrazena jsou uložená data.' : ''}
+              Předpovědi modelů porovnáváme s měřením okolních stanic.
+              {offline ? ' Teď vidíš uložená data.' : ''}
             </p>
             <DataStamps updatedAt={updatedAt} clientMeta={clientMeta} />
           </div>
@@ -554,16 +554,16 @@ export default function NerdZone({
           {onShowFieldSourcesChange || onShowHourlyCalculationsChange ? (
             <div className={cn(CELLS_CLASS, onShowFieldSourcesChange && onShowHourlyCalculationsChange && 'sm:grid-cols-2')}>
               {onShowFieldSourcesChange ? (
-                <SettingRow label="Zdroje u hodnot" description="Kdo za číslem stojí a co říká." checked={showFieldSources} onChange={onShowFieldSourcesChange} />
+                <SettingRow label="Zdroje u hodnot" description="U každé hodnoty zobrazit zdroje a jejich měření nebo odhady." checked={showFieldSources} onChange={onShowFieldSourcesChange} />
               ) : null}
               {onShowHourlyCalculationsChange ? (
-                <SettingRow label="Výpočty v grafu" description="Z čeho se skládá každá hodina." checked={showHourlyCalculations} onChange={onShowHourlyCalculationsChange} />
+                <SettingRow label="Výpočty v grafu" description="U každé hodiny ukázat, jak jsme předpověď spočítali." checked={showHourlyCalculations} onChange={onShowHourlyCalculationsChange} />
               ) : null}
             </div>
           ) : null}
           {fieldSourcesError ? (
             <p className={cn('border-t border-border bg-warning/12 py-3 text-sm text-warning-foreground', EDGE_CLASS)} role="status">
-              Výpočty u hodin v grafu se nepodařilo načíst. {fieldSourcesError}
+              Výpočty se nepodařilo načíst. {fieldSourcesError}
             </p>
           ) : null}
 

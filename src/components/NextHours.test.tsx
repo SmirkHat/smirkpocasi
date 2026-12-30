@@ -27,6 +27,12 @@ function labelled(markup: string) {
 }
 
 describe('the strip of the next hours', () => {
+  it('reads the day, condition, precipitation and wind together for a keyboard selection', () => {
+    expect(strip(null)).toContain('aria-valuetext="Dnes 8:00, 15°, Zataženo, srážky 3 %, vítr 5 km/h"')
+    expect(strip(0)).toContain('2,0 mm (80 %), vítr 5 km/h')
+    expect(strip(null, () => null)).toContain('aria-valuetext="Dnes 8:00, zatím bez předpovědi"')
+  })
+
   it('labels the wettest hour at every width', () => {
     for (let index = 1; index < 23; index += 1) {
       const { phone, tablet } = labelled(strip(index))

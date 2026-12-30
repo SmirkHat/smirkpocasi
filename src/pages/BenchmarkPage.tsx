@@ -255,7 +255,7 @@ function NoChart({ children }: { children: ReactNode }) {
 }
 
 function TooFewPoints() {
-  return <NoChart>Na křivku je zatím málo dat. Přibude s&nbsp;dalšími snímky.</NoChart>
+  return <NoChart>Pro graf zatím nemáme dost měření.</NoChart>
 }
 
 function measuredText(report: TargetReport) {
@@ -452,7 +452,7 @@ export default function BenchmarkPage() {
         />
       ) : null}
 
-      {!data && loading ? <p className="min-h-96 text-sm text-muted-foreground">Načítá se srovnání předpovědí se skutečností…</p> : null}
+      {!data && loading ? <p className="min-h-96 text-sm text-muted-foreground">Načítám srovnání…</p> : null}
 
       {report ? (
         <div className={cn('flex flex-col gap-4 transition-opacity duration-(--t-base) ease-(--ease-out)', loading && 'opacity-60')}>
@@ -525,7 +525,7 @@ export default function BenchmarkPage() {
                 <CardPanel>
                   {table(report.sources.filter((source) => !fewData.includes(source)))}
                   {fewData.length ? (
-                    <Disclosure className="mt-2" title={`Zdroje, o\u00a0kterých je zatím málo dat (${fewData.length})`}>{table(fewData)}</Disclosure>
+                    <Disclosure className="mt-2" title={`Zdroje s malým počtem měření (${fewData.length})`}>{table(fewData)}</Disclosure>
                   ) : null}
                   {report.unavailable.length ? (
                     <p className="mt-3 text-xs text-pretty text-muted-foreground">Bez dat, zdroj neodpověděl: {report.unavailable.join(', ')}.</p>

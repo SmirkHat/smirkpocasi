@@ -27,3 +27,9 @@ describe('the hero', () => {
     expect(page).not.toContain('Jasno')
   })
 })
+
+it('offers a refresh with the time of the displayed data', () => {
+  expect(hero({ update: { time: '8:24', failed: false } })).toContain('aria-label="Obnovit počasí. Data z 8:24"')
+  expect(hero({ update: { time: '8:24', failed: true } })).toContain('Zkusit znovu')
+  expect(hero({ isWaiting: true })).not.toContain('data-refresh')
+})

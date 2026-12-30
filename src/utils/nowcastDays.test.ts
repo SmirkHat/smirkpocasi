@@ -104,7 +104,7 @@ describe('applyNowcast', () => {
     const { outlook } = page(models, nowcast([5, 5, 5, 5, 5, 5, 27, 5, 5, 5, 5, 5], 0.6))
     expect(outlook.unsure).toBe(false)
     expect(outlook.text).toMatch(/^V příštích dvou hodinách může začít pršet\. /)
-    expect(outlook.text).toContain('slabý déšť')
+    expect(outlook.text).toContain('Slabý déšť')
     expect(outlook.text).toContain('14:00 do 16:00')
     expect(outlook.text).toContain('asi 4 mm')
   })
