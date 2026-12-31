@@ -575,7 +575,7 @@ export default function NerdZone({
           <section aria-label="Zdroje počasí">
             <GroupHeader title="Zdroje počasí" aside={rows.length} />
             <p className={cn('border-t border-border py-3 text-xs text-pretty text-muted-foreground', EDGE_CLASS)}>
-                            <Link to="/benchmark" className="font-medium text-foreground underline underline-offset-2">
+              <Link to="/benchmark" className="font-medium text-foreground underline underline-offset-2">
                 Přesnost zdrojů proti stanicím ČHMÚ
               </Link>
             </p>
@@ -583,6 +583,8 @@ export default function NerdZone({
             <p className={cn('border-t border-border py-4 text-xs text-pretty text-muted-foreground', EDGE_CLASS)}>
               Obvyklé teploty: normály ČHMÚ 1991–2020, přepočtené na výšku místa ({CC_BY}).
               Slovní předpověď: zkrácený výňatek z ČHMÚ ({CC_BY}).
+              {' '}Modely přes Open-Meteo zahrnují data © Deutscher Wetterdienst a © European Centre for Medium-Range Weather Forecasts (ECMWF).
+              {' '}Ikony pocházejí z webů jednotlivých zdrojů.
             </p>
           </section>
         </div>

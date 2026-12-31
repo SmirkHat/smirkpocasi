@@ -20,7 +20,7 @@ export function WrittenWords({ words }: { words: WrittenForecast[] }) {
         return (
           <details key={key} className="group">
             <summary className="press-row flex min-h-12 list-none items-center gap-2.5 py-2 text-sm hover:no-underline [&::-webkit-details-marker]:hidden">
-              <SourceFavicon sourceId="chmi" name="ČHMÚ" url="https://www.chmi.cz/" className="size-5" />
+              <SourceFavicon sourceId="chmi" name="ČHMÚ" url="https://www.chmi.cz/" className="size-5" decorative />
               <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">
                 <span className="font-medium">ČHMÚ {place}</span>
                 <time dateTime={issuedAt} className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">

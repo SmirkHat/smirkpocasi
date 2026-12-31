@@ -30,35 +30,58 @@ function sourceHost(url?: string | null) {
   }
 }
 
-export function SourceFavicon({ sourceId, url, name, className }: { sourceId?: string; url?: string | null; name?: string; className: string }) {
+export function SourceFavicon({ sourceId, url, name, className, decorative = false }: {
+  sourceId?: string
+  url?: string | null
+  name?: string
+  className: string
+  decorative?: boolean
+}) {
   const publisher = sourcePublisher(sourceId)
-  if (publisher) {
-    return (
-      <span aria-hidden="true" data-publisher={publisher} className={cn('inline-grid shrink-0 overflow-hidden rounded-full', className)}>
-        {sourceMarks[publisher]}
-      </span>
-    )
-  }
-  const host = sourceHost(url)
-  const initial = (name || host?.replace(/^www\./, ''))?.charAt(0).toLocaleUpperCase('cs')
-  return (
-    <span aria-hidden="true" className={cn('relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-slate-200 text-[10px] leading-none font-semibold text-slate-700', className)}>
-      {initial}
-      {host ? (
+  const mark = publisher && sourceMarks[publisher]
+  const host = mark ? null : sourceHost(url)
+  const src = mark?.icon ?? (host ? `https://icons.duckduckgo.com/ip3/${host}.ico` : null)
+  const initial = (mark?.name || name || host?.replace(/^www\./, ''))?.charAt(0).toLocaleUpperCase('cs')
+  const icon = (
+    <span
+      aria-hidden="true"
+      data-publisher={publisher}
+      data-initial={initial}
+      className={cn(
+        'relative grid shrink-0 place-items-center overflow-hidden rounded-full bg-slate-200 text-[10px] leading-none font-semibold text-slate-700 before:content-[attr(data-initial)]',
+        className,
+      )}
+    >
+      {src ? (
         <img
-          key={host}
-          src={`https://icons.duckduckgo.com/ip3/${host}.ico`}
+          key={src}
+          src={src}
           alt=""
-          width={16}
-          height={16}
+          width={20}
+          height={20}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 size-full bg-white object-contain opacity-0 transition-opacity duration-(--t-base)"
-          onLoad={(event) => { event.currentTarget.style.opacity = '1' }}
+          className={cn('absolute inset-0 size-full object-contain', mark?.fit ?? 'bg-white opacity-0 transition-opacity duration-(--t-base)')}
+          onLoad={mark ? undefined : (event) => { event.currentTarget.style.opacity = '1' }}
+          onError={(event) => { event.currentTarget.hidden = true }}
         />
       ) : null}
     </span>
+  )
+  if (!mark || decorative) return icon
+  return (
+    <a
+      href={mark.url}
+      aria-label={`Web ${mark.name}`}
+      title={mark.name}
+      rel="noreferrer"
+      target="_blank"
+      onClick={(event) => event.stopPropagation()}
+      className="relative inline-flex shrink-0 rounded-full outline-none after:absolute after:-inset-1 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {icon}
+    </a>
   )
 }
 
@@ -70,7 +93,10 @@ export function sourceCount(count: number) {
 export function iconEntries(sources: FieldSourceEntry[]) {
   const unique = new Map<string, FieldSourceEntry>()
   for (const entry of sources) {
-    unique.set(sourcePublisher(entry.id) ?? sourceHost(entry.url) ?? entry.id, entry)
+    const publisher = sourcePublisher(entry.id)
+    // These icons identify links to the publisher. A popover button cannot contain a link.
+    if (publisher === 'ecmwf' || publisher === 'noaa' || publisher === 'geosphere') continue
+    unique.set(publisher ?? sourceHost(entry.url) ?? entry.id, entry)
     if (unique.size === SHOWN_ICONS) break
   }
   return [...unique.values()]
@@ -130,10 +156,11 @@ export function FieldSources({
         )}
         style={{ anchorName: anchor } as CSSProperties}
       >
-        <span className="flex -space-x-1.5" aria-hidden="true">
+        <span className="flex -space-x-1.5 empty:hidden" aria-hidden="true">
           {iconEntries(sources).map((entry) => (
             <SourceFavicon
               key={entry.id}
+              decorative
               sourceId={entry.id}
               url={entry.url}
               name={entry.name}

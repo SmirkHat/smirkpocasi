@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { PROVIDERS } from '../config/providers'
 import { FieldSources, SourceFavicon, byValue, iconEntries, sourceCount } from './FieldSources'
-import { sourcePublisher } from './sourceMarks'
+import { sourceMarks, sourcePublisher } from './sourceMarks'
 
 const model = (id: string, value: number | null, url = 'https://open-meteo.com/') => ({ id, name: id, value, url })
 
@@ -24,18 +25,33 @@ describe('sources of a value', () => {
     expect(models.length).toBeGreaterThan(15)
     for (const { id, name } of models) {
       const html = renderToStaticMarkup(<SourceFavicon sourceId={id} name={name} className="size-5" />)
-      expect(html, id).toContain('<svg')
-      expect(html).not.toContain('<img')
+      expect(html, id).toContain('<img')
+      expect(html, id).not.toMatch(/<svg|open-meteo|duckduckgo/i)
     }
     expect(['aicon', 'claef', 'icon_eu_eps_mean', 'dmi_harmonie', 'icon_seamless', 'icon_d2', 'arpege', 'ecmwf_aifs'].map(sourcePublisher))
       .toEqual(['dwd', 'geosphere', 'dwd', 'dmi', 'dwd', 'dwd', 'meteofrance', 'ecmwf'])
   })
 
+  it('uses publisher website icons and links them to the publisher', () => {
+    for (const [id, mark] of Object.entries(sourceMarks)) {
+      const html = renderToStaticMarkup(<SourceFavicon sourceId={id} className="size-5" />)
+      expect(html).toContain(`href="${mark.url}"`)
+      expect(html).toContain(`src="${mark.icon}"`)
+      if (mark.icon.startsWith('https://')) {
+        expect(new URL(mark.icon).origin).toBe(new URL(mark.url).origin)
+      } else {
+        const bytes = readFileSync(new URL(`../../public${mark.icon}`, import.meta.url))
+        expect(bytes.subarray(0, 4).toString('hex'), id).toBe(mark.icon.endsWith('.ico') ? '00000100' : '89504e47')
+      }
+    }
+  })
+
   it('groups models by agency and keeps every contribution in the count', () => {
-    const sources = ['aladin', 'chmi-P1PRUZ01', 'icon_d2', 'aicon', 'ecmwf_ifs', 'claef'].map((id) => model(id, 5))
+    const sources = ['aladin', 'chmi-P1PRUZ01', 'icon_d2', 'aicon', 'ecmwf_ifs', 'claef', 'dmi_harmonie'].map((id) => model(id, 5))
     const html = renderToStaticMarkup(<FieldSources label="Teplota" sources={sources} />)
-    expect(html.match(/data-publisher="[^"]+"/g)).toEqual(['data-publisher="chmi"', 'data-publisher="dwd"', 'data-publisher="ecmwf"'])
-    expect(html).toContain('6 zdrojů')
+    expect(html.match(/data-publisher="[^"]+"/g)).toEqual(['data-publisher="chmi"', 'data-publisher="dwd"', 'data-publisher="dmi"'])
+    expect(html).not.toContain('<a ')
+    expect(html).toContain('7 zdrojů')
     expect(html).not.toContain('open-meteo.com')
   })
 
@@ -59,7 +75,8 @@ describe('sources of a value', () => {
   it('keeps a decorative initial without a usable URL and a named way to close the dialog', () => {
     const html = renderToStaticMarkup(<FieldSources label="Tlak" sources={[model('ČHMÚ', 1, 'invalid')]} />)
     expect(html).not.toContain('<img')
-    expect(html).toContain('>Č</span>')
+    expect(html).toContain('data-initial="Č"')
+    expect(html).not.toContain('>Č</span>')
     expect(html).toContain('aria-label="Tlak: 1 zdroj"')
     expect(html).toContain('aria-label="Zavřít zdroje"')
     expect(html).toMatch(/popoverTargetAction="hide"/i)
