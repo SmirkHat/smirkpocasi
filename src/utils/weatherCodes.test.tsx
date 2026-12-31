@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { getWeatherInfo, isCalmWeather } from './weatherCodes'
 
 const CODES = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99]
-const SUN = '#ffac33'
+const SUN = '#ffe14d'
 const MOON = '#f7dc93'
 const draw = (code: number | null, night = false) => renderToStaticMarkup(createElement(getWeatherInfo(code, { night }).Icon))
 
@@ -33,12 +33,24 @@ describe('weather icons', () => {
 })
 
 describe('the smirk', () => {
-  const FACE = '#292f33'
+  const FACE = 'href="/logo.svg#smirk"'
   const face = (code: number) => renderToStaticMarkup(createElement(getWeatherInfo(code).Icon, { face: true }))
 
   it('appears only when asked for', () => {
     expect(face(3)).toContain(FACE)
     for (const code of CODES) expect(draw(code), `${code}`).not.toContain(FACE)
+  })
+
+  it('uses the logo artwork in the forecast, with a serious expression in dangerous weather', () => {
+    for (const code of CODES) {
+      for (const night of [true, false]) {
+        const { Icon } = getWeatherInfo(code, { night })
+        const html = renderToStaticMarkup(createElement(Icon, { face: isCalmWeather(code) || 'serious' }))
+        expect(html).toContain('stroke="#292f33"')
+        expect(html.includes(FACE)).toBe(isCalmWeather(code))
+        expect(html.includes('href="/logo.svg#smirk-eyes"')).toBe(!isCalmWeather(code))
+      }
+    }
   })
 
   it('has no place in ice, downpours, heavy snow, storms or weather nobody knows', () => {

@@ -12,8 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BenchmarkRouteImport } from './routes/benchmark'
 import { Route as HydroRouteImport } from './routes/hydro'
+import { Route as OvzdusiRouteImport } from './routes/ovzdusi'
 import { Route as RadarRouteImport } from './routes/radar'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as ApiAirQualityRouteImport } from './routes/api/air-quality'
 import { Route as ApiBenchmarkRouteImport } from './routes/api/benchmark'
 import { Route as ApiChmiRadarRouteImport } from './routes/api/chmi-radar'
 import { Route as ApiGeoRouteImport } from './routes/api/geo'
@@ -27,6 +29,7 @@ import { Route as ApiMarineRouteImport } from './routes/api/marine'
 import { Route as ApiMeteostatRouteImport } from './routes/api/meteostat'
 import { Route as ApiPlaceImageRouteImport } from './routes/api/place-image'
 import { Route as ApiRainviewerRouteImport } from './routes/api/rainviewer'
+import { Route as ApiWaqiTileRouteImport } from './routes/api/waqi-tile'
 import { Route as ApiHomeStreamRouteImport } from './routes/api/home.stream'
 
 const IndexRoute = IndexRouteImport.update({
@@ -44,6 +47,11 @@ const HydroRoute = HydroRouteImport.update({
   path: '/hydro',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OvzdusiRoute = OvzdusiRouteImport.update({
+  id: '/ovzdusi',
+  path: '/ovzdusi',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RadarRoute = RadarRouteImport.update({
   id: '/radar',
   path: '/radar',
@@ -52,6 +60,11 @@ const RadarRoute = RadarRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAirQualityRoute = ApiAirQualityRouteImport.update({
+  id: '/api/air-quality',
+  path: '/api/air-quality',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiBenchmarkRoute = ApiBenchmarkRouteImport.update({
@@ -119,6 +132,11 @@ const ApiRainviewerRoute = ApiRainviewerRouteImport.update({
   path: '/api/rainviewer',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiWaqiTileRoute = ApiWaqiTileRouteImport.update({
+  id: '/api/waqi-tile',
+  path: '/api/waqi-tile',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiHomeStreamRoute = ApiHomeStreamRouteImport.update({
   id: '/stream',
   path: '/stream',
@@ -129,8 +147,10 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
   '/hydro': typeof HydroRoute
+  '/ovzdusi': typeof OvzdusiRoute
   '/radar': typeof RadarRoute
   '/settings': typeof SettingsRoute
+  '/api/air-quality': typeof ApiAirQualityRoute
   '/api/benchmark': typeof ApiBenchmarkRoute
   '/api/chmi-radar': typeof ApiChmiRadarRoute
   '/api/geo': typeof ApiGeoRoute
@@ -144,14 +164,17 @@ export interface FileRoutesByFullPath {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
   '/hydro': typeof HydroRoute
+  '/ovzdusi': typeof OvzdusiRoute
   '/radar': typeof RadarRoute
   '/settings': typeof SettingsRoute
+  '/api/air-quality': typeof ApiAirQualityRoute
   '/api/benchmark': typeof ApiBenchmarkRoute
   '/api/chmi-radar': typeof ApiChmiRadarRoute
   '/api/geo': typeof ApiGeoRoute
@@ -165,6 +188,7 @@ export interface FileRoutesByTo {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRoutesById {
@@ -172,8 +196,10 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/benchmark': typeof BenchmarkRoute
   '/hydro': typeof HydroRoute
+  '/ovzdusi': typeof OvzdusiRoute
   '/radar': typeof RadarRoute
   '/settings': typeof SettingsRoute
+  '/api/air-quality': typeof ApiAirQualityRoute
   '/api/benchmark': typeof ApiBenchmarkRoute
   '/api/chmi-radar': typeof ApiChmiRadarRoute
   '/api/geo': typeof ApiGeoRoute
@@ -187,6 +213,7 @@ export interface FileRoutesById {
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
 export interface FileRouteTypes {
@@ -195,8 +222,10 @@ export interface FileRouteTypes {
     | '/'
     | '/benchmark'
     | '/hydro'
+    | '/ovzdusi'
     | '/radar'
     | '/settings'
+    | '/api/air-quality'
     | '/api/benchmark'
     | '/api/chmi-radar'
     | '/api/geo'
@@ -210,14 +239,17 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/waqi-tile'
     | '/api/home/stream'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/benchmark'
     | '/hydro'
+    | '/ovzdusi'
     | '/radar'
     | '/settings'
+    | '/api/air-quality'
     | '/api/benchmark'
     | '/api/chmi-radar'
     | '/api/geo'
@@ -231,14 +263,17 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/waqi-tile'
     | '/api/home/stream'
   id:
     | '__root__'
     | '/'
     | '/benchmark'
     | '/hydro'
+    | '/ovzdusi'
     | '/radar'
     | '/settings'
+    | '/api/air-quality'
     | '/api/benchmark'
     | '/api/chmi-radar'
     | '/api/geo'
@@ -252,6 +287,7 @@ export interface FileRouteTypes {
     | '/api/meteostat'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/waqi-tile'
     | '/api/home/stream'
   fileRoutesById: FileRoutesById
 }
@@ -259,8 +295,10 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BenchmarkRoute: typeof BenchmarkRoute
   HydroRoute: typeof HydroRoute
+  OvzdusiRoute: typeof OvzdusiRoute
   RadarRoute: typeof RadarRoute
   SettingsRoute: typeof SettingsRoute
+  ApiAirQualityRoute: typeof ApiAirQualityRoute
   ApiBenchmarkRoute: typeof ApiBenchmarkRoute
   ApiChmiRadarRoute: typeof ApiChmiRadarRoute
   ApiGeoRoute: typeof ApiGeoRoute
@@ -274,6 +312,7 @@ export interface RootRouteChildren {
   ApiMeteostatRoute: typeof ApiMeteostatRoute
   ApiPlaceImageRoute: typeof ApiPlaceImageRoute
   ApiRainviewerRoute: typeof ApiRainviewerRoute
+  ApiWaqiTileRoute: typeof ApiWaqiTileRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -299,6 +338,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HydroRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/ovzdusi': {
+      id: '/ovzdusi'
+      path: '/ovzdusi'
+      fullPath: '/ovzdusi'
+      preLoaderRoute: typeof OvzdusiRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/radar': {
       id: '/radar'
       path: '/radar'
@@ -311,6 +357,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/air-quality': {
+      id: '/api/air-quality'
+      path: '/api/air-quality'
+      fullPath: '/api/air-quality'
+      preLoaderRoute: typeof ApiAirQualityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/benchmark': {
@@ -404,6 +457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRainviewerRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/waqi-tile': {
+      id: '/api/waqi-tile'
+      path: '/api/waqi-tile'
+      fullPath: '/api/waqi-tile'
+      preLoaderRoute: typeof ApiWaqiTileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/home/stream': {
       id: '/api/home/stream'
       path: '/stream'
@@ -429,8 +489,10 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BenchmarkRoute: BenchmarkRoute,
   HydroRoute: HydroRoute,
+  OvzdusiRoute: OvzdusiRoute,
   RadarRoute: RadarRoute,
   SettingsRoute: SettingsRoute,
+  ApiAirQualityRoute: ApiAirQualityRoute,
   ApiBenchmarkRoute: ApiBenchmarkRoute,
   ApiChmiRadarRoute: ApiChmiRadarRoute,
   ApiGeoRoute: ApiGeoRoute,
@@ -444,17 +506,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMeteostatRoute: ApiMeteostatRoute,
   ApiPlaceImageRoute: ApiPlaceImageRoute,
   ApiRainviewerRoute: ApiRainviewerRoute,
+  ApiWaqiTileRoute: ApiWaqiTileRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

@@ -30,7 +30,7 @@ import {
 import type { Highlight } from '../utils/benchmarkFormat'
 import { benchmarkSummary, hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
 import { formatDateTime, formatFullDate } from '../utils/formatters'
-import { DEFAULT_TIME_ZONE, pragueDayKey } from '../utils/hourlyForecast'
+import { DEFAULT_TIME_ZONE, WET_HOUR_MM, pragueDayKey } from '../utils/hourlyForecast'
 import { keepTogether } from '../utils/typography'
 import { parsePragueTime } from '../utils/weatherMath'
 
@@ -420,6 +420,7 @@ export default function BenchmarkPage() {
   const shown = highlights ?? []
   const meta = FIELD_META[field]
   const summary = report ? benchmarkSummary(report, field, group) : null
+  const probability = report?.probability?.find((score) => score.id === group)
   const fewData = (report?.sources ?? []).filter((source) => source.groups[group].n > 0 && !hasEnoughData(source, group))
   const table = (sources: BenchmarkSource[]) => (
     <WideTable>
@@ -501,6 +502,30 @@ export default function BenchmarkPage() {
             <ArchiveConsensusNote />
           )}
 
+          {probability && dataset === 'live' && field === 'rain' ? (
+            <Card>
+              <CardHeader>
+                <CardTitle render={<h2 />}>Pravděpodobnost srážek za hodinu</CardTitle>
+                <CardDescription className="max-w-3xl text-pretty">
+                  Brierovo skóre je průměrná čtvercová chyba pravděpodobnosti. Nula je nejlepší, jednička nejhorší.
+                  Obě předpovědi hodnotíme ve stejných hodinách a&nbsp;se stejným předstihem, jen při teplotě nad 2&nbsp;°C.
+                  Měření poskytují stanice ČHMÚ v&nbsp;Praze-Ruzyni a&nbsp;Brně-Tuřanech.
+                </CardDescription>
+              </CardHeader>
+              <CardPanel>
+                <dl className="flex flex-wrap gap-x-8 gap-y-2 tabular-nums">
+                  <div><dt>Foreca</dt><dd className="text-xl font-medium">{formatNumber(probability.foreca, 4)}</dd></div>
+                  <div><dt>Konsenzus SmirkPočasí</dt><dd className="text-xl font-medium">{formatNumber(probability.consensus, 4)}</dd></div>
+                </dl>
+                <p className="mt-3 text-sm text-muted-foreground">
+                  Z&nbsp;{formatCount(probability.n)} porovnání připadá {formatCount(probability.wet)} na hodiny, kdy spadlo
+                  alespoň {formatNumber(WET_HOUR_MM, 1)}&nbsp;mm srážek. Foreca do konsenzu nevstupuje.
+                </p>
+                <a className="mt-2 inline-block text-sm font-medium underline" href="https://www.foreca.com/">Powered by Foreca</a>
+              </CardPanel>
+            </Card>
+          ) : null}
+
           {report.sources.length === 0 ? (
             <EmptyNote
               title="Zatím není s&nbsp;čím porovnávat"
@@ -565,6 +590,13 @@ export default function BenchmarkPage() {
 
           <StatusLine report={report} dataset={dataset} />
           <Methodology />
+
+          {report.sources.some(({ id }) => id === 'meteofrance_point') ? (
+            <p className="text-sm">Zdroj bodové předpovědi: <a className="underline" href="https://meteofrance.com/">Météo-France</a>.</p>
+          ) : null}
+          {report.sources.some(({ id }) => id === 'meteopress_point') ? (
+            <p className="text-sm">Zdroj bodové předpovědi: <a className="underline" href="https://www.meteopress.cz/">Meteopress</a>.</p>
+          ) : null}
 
           <p className="max-w-3xl text-xs leading-relaxed text-pretty text-muted-foreground">
             Měření: ČHMÚ (opendata.chmi.cz) a&nbsp;SHMÚ Open Data (CC BY 4.0, opendata.shmu.sk). Předpověď MOSMIX: Deutscher Wetterdienst (CC BY 4.0, opendata.dwd.de), ansámbl C-LAEF: GeoSphere Austria (CC BY 4.0, data.hub.geosphere.at). Do předpovědi na webu zatím nevstupují. Jednotlivý běh C-LAEF, v&nbsp;tabulce „GeoSphere C-LAEF“, v&nbsp;ní už je. Archiv: Open-Meteo Previous Runs (CC BY 4.0). Výsledky platí jen pro tyto stanice a&nbsp;období.

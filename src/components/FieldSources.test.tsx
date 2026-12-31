@@ -1,6 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import { FieldSources, byValue, iconEntries, sourceCount } from './FieldSources'
+import { PROVIDERS } from '../config/providers'
+import { FieldSources, SourceFavicon, byValue, iconEntries, sourceCount } from './FieldSources'
+import { sourcePublisher } from './sourceMarks'
 
 const model = (id: string, value: number | null, url = 'https://open-meteo.com/') => ({ id, name: id, value, url })
 
@@ -15,6 +17,26 @@ describe('sources of a value', () => {
 
   it('shows nothing for a value without sources', () => {
     expect(renderToStaticMarkup(<FieldSources label="Tlak" sources={[]} />)).toBe('')
+  })
+
+  it('identifies every Open-Meteo model by its publisher even when its URL is missing', () => {
+    const models = PROVIDERS.filter((provider) => provider.endpoint || provider.model)
+    expect(models.length).toBeGreaterThan(15)
+    for (const { id, name } of models) {
+      const html = renderToStaticMarkup(<SourceFavicon sourceId={id} name={name} className="size-5" />)
+      expect(html, id).toContain('<svg')
+      expect(html).not.toContain('<img')
+    }
+    expect(['aicon', 'claef', 'icon_eu_eps_mean', 'dmi_harmonie', 'icon_seamless', 'icon_d2', 'arpege', 'ecmwf_aifs'].map(sourcePublisher))
+      .toEqual(['dwd', 'geosphere', 'dwd', 'dmi', 'dwd', 'dwd', 'meteofrance', 'ecmwf'])
+  })
+
+  it('groups models by agency and keeps every contribution in the count', () => {
+    const sources = ['aladin', 'chmi-P1PRUZ01', 'icon_d2', 'aicon', 'ecmwf_ifs', 'claef'].map((id) => model(id, 5))
+    const html = renderToStaticMarkup(<FieldSources label="Teplota" sources={sources} />)
+    expect(html.match(/data-publisher="[^"]+"/g)).toEqual(['data-publisher="chmi"', 'data-publisher="dwd"', 'data-publisher="ecmwf"'])
+    expect(html).toContain('6 zdrojů')
+    expect(html).not.toContain('open-meteo.com')
   })
 
   it('shows one icon of each website, three at most', () => {

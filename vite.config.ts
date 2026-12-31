@@ -68,7 +68,7 @@ export default defineConfig({
             // The pages render the same skeleton for everyone, so the app opens without waiting for the
             // server, and offline too. They link the files of the build and hold its styles and its first script.
             const revision = createHash('sha256').update(JSON.stringify(entries)).update(pageSourceHash()).digest('hex').slice(0, 16)
-            const pages = ['/', '/radar', '/hydro', '/benchmark'].map((url) => ({ url, revision, size: 0 }))
+            const pages = ['/', '/radar', '/hydro', '/ovzdusi', '/benchmark'].map((url) => ({ url, revision, size: 0 }))
             return { manifest: [...entries, ...pages], warnings: [] }
           },
         ],

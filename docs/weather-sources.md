@@ -101,6 +101,14 @@ Each row can be treated as a separate model source in the consensus engine, if t
 
 `/benchmark` measures these sources against ČHMÚ stations, see [benchmark.md](benchmark.md). For Czech locations, trust its numbers over the global table below once it has enough data.
 
+## Air quality and Slovak border
+
+- The [ČHMÚ ISKO feed](https://opendata.chmi.cz/air_quality/now/) supplies station locations, measured concentrations and Czech class codes 1A–3B on `/ovzdusi`. [ČHMÚ attribution](https://www.chmi.cz/vylou%C4%8Den%C3%AD-odpov%C4%9Bdnosti) applies. The [WAQI map](https://aqicn.org/faq/2015-09-18/map-web-service-real-time-air-quality-tile-api/) has its own US AQI scale and [usage conditions](https://aqicn.org/api/). No cross-scale conversions or extra votes for the same station.
+- Near the shared border, the page selects Slovak districts within 20 km of their Czech-facing boundary segments. The closest [SHMÚ gauge](https://arcgis.shmu.sk/arcgis/rest/services/public/SietZrazkomernychStanic/MapServer) within 30 km must have five consecutive [one-minute readings](https://opendata.shmu.sk/meteorology/precipitation/now/) ending within the last 20 minutes. [SHMÚ open data](https://opendata.shmu.sk/README.txt) and district boundaries from [CAP](https://opendata.shmu.sk/meteorology/weather/alerts/cap/) are credited in the UI.
+- The [Slovak MeteoAlarm feed](https://feeds.meteoalarm.org/feeds/meteoalarm-legacy-atom-slovakia) supplies SHMÚ warnings in force or starting within 48 hours. The page labels the Slovak district and keeps its warnings separate from Czech warnings.
+- [Today Weather](https://todayweather.co/) offers multiple upstream data sources. Counting the app as another model could double count an existing provider. In **Výpočty v grafu** the user can instead compare one named source to the consensus using the hours already in the bundle.
+- [Optional benchmark inputs](benchmark.md#optional-point-forecasts) include Foreca, Météo-France and Meteopress. The point forecast's independence from AROME and ARPEGE remains unverified.
+
 ## ForecastWatch benchmark references
 
 The ForecastWatch table from the Živě.cz article ranks global forecast providers by first-place finishes across high temperature, low temperature, precipitation probability, wind speed, and sky cover metrics. Lower rank is better.
@@ -148,7 +156,7 @@ The ForecastWatch table from the Živě.cz article ranks global forecast provide
 | IQAir | Air quality and weather | API key | Unknown | Candidate when AQI is in scope. |
 | AEMET | Spain weather | API key | Unknown | Not relevant for Czech coverage. |
 | KMA | Korea weather | API key | Unknown | Not relevant for Czech coverage. |
-| Foreca | Forecast | OAuth/paid | Unknown | Paid/enterprise; keep as reference only. |
+| Foreca | Forecast | Licensed server API | Server only | Optional [hourly probability benchmark](benchmark.md#hourly-precipitation-probability). |
 | Apple WeatherKit | Forecast and current weather | Requires Apple Developer account | Apple auth | Good quality but not open-source friendly for this project. |
 | AccuWeather | Forecast and MinuteCast | Very small free tier | Unknown | Strong temperature/wind ranks in the cited table; MinuteCast is interesting, but free tier is too constrained. |
 | Wetter | Forecast | Commercial/freemium unclear | Unknown | Excellent sky-cover rank in the cited table, weak temperature ranks. |

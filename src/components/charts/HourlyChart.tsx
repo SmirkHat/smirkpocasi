@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { IconArrowBigUpFilled } from '@/components/ui/icons';
 import { contiguousRuns, fixedTicks, monotonePath, niceTicks } from '../../utils/chartScale';
 
@@ -79,6 +79,7 @@ function FloatingTooltip({ x, plot, interactive, children }: {
       className="motion-fade absolute top-0 left-0 z-10"
       style={{ transform: `translate(${left}px, 0)`, pointerEvents: interactive ? 'auto' : 'none', visibility: width ? 'visible' : 'hidden' }}
       // A finger scrolls what is inside without picking another hour. A mouse passes through, or it would be caught here.
+      onPointerDown={(event) => event.stopPropagation()}
       onPointerMove={(event) => event.stopPropagation()}
     >
       {children}
@@ -106,6 +107,7 @@ export function HourlyChart({
   showValue,
   windFrom,
   nowIndex = -1,
+  reading,
   tooltip,
   interactiveTooltip = false,
 }: {
@@ -115,7 +117,7 @@ export function HourlyChart({
   margin: { top: number; right: number; left: number };
   labels: string[];
   /** Defaults to as many labels as fit. */
-  showLabel?: (index: number) => boolean;
+  showLabel?: (index: number, spacing: number) => boolean;
   values: Array<number | null>;
   /** Fixes the top of the axis; otherwise it ends at a round number above the data. */
   max?: number;
@@ -125,17 +127,20 @@ export function HourlyChart({
   mark: Mark;
   valueLabels?: string[];
   /** Defaults to every value if they fit side by side, or else those whose step is labelled. */
-  showValue?: (index: number) => boolean;
+  showValue?: (index: number, spacing: number) => boolean;
   /** Degrees the wind comes from, drawn as arrows above the labelled steps. */
   windFrom?: Array<number | null>;
   /** The step in progress, named on the axis; what lies before it is past and dimmed. */
   nowIndex?: number;
-  tooltip: (index: number) => ReactNode;
+  /** Show the day until the visitor picks an hour. */
+  reading?: (index: number | null) => { value: string; caption: string; detail?: string; source?: string };
+  tooltip?: (index: number) => ReactNode;
   interactiveTooltip?: boolean;
 }) {
   const [ref, width] = useWidth();
   const [pointed, setPointed] = useState<number | null>(null);
   const clipId = useId();
+  const slider = useRef<HTMLInputElement>(null);
 
   const plot = { left: margin.left, right: width - margin.right, top: margin.top, bottom: height - AXIS_HEIGHT - (windFrom ? ARROWS_HEIGHT : 0) };
   const finite = values.filter((value): value is number => value != null);
@@ -152,8 +157,12 @@ export function HourlyChart({
   const textX = (index: number, text: string) => Math.min(width - labelWidth(text) / 2, Math.max(labelWidth(text) / 2, xAt(index)));
 
   const step = showLabel ? 1 : labelStep(labels, band);
-  const isLabelled = showLabel ?? ((index: number) => (labels.length - 1 - index) % step === 0);
-  const isBesideNow = (index: number) => nowIndex >= 0 && Math.abs(index - nowIndex) === 1;
+  const isLabelled = (index: number) => showLabel ? showLabel(index, band) : (labels.length - 1 - index) % step === 0;
+  const isBesideNow = (index: number) => {
+    if (nowIndex < 0) return false;
+    const gap = Math.abs(textX(index, labels[index]) - textX(nowIndex, 'teď'));
+    return gap < (labelWidth(labels[index]) + labelWidth('teď')) / 2 + MIN_LABEL_GAP;
+  };
   const isPast = (index: number) => index < nowIndex;
 
   function trackPointer(clientX: number) {
@@ -165,11 +174,14 @@ export function HourlyChart({
   const colorOf = (value: number) => (typeof color === 'string' ? color : color(value));
   const active = pointed != null && pointed < values.length ? pointed : null;
   const activeValue = active == null ? null : values[active];
+  const current = reading?.(active);
+  const selected = active ?? Math.max(0, nowIndex);
+  const spoken = values.length && reading ? (active == null ? reading(selected) : current) : null;
 
   const isNumbered = showValue ?? (Math.max(0, ...(valueLabels ?? []).map(labelWidth)) <= band ? () => true : isLabelled);
   const numbers = values.flatMap((value, index) => {
     const text = valueLabels?.[index];
-    if (value == null || !text || !isNumbered(index)) return [];
+    if (value == null || !text || !isNumbered(index, band)) return [];
     // Clear of the neighbours too, where it reaches over them. A line comes up to the text from both sides.
     const reach = Math.max(mark.type === 'line' ? 1 : 0, Math.ceil((labelWidth(text) - band) / 2 / band));
     const around = values.slice(Math.max(0, index - reach), index + reach + 1).filter((beside): beside is number => beside != null);
@@ -217,7 +229,7 @@ export function HourlyChart({
   function renderBars({ radius, maxWidth, opacity }: Extract<Mark, { type: 'bars' }>) {
     const barWidth = Math.min(Math.floor(band * 0.8), maxWidth);
     return values.map((value, index) => {
-      if (!value) return null;
+      if (value == null || value === ticks[0]) return null;
       const y = yAt(value);
       return (
         <path
@@ -240,21 +252,43 @@ export function HourlyChart({
     );
   }
 
-  return (
+  const chart = (
     <div
       ref={ref}
-      className="relative w-full touch-pan-y touch-pinch-zoom"
+      className="relative w-full touch-pan-y touch-pinch-zoom rounded-lg has-focus-visible:outline-2 has-focus-visible:outline-ring"
       style={{ height }}
-      role="img"
-      aria-label={label}
-      onMouseMove={(event: MouseEvent) => trackPointer(event.clientX)}
-      onMouseLeave={() => setPointed(null)}
-      onPointerMove={(event: PointerEvent) => event.pointerType !== 'mouse' && trackPointer(event.clientX)}
+      role={reading ? undefined : 'img'}
+      aria-label={reading ? undefined : label}
+      onPointerDown={(event) => {
+        if (slider.current) {
+          event.preventDefault();
+          slider.current.focus({ preventScroll: true });
+        }
+        trackPointer(event.clientX);
+      }}
+      onPointerLeave={(event) => { if (event.pointerType === 'mouse') setPointed(null); }}
+      onPointerMove={(event) => trackPointer(event.clientX)}
       // The browser took the finger over to scroll the page.
       onPointerCancel={() => setPointed(null)}
     >
+      {spoken ? (
+        <input
+          ref={slider}
+          type="range"
+          className="sr-only"
+          aria-label={label}
+          aria-valuetext={[spoken.caption, spoken.value, spoken.detail].filter(Boolean).join(', ')}
+          min={0}
+          max={values.length - 1}
+          value={selected}
+          onChange={(event) => setPointed(event.currentTarget.valueAsNumber)}
+          onFocus={() => setPointed(selected)}
+          onBlur={() => setPointed(null)}
+          onKeyDown={(event) => { if (event.key === 'Escape') setPointed(null); }}
+        />
+      ) : null}
       {width > 0 ? (
-        <svg width={width} height={height} className="block overflow-hidden tabular-nums" fontSize={FONT_SIZE}>
+        <svg width={width} height={height} aria-hidden="true" className="block overflow-hidden tabular-nums" fontSize={FONT_SIZE}>
           <g {...HAIRLINE}>
             {/* The bars need a ground even where the axis has no number for it. */}
             {shownTicks[0] === ticks[0] ? null : <path d={`M${plot.left},${plot.bottom}H${plot.right}`} />}
@@ -277,12 +311,16 @@ export function HourlyChart({
             )}
           </g>
           <g fill="currentColor" className="text-muted-foreground">
+            {windFrom ? <title>Šipky ukazují, kam vítr fouká</title> : null}
             {windFrom?.map((degrees, index) => (isLabelled(index) ? renderArrow(degrees, index) : null))}
           </g>
           {nowIndex >= 0 ? (
             <text x={textX(nowIndex, 'teď')} y={height - 6} fill="var(--foreground)" fontWeight={600} textAnchor="middle">
               teď
             </text>
+          ) : null}
+          {reading && (active != null || nowIndex >= 0) && mark.type === 'bars' ? (
+            <path d={`M${xAt(selected)},${plot.top}V${plot.bottom}`} stroke="var(--foreground)" strokeOpacity={active == null ? 0.3 : 0.55} strokeDasharray={active == null ? '2 3' : undefined} />
           ) : null}
           {mark.type === 'line' ? renderLine(mark) : renderBars(mark)}
           <g fill="var(--foreground)" fontWeight={600} textAnchor="middle">
@@ -300,11 +338,30 @@ export function HourlyChart({
           ) : null}
         </svg>
       ) : null}
-      {active == null ? null : (
+      {active == null || !tooltip ? null : (
         <FloatingTooltip x={xAt(active)} plot={plot} interactive={interactiveTooltip}>
           {tooltip(active)}
         </FloatingTooltip>
       )}
+    </div>
+  );
+
+  if (!current) return chart;
+  return (
+    <div className="@container">
+      <div className="flex min-h-12 flex-col items-start tabular-nums @min-[20rem]:min-h-8 @min-[20rem]:flex-row @min-[20rem]:items-baseline @min-[20rem]:justify-between @min-[20rem]:gap-x-2">
+        <span className="flex items-baseline gap-2 whitespace-nowrap">
+          <strong className="text-xl font-semibold tracking-tight">{current.value}</strong>
+          <span className="text-sm text-muted-foreground">{current.caption}</span>
+        </span>
+        {current.detail ? (
+          <span className="text-sm text-muted-foreground @min-[20rem]:text-right" title={current.source}>
+            {current.detail}
+            {current.source ? <span className="sr-only"> · {current.source}</span> : null}
+          </span>
+        ) : null}
+      </div>
+      {chart}
     </div>
   );
 }

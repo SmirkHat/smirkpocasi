@@ -1,109 +1,146 @@
-import { useId, useState } from 'react';
-import { IconAlertTriangleFilled, IconChevronDownFilled } from '@/components/ui/icons';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { IconAlertTriangleFilled, IconChevronDownFilled, IconChevronRightFilled, IconExternalLinkFilled, IconXFilled } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 import { formatDateTime } from '../utils/formatters';
 import { DEFAULT_TIME_ZONE } from '../utils/hourlyForecast';
 import { warningStart } from '../utils/warningStart';
 
-/**
- * Names and colours of the levels as ČHMÚ publishes them. Its CAP feed sends yellow as Moderate.
- * https://www.chmi.cz/predpoved-pocasi/napoveda-k-vystrazne-strance
- */
-const LEVELS = {
-  Extreme: { name: 'extrémní stupeň', badge: 'bg-level-3', tint: 'bg-level-3/18' },
-  Severe: { name: 'vysoký stupeň', badge: 'bg-level-2', tint: 'bg-level-2/14' },
-  Moderate: { name: 'nízký stupeň', badge: 'bg-level-1', tint: 'bg-level-1/12' },
+type Warning = {
+  id: string;
+  event?: string;
+  headline?: string;
+  severity: string;
+  onset?: string | null;
+  expires?: string | null;
+  description?: string | null;
+  instruction?: string | null;
+  areas?: string[];
+  web?: string | null;
 };
-const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
-/** Notices below the lowest level have none. */
-const NO_LEVEL = { name: null, badge: 'bg-muted-foreground', tint: 'bg-foreground/5' };
 
-function warningLevel(warning) {
+// ČHMÚ sends the yellow level as Moderate in the CAP feed.
+const LEVELS = {
+  Extreme: { name: 'Extrémní stupeň', color: 'text-level-3', rank: 3 },
+  Severe: { name: 'Vysoký stupeň', color: 'text-level-2', rank: 2 },
+  Moderate: { name: 'Nízký stupeň', color: 'text-level-1', rank: 1 },
+};
+const NO_LEVEL = { name: null, color: 'text-slate-200', rank: 0 };
+const WARNINGS_PAGE = 'https://vystrahy-cr.chmi.cz/';
+
+function warningLevel(warning: Warning) {
   return LEVELS[warning.severity] ?? NO_LEVEL;
 }
 
-const SEVERITY_ORDER = ['Extreme', 'Severe', 'Moderate', 'Minor', 'Unknown'];
-
-function severityRank(warning) {
-  const rank = SEVERITY_ORDER.indexOf(warning.severity);
-  return rank < 0 ? SEVERITY_ORDER.length : rank;
-}
-
-function startOf(warning) {
+function startOf(warning: Warning) {
   return Date.parse(warning.onset) || 0;
 }
 
-/** "Region (town1, town2, …)" → keep region + a few towns when the list is long. */
-function formatWarningArea(area) {
-  const match = String(area || '').match(/^(.+?)\s*\((.+)\)\s*$/u);
-  if (!match) return area;
-  const [, region, citiesRaw] = match;
-  const cities = citiesRaw.split(',').map((part) => part.trim()).filter(Boolean);
-  if (cities.length <= 4) return area;
-  return `${region} (${cities.slice(0, 3).join(', ')} +${cities.length - 3})`;
-}
-
-function warningName(warning) {
-  return warning.headline || warning.event;
-}
-
-const lowercased = (text: string) => text[0].toLowerCase() + text.slice(1);
-
-/** The level of the worst one, and when those start that are not in force yet. How long a single one lasts once it is. */
-function levelAndTimes(sorted, now: number) {
-  const [worst] = sorted;
-  const starts = sorted.flatMap((warning) => {
-    const start = warningStart(warning.onset, now);
-    return start ? [sorted.length === 1 ? start : `${lowercased(warningName(warning))} ${start}`] : [];
-  });
-  const end = sorted.length === 1 && !starts.length && worst.expires ? `do ${dateInText(worst.expires)}` : null;
-  return [warningLevel(worst).name, ...starts, end].filter(Boolean).join(', ');
-}
-
-/** By the clock of Prague, like the start in the title: the warnings are for Czech districts. A date never breaks in the middle. */
-function dateInText(value) {
+function dateInText(value: string) {
   return formatDateTime(value, DEFAULT_TIME_ZONE).replaceAll(' ', '\u00a0');
 }
 
-function validity(warning) {
+function validity(warning: Warning) {
   return [
     warning.onset ? `od ${dateInText(warning.onset)}` : null,
     warning.expires ? `do ${dateInText(warning.expires)}` : null,
-  ]
-    .filter(Boolean)
-    .join(' ');
+  ].filter(Boolean).join(' ');
 }
 
-function WarningDetail({ warning, isOnly }) {
-  const areas = (warning.areas || []).slice(0, 4).map(formatWarningArea);
+function DetailSection({ title, text }: { title: string; text?: string | null }) {
+  if (!text) return null;
   return (
-    <li className="flex flex-col gap-1 border-t border-border py-3 text-sm first:border-0 first:pt-0">
-      {/* The title above names a single one already. */}
-      {isOnly ? null : <p className="text-base leading-snug font-semibold">{warningName(warning)}</p>}
-      {warningLevel(warning).name ? (
-        <p className="flex items-center gap-2">
-          <span className={cn('size-2 rounded-full', warningLevel(warning).badge)} aria-hidden="true" />
-          {warningLevel(warning).name} nebezpečí
-        </p>
-      ) : null}
-      <p>{validity(warning)}</p>
-      {warning.description ? <p className="text-pretty text-muted-foreground">{warning.description}</p> : null}
-      {areas.length ? (
-        <p className="text-pretty text-muted-foreground">
-          {areas.join(', ')}
-          {warning.areas.length > 4 ? '…' : ''}
-        </p>
-      ) : null}
-      {warning.web ? (
-        <a className="self-start rounded-sm py-1 underline underline-offset-2" href={warning.web} rel="noreferrer" target="_blank">
-          Podrobnosti na webu ČHMÚ
-        </a>
-      ) : null}
+    <details className="group warning-section border-t border-foreground/10">
+      <summary className="flex min-h-12 list-none items-center justify-between gap-3 rounded-sm font-medium focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+        {title}
+        <IconChevronDownFilled aria-hidden="true" className="size-4 text-foreground/60 transition-transform duration-(--t-base) group-open:rotate-180" />
+      </summary>
+      <p className="motion-fade pb-4 text-[0.9375rem] leading-relaxed whitespace-pre-line">{text}</p>
+    </details>
+  );
+}
+
+type WarningProps = { warning: Warning; attribution?: string | null };
+
+function WarningDetail({ warning, attribution, onClose }: WarningProps & { onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const level = warningLevel(warning);
+  // ČHMÚ separates the forecast from its consequences with a blank line.
+  const [forecast, ...impacts] = (warning.description || '').trim().split(/\r?\n\s*\r?\n/);
+
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (window.innerWidth > document.documentElement.clientWidth) el.setAttribute('data-gutter', '');
+    el.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby={titleId}
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) event.currentTarget.close();
+      }}
+      className="on-page motion-rise fixed inset-x-0 top-auto bottom-0 mx-auto w-full max-w-lg overflow-hidden rounded-t-3xl border border-border bg-popover p-0 text-popover-foreground backdrop:bg-black/50 sm:inset-y-0 sm:my-auto sm:rounded-3xl"
+    >
+      <div className="flex max-h-[85dvh] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-2 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 text-sm font-medium">
+              <IconAlertTriangleFilled aria-hidden="true" className={cn('shrink-0 size-5', level.color)} />
+              {level.name ? `${level.name} nebezpečí` : 'Výstraha ČHMÚ'}
+            </p>
+            <h2 id={titleId} className="mt-2 text-2xl leading-tight font-semibold tracking-tight text-balance">{warning.headline || warning.event}</h2>
+            <p className="mt-1 text-sm text-foreground/80 tabular-nums">{validity(warning)}</p>
+          </div>
+          <button type="button" aria-label="Zavřít výstrahu" onClick={() => dialog.current?.close()} className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full hover:bg-foreground/10 focus-visible:outline-2">
+            <IconXFilled aria-hidden="true" className="size-5" />
+          </button>
+        </header>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] [scrollbar-width:thin] sm:px-6">
+          {forecast ? <p className="mb-5 leading-relaxed text-pretty whitespace-pre-line">{forecast}</p> : null}
+          <DetailSection title="Možné dopady" text={impacts.join('\n\n')} />
+          <DetailSection title="Doporučení ČHMÚ" text={warning.instruction} />
+          <DetailSection title="Kde výstraha platí" text={warning.areas?.join('\n')} />
+          <footer className="border-t border-foreground/10 pt-1">
+            <a className="inline-flex min-h-11 items-center gap-1.5 rounded-sm text-sm font-medium hover:underline focus-visible:outline-2" href={warning.web || WARNINGS_PAGE} rel="noreferrer" target="_blank">
+              Výstraha na webu ČHMÚ <IconExternalLinkFilled aria-hidden="true" className="size-4" />
+            </a>
+            {attribution ? <p className="text-xs text-pretty text-foreground/75">{attribution}</p> : null}
+          </footer>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function WarningRow({ warning, attribution, now }: WarningProps & { now: number }) {
+  const [open, setOpen] = useState(false);
+  const level = warningLevel(warning);
+  const time = warningStart(warning.onset, now) ?? (warning.expires ? `do ${dateInText(warning.expires)}` : null);
+
+  return (
+    <li className="before:mr-3.5 before:ml-10 before:block before:bg-foreground/15 not-first:before:h-px min-[23rem]:before:ml-12.5">
+      <button
+        type="button"
+        data-warning={warning.id}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="flex min-h-14 w-full items-center gap-2 px-3 py-2.5 text-left hover:bg-foreground/5 active:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring min-[23rem]:gap-3 min-[23rem]:px-3.5"
+      >
+        <IconAlertTriangleFilled aria-hidden="true" className={cn('shrink-0 size-5 min-[23rem]:size-6', level.color)} />
+        <span className="min-w-0 flex-1">
+          <span className="block leading-snug font-semibold">{warning.headline || warning.event}</span>
+          <span className="block text-sm text-pretty text-foreground/85 tabular-nums max-[23rem]:text-[0.8125rem]">{[level.name, time].filter(Boolean).join(' · ')}</span>
+        </span>
+        <IconChevronRightFilled aria-hidden="true" className="size-4 shrink-0 text-foreground/60" />
+      </button>
+      {open ? <WarningDetail warning={warning} attribution={attribution} onClose={() => setOpen(false)} /> : null}
     </li>
   );
 }
 
-/** Silence reads as "no warning in force", so a failed load has to be said. It is no warning itself, hence the plain text. */
 export function MissingWarnings() {
   return (
     <>
@@ -115,55 +152,15 @@ export function MissingWarnings() {
   );
 }
 
-/**
- * One line, however many warnings there are; the details open under it. It stands between the current weather and
- * everything that is said about the coming hours. Above the hero it pushed the name and the temperature down when it
- * came, a layout shift of 0.12 on a phone.
- */
-export default function WarningBanner({ warnings, attribution, now }) {
-  const [open, setOpen] = useState(false);
-  const panelId = useId();
+export default function WarningBanner({ warnings, attribution, now }: { warnings: Warning[]; attribution?: string | null; now: number }) {
   if (!warnings?.length) return null;
-
-  const sorted = [...warnings].sort((a, b) => severityRank(a) - severityRank(b) || startOf(a) - startOf(b));
-  const [worst] = sorted;
-  const level = warningLevel(worst);
-  const names = sorted.map(warningName).join(', ');
-  const title = sorted.length === 1 ? `Výstraha: ${names}` : `${sorted.length} ${sorted.length < 5 ? 'výstrahy' : 'výstrah'}: ${names}`;
+  const sorted = [...warnings].sort((a, b) => warningLevel(b).rank - warningLevel(a).rank || startOf(a) - startOf(b));
 
   return (
-    // On its own dark ground: the colour of the sky can be the very colour of the level.
-    <section aria-label="Výstrahy ČHMÚ" className="on-page motion-rise overflow-hidden rounded-2xl bg-background text-foreground">
-      <div className={level.tint}>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((value) => !value)}
-          className="flex w-full items-start gap-3 rounded-2xl p-2.5 pr-3.5 text-left hover:bg-foreground/5 active:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
-        >
-          <span className={cn('mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg text-background', level.badge)} aria-hidden="true">
-            <IconAlertTriangleFilled className="size-5" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="line-clamp-3 text-base leading-snug font-semibold">{title}</span>
-            {/* As long as it needs to be: a name whose start is cut off reads as in force. */}
-            <span className="block text-sm text-pretty text-muted-foreground">{levelAndTimes(sorted, now)}</span>
-          </span>
-          <IconChevronDownFilled className={cn('mt-0.5 size-5 shrink-0 text-muted-foreground transition-transform duration-(--t-base) ease-(--ease-out)', open && 'rotate-180')} aria-hidden="true" />
-        </button>
-        {open ? (
-          // In line with the title, past its icon.
-          <div id={panelId} className="motion-panel pt-1.5 pr-3.5 pb-3 pl-14.5">
-            <ul>
-              {sorted.map((warning) => (
-                <WarningDetail key={warning.id} warning={warning} isOnly={sorted.length === 1} />
-              ))}
-            </ul>
-            {attribution ? <p className="text-xs text-pretty text-muted-foreground">{attribution}</p> : null}
-          </div>
-        ) : null}
-      </div>
+    <section aria-label="Výstrahy ČHMÚ" className="motion-rise overflow-hidden rounded-2xl bg-(--sky-surface)/45 text-foreground">
+      <ul>
+        {sorted.map((warning) => <WarningRow key={warning.id} warning={warning} attribution={attribution} now={now} />)}
+      </ul>
     </section>
   );
 }

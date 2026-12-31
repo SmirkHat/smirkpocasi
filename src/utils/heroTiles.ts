@@ -20,6 +20,7 @@ export type HeroTile = {
 export type HeroTileGrid = {
   isCzech: boolean
   zoom: number
+  tileSize: number
   tiles: HeroTile[]
 }
 
@@ -50,10 +51,7 @@ export function cuzkOrtofotoTileUrl(z: number, x: number, y: number) {
   return `https://ags.cuzk.gov.cz/arcgis1/rest/services/ORTOFOTO_WM/MapServer/tile/${z}/${y}/${x}`
 }
 
-/**
- * Compute the minimal grid of 256 px Web Mercator tiles covering a hero box of `width × height`
- * centered directly on `(lat, lon)`. Zero Leaflet overhead and aligned with EPSG:3857 radar layers.
- */
+/** Cover the whole hero with a bounded number of square Web Mercator tiles. */
 export function computeHeroTiles(
   lat: number,
   lon: number,
@@ -61,36 +59,27 @@ export function computeHeroTiles(
   height: number,
 ): HeroTileGrid | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
-  if (width <= 0 || height <= 0) return null
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
 
   const isCzech = isInCzechBounds(lat, lon)
   const zoom = isCzech ? HERO_ZOOM_CZ : HERO_ZOOM_WORLD
   const { x: fx, y: fy, n } = projectToTile(lat, lon, zoom)
 
-  const halfW = width / 2
-  const halfH = height / 2
-  let minX = Math.floor(fx - halfW / HERO_TILE_SIZE)
-  let maxX = Math.floor(fx + halfW / HERO_TILE_SIZE)
-  let minY = Math.max(0, Math.floor(fy - halfH / HERO_TILE_SIZE))
-  let maxY = Math.min(n - 1, Math.floor(fy + halfH / HERO_TILE_SIZE))
-
-  if (maxX - minX + 1 > MAX_COLS) {
-    const center = Math.floor(fx)
-    minX = center - Math.floor(MAX_COLS / 2)
-    maxX = minX + MAX_COLS - 1
-  }
-  if (maxY - minY + 1 > MAX_ROWS) {
-    const center = Math.floor(fy)
-    minY = Math.max(0, center - Math.floor(MAX_ROWS / 2))
-    maxY = Math.min(n - 1, minY + MAX_ROWS - 1)
-  }
+  // The two partial tiles at opposite edges can cost one extra row or column.
+  const tileSize = Math.max(HERO_TILE_SIZE, Math.ceil(width / (MAX_COLS - 1)), Math.ceil(height / (MAX_ROWS - 1)))
+  const originX = Math.round(fx * tileSize - width / 2)
+  const originY = Math.max(0, Math.min(n * tileSize - Math.ceil(height), Math.round(fy * tileSize - height / 2)))
+  const minX = Math.floor(originX / tileSize)
+  const minY = Math.floor(originY / tileSize)
+  const maxX = Math.ceil((originX + width) / tileSize) - 1
+  const maxY = Math.ceil((originY + height) / tileSize) - 1
 
   const tiles: HeroTile[] = []
   for (let ty = minY; ty <= maxY; ty += 1) {
     for (let tx = minX; tx <= maxX; tx += 1) {
       const wrappedX = wrapTileX(tx, n)
-      const left = Math.round(halfW + (tx - fx) * HERO_TILE_SIZE)
-      const top = Math.round(halfH + (ty - fy) * HERO_TILE_SIZE)
+      const left = tx * tileSize - originX
+      const top = ty * tileSize - originY
       const sentinel = sentinelTileUrl(zoom, wrappedX, ty)
       tiles.push({
         key: `${isCzech ? 'cz' : 'eu'}:${zoom}:${wrappedX}:${ty}`,
@@ -105,5 +94,5 @@ export function computeHeroTiles(
     }
   }
 
-  return { isCzech, zoom, tiles }
+  return { isCzech, zoom, tileSize, tiles }
 }

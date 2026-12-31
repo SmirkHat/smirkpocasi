@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { blankDays } from '../utils/blankDays'
 import type { ForecastDay, HourlyPoint } from '../utils/hourlyForecast'
 import { temperatureColor } from '../utils/temperatureColor'
-import ForecastExplorer from './ForecastExplorer'
+import ForecastExplorer, { HourlyComparison } from './ForecastExplorer'
 
 const MIDNIGHT = Date.parse('2026-12-24T00:00:00+01:00')
 
@@ -44,6 +44,37 @@ it('opens a day of which nothing is known yet, also with the sources shown', () 
 const HOUR = 3_600_000
 const FIRST = Date.parse('2026-06-10T00:00:00+02:00')
 const EMPTY = { method: 'weighted-mean' as const, result: null, inputs: [] }
+
+describe('hourly source comparison', () => {
+  const source = { id: 'test', name: 'Test model' }
+  function compare(now: number) {
+    const forecast = day(0, 0)
+    forecast.hours.forEach((hour, i) => {
+      hour.calculations = () => ({
+        temperature: EMPTY, windSpeed: EMPTY, windDirection: EMPTY, precipProb: EMPTY,
+        precipMm: { ...EMPTY, inputs: [{
+          source: source.id, weight: 1, value: i === 15 ? 0 : 7, included: i <= 15,
+          exclusionReason: i > 15 ? 'invalid' : undefined,
+        }] },
+      })
+    })
+    return renderToStaticMarkup(
+      <HourlyComparison day={forecast} tab="precip" timeZone="Europe/Prague" source={source} now={now} />,
+    ).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ')
+  }
+
+  it('uses the selected model, keeps real zeroes and distinguishes missing probabilities', () => {
+    const result = compare(MIDNIGHT + 14.5 * HOUR)
+    expect(result).toContain('SmirkPočasí Test model')
+    expect(result).toContain('15:00 0,0 mm · 5 % 0,0 mm · —')
+    expect(result).not.toContain('14:00')
+    expect(result).not.toContain('16:00')
+  })
+
+  it('explains an empty horizon instead of showing earlier measurements', () => {
+    expect(compare(MIDNIGHT + 16 * HOUR)).toContain('nemá tento zdroj srovnatelná data')
+  })
+})
 
 function week(extremes: Array<[number, number]>) {
   const days = extremes.map(([tempMin, tempMax], day): ForecastDay => {

@@ -1,5 +1,6 @@
 import { PROVIDERS } from '../../config/providers'
-import { CANDIDATE_SOURCES, isRangeEdge } from './candidates'
+import { CANDIDATE_SOURCES, isRangeEdge, restrictedCandidateIds } from './candidates'
+import { probabilityReport } from './probability'
 import {
   DERIVED_SOURCE_NAMES,
   HORIZON_GROUPS,
@@ -67,6 +68,7 @@ function sourceName(id: string) {
 }
 
 function isRestricted(id: string) {
+  if (restrictedCandidateIds.includes(id)) return true
   const provider = PROVIDERS.find((candidate) => candidate.id === id)
   return Boolean(provider) && !isOpenSource(provider as { id: string })
 }
@@ -205,12 +207,17 @@ export function benchmarkReport(
     .filter(([id, snapshot]) => !snapshot.delivered && !bySource.has(id))
     .map(([id]) => sourceName(id))
 
-  const months = [...new Set(scoped.map((cell) => cell.month))].sort().reverse()
+  const liveRain = filter.dataset === 'live' && filter.field === 'rain'
+  const probabilityMonths = liveRain
+    ? db.prepare('SELECT DISTINCT month FROM probability_score WHERE station = COALESCE(?, station)').all(filter.station)
+    : []
+  const months = [...new Set([...scoped.map((cell) => cell.month), ...probabilityMonths.map((row) => String(row.month))])].sort().reverse()
 
   return {
     enabled: true,
     filter,
     status: collectionStatus(db),
+    probability: liveRain ? probabilityReport(db, filter) : [],
     stations: STATIONS.map(({ id, name }) => ({
       id,
       name,

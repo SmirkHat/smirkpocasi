@@ -61,7 +61,7 @@ async function loadStations(previous, signal) {
     if (locality.Active === false) continue;
     const lat = locality.Localization?.LatAsNumber;
     const lon = locality.Localization?.LonAsNumber;
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
 
     const components = new Map();
     for (const program of locality.MeasuringPrograms || []) {
@@ -73,7 +73,7 @@ async function loadStations(previous, signal) {
 
     stations.push({
       code: locality.LocalityCode,
-      name: locality.Name || locality.BasicInfo?.LocalityName,
+      name: locality.Name || locality.BasicInfo?.LocalityName || locality.LocalityCode,
       lat,
       lon,
       components
@@ -98,7 +98,7 @@ async function loadMeasurements(previous, signal) {
     const type = Number(idValueType);
     if (type !== 8 && type !== 148) continue;
     const numeric = Number(value);
-    if (!Number.isFinite(numeric) || !(Date.now() - Date.parse(startTime) <= MAX_MEASUREMENT_AGE_MS)) continue;
+    if (!value || !Number.isFinite(numeric) || !(Date.now() - Date.parse(startTime) <= MAX_MEASUREMENT_AGE_MS)) continue;
 
     if (!rows.has(idRegistration)) rows.set(idRegistration, { updatedAt: startTime });
     const entry = rows.get(idRegistration);
@@ -122,7 +122,7 @@ function stationReading(station, measurements) {
 
   for (const [idRegistration, component] of station.components.entries()) {
     const row = measurements.get(String(idRegistration));
-    if (!row) continue;
+    if (!row || Date.now() - Date.parse(row.updatedAt) > MAX_MEASUREMENT_AGE_MS) continue;
     updatedAt = row.updatedAt || updatedAt;
     if (component === 'INDX' && row.index != null) indexValue = row.index;
     if (row.value == null) continue;
@@ -134,27 +134,15 @@ function stationReading(station, measurements) {
     if (component === 'INDX') indexValue = row.value;
   }
 
-  if (indexValue == null) {
-    for (const [idRegistration, component] of station.components.entries()) {
-      if (component !== 'INDX') continue;
-      const row = measurements.get(String(idRegistration));
-      if (row?.index != null) indexValue = row.index;
-      else if (row?.value != null) indexValue = row.value;
-    }
-  }
-
-  if (values.pm10 == null && values.pm25 == null && values.no2 == null && indexValue == null) {
-    return null;
-  }
-
   const index = airQualityClass(indexValue);
+  if (!Object.keys(values).length && index.level == null) return null;
   return {
     station: {
       code: station.code,
       name: station.name,
       lat: station.lat,
       lon: station.lon,
-      distanceKm: Number(station.distanceKm.toFixed(1))
+      distanceKm: station.distanceKm == null ? undefined : Number(station.distanceKm.toFixed(1))
     },
     aqi: index.aqi,
     indexValue,
@@ -169,6 +157,17 @@ function stationReading(station, measurements) {
   };
 }
 
+export async function airQualityMap() {
+  const [stations, measurements] = await Promise.all([aqiStations.current(), aqiMeasurements.current()]);
+  return stations.flatMap((station) => {
+    const reading = stationReading(station, measurements);
+    if (!reading) return [];
+    const { indexLevel, label, pm10, pm25, no2, o3, so2, updatedAt } = reading;
+    return [{ code: station.code, name: station.name, lat: station.lat, lon: station.lon,
+      indexLevel, label, pm10, pm25, no2, o3, so2, updatedAt }];
+  }).sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+}
+
 /** The closest stations that measure anything, or null when none is within reach. */
 function airQualityAt(stations, measurements, lat, lon) {
   const ranked = stations
@@ -179,7 +178,7 @@ function airQualityAt(stations, measurements, lat, lon) {
   for (const station of ranked.slice(0, CANDIDATE_SCAN)) {
     if (station.distanceKm > MAX_STATION_KM) break;
     const reading = stationReading(station, measurements);
-    if (!reading) continue;
+    if (!reading || (reading.pm10 == null && reading.pm25 == null && reading.no2 == null && reading.indexValue == null)) continue;
     nearest.push(reading);
     if (nearest.length >= NEAREST_LIMIT) break;
   }

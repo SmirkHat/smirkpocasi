@@ -122,6 +122,14 @@ Non-`/api/*` requests then return 404 JSON, or redirect to `FRONTEND_URL` when s
 
 `/benchmark` fills itself on a long-running API host where `BENCHMARK_DATA_DIR` is set. `docker-compose.yml` already sets it with a named volume. On Dokploy, add a volume mount at `/data/benchmark` first, or every redeploy deletes the data. See [docs/benchmark.md](docs/benchmark.md).
 
+Optional comparisons with Foreca, Météo-France and Meteopress run only on the benchmark host. The forecast on the home page keeps its existing weights. To compare it hour by hour with an individual model, turn on **Výpočty v grafu**, expand a day and choose **Porovnat se zdrojem**.
+
+### Air quality and border weather
+
+`/ovzdusi` shows hourly **ČHMÚ** station measurements and the Czech air quality classes. The world map opens on WAQI's site by default. To display the **US AQI** layer in the app, set `WAQI_TOKEN` on the API host after meeting the [WAQI conditions](https://aqicn.org/api/). Public nonprofit deployments must notify WAQI in advance and commercial deployments need an agreement. The tile endpoint streams PNGs without caching them.
+
+Near the Czech–Slovak border, `/api/home` includes **SHMÚ** rain totals and warnings for nearby Slovak districts. These are separate from the local Czech warnings. [Data sources and geographic limits](docs/weather-sources.md#air-quality-and-slovak-border).
+
 ### Cloudflare Workers
 
 Use the Cloudflare Vite plugin path from [Start hosting docs](https://tanstack.com/start/latest/docs/framework/react/guide/hosting). A starter `wrangler.jsonc` is included. Swap the Vite Cloudflare plugin in for Nitro when targeting Workers (do not run both plugins at once).

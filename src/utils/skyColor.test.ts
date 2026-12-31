@@ -18,8 +18,9 @@ describe('the colour of the sky', () => {
   it('carries small text at every temperature, by day and by night', () => {
     for (let celsius = -40; celsius <= 50; celsius += 1) {
       for (const isNight of [true, false]) {
-        const { '--sky': sky, '--sky-ink': ink, '--primary': accent } = skyColors(celsius, isNight)
+        const { '--sky': sky, '--sky-ink': ink, '--sky-surface': surface, '--primary': accent } = skyColors(celsius, isNight)
         expect(contrast(sky, ink), `${celsius}° ${isNight ? 'night' : 'day'}`).toBeGreaterThan(4.5)
+        expect(contrast(surface, ink)).toBeGreaterThan(4.5)
         // Buttons in the accent carry black text.
         expect(contrast(accent, 'rgb(0 0 0)'), `${celsius}°`).toBeGreaterThan(4.5)
       }

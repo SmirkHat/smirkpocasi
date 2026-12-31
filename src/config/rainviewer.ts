@@ -30,6 +30,13 @@ export const SMIRKHAT_RAINVIEWER_COLOR_SCHEME = {
   ]
 };
 
+/** ČHMÚ distinguishes precipitation aloft. Keep the intensity's opacity, soften only the colour. */
+export const ALOFT_STOPS = SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops.map(([dbz, red, green, blue, alpha]) => {
+  const grey = (red + green + blue) / 3;
+  const muted = (channel: number) => Math.round(channel * 0.35 + grey * 0.65);
+  return [dbz, muted(red), muted(green), muted(blue), alpha];
+});
+
 /** Official ČHMÚ scl-dbz-mmh.png discrete colors → dBZ. */
 export const CHMI_RADAR_SOURCE_COLORS = [
   [4, 56, 0, 112],
@@ -126,7 +133,7 @@ export function colorForDbz(stops, dbz) {
   return stops[stops.length - 1].slice(1);
 }
 
-export function createRainviewerColorTable(scheme = SMIRKHAT_RAINVIEWER_COLOR_SCHEME) {
+export function createRainviewerColorTable(flaggedStops = SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops) {
   const table = new Uint8ClampedArray(256 * 4);
 
   for (let rawValue = 0; rawValue <= 255; rawValue += 1) {
@@ -137,8 +144,8 @@ export function createRainviewerColorTable(scheme = SMIRKHAT_RAINVIEWER_COLOR_SC
     }
 
     const dbz = (rawValue & 127) - 32;
-    const snow = (rawValue & 128) === 128;
-    const [red, green, blue, alpha] = colorForDbz(snow ? scheme.snowStops : scheme.stops, dbz);
+    const flagged = (rawValue & 128) === 128;
+    const [red, green, blue, alpha] = colorForDbz(flagged ? flaggedStops : SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, dbz);
 
     table[tableIndex] = red;
     table[tableIndex + 1] = green;

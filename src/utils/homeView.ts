@@ -61,6 +61,7 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
   const outlook = isBlank ? null : rainOutlook({ steps, currentRain, now, timeZone })
 
   const warnings = home.warnings.filter((warning) => !(Date.parse(warning.expires) <= now))
+  const warningInForce = warnings.some((warning) => !(Date.parse(warning.onset) > now))
   const quietLines = pickQuietLines([
     riverLine(home.river, now),
     avalancheLine(home.mountains?.avalanche, now),
@@ -112,7 +113,7 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
     tempMin: range.min ?? firstDailyValue(weather?.daily, 'temperature_2m_min'),
     label: currentWeatherLabel(label, weatherCode, outlook),
     // No smirk without knowing that no warning is in force.
-    isCalm: !home.warnings.length && !home.warningsMissing && !quotesDanger(quietLines) && isCalmWeather(weatherCode),
+    isCalm: !warningInForce && !home.warningsMissing && !quotesDanger(quietLines) && isCalmWeather(weatherCode),
     Icon,
     colors: temperature === null ? null : skyColors(temperature, isNight),
   }

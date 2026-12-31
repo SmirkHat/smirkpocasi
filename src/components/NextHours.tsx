@@ -5,7 +5,7 @@ import { DEFAULT_TIME_ZONE, type HourlyPoint } from '../utils/hourlyForecast';
 import { formatDecimal, formatDegrees, formatHour, formatPercent, formatWind, hourOfDay } from '../utils/formatters';
 import { hourWeatherCode, isWetHour, upcomingHours } from '../utils/rainOutlook';
 import { nightTemperatureColor, temperatureColor } from '../utils/temperatureColor';
-import { getWeatherInfo, isNightHour } from '../utils/weatherCodes';
+import { getWeatherInfo, isCalmWeather, isNightHour } from '../utils/weatherCodes';
 
 const MIN_HOURS = 3;
 /** The same with and without rain and before the numbers come, so nothing under the strip ever moves. */
@@ -194,8 +194,9 @@ export default function NextHours({
               <LabelRow hours={hours} wettest={peak} active={active} className="h-8">
                 {(hour) => {
                   if (hour.weatherCode == null) return null;
-                  const { Icon } = getWeatherInfo(hourWeatherCode(hour), { night: isNight(hour) });
-                  return <Icon className={hour.rain === 'unsure' ? 'size-7 opacity-60 sm:size-8' : 'size-7 sm:size-8'} />;
+                  const code = hourWeatherCode(hour);
+                  const { Icon } = getWeatherInfo(code, { night: isNight(hour) });
+                  return <Icon face={isCalmWeather(code) || 'serious'} className={hour.rain === 'unsure' ? 'size-7 opacity-60 sm:size-8' : 'size-7 sm:size-8'} />;
                 }}
               </LabelRow>
             </div>

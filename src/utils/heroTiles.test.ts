@@ -26,16 +26,42 @@ describe('heroTiles', () => {
     expect(lisbon.tiles[0].fallbackUrl).toBeUndefined()
   })
 
-  it('covers the full viewport box with no gaps around the projected center', () => {
-    const grid = computeHeroTiles(50.0755, 14.4378, 390, 310)!
-    const minLeft = Math.min(...grid.tiles.map((t) => t.left))
-    const maxRight = Math.max(...grid.tiles.map((t) => t.left + HERO_TILE_SIZE))
-    const minTop = Math.min(...grid.tiles.map((t) => t.top))
-    const maxBottom = Math.max(...grid.tiles.map((t) => t.top + HERO_TILE_SIZE))
-    expect(minLeft).toBeLessThanOrEqual(0)
-    expect(maxRight).toBeGreaterThanOrEqual(390)
-    expect(minTop).toBeLessThanOrEqual(0)
-    expect(maxBottom).toBeGreaterThanOrEqual(310)
+  it.each([
+    [50.0755, 14.4378, 390, 310],
+    [49.231, 13.516, 1680, 1125],
+    [49.231, 13.516, 390, 2300],
+    [50, 14, 5120, 1125],
+    [0, 179.999, 3840, 1152],
+    [90, -179.999, 1000, 1100],
+    [-90, 0, 800, 900],
+    [0, 0, 2560, 768],
+    [0, 0, 2560.5, 768.5],
+  ])('covers %s, %s at %s × %s without gaps or unbounded requests', (lat, lon, width, height) => {
+    const { tiles, tileSize, zoom } = computeHeroTiles(lat, lon, width, height)!
+    const columns = [...new Set(tiles.map((tile) => tile.left))]
+    const rows = [...new Set(tiles.map((tile) => tile.top))]
+    expect(columns.length).toBeLessThanOrEqual(11)
+    expect(rows.length).toBeLessThanOrEqual(4)
+    expect(tiles.length).toBe(columns.length * rows.length)
+    expect(new Set(tiles.map((tile) => tile.key)).size).toBe(tiles.length)
+    expect(tiles.every(({ x, y }) => x >= 0 && x < 2 ** zoom && y >= 0 && y < 2 ** zoom)).toBe(true)
+    for (const [edges, length] of [[columns, width], [rows, height]] as const) {
+      expect(edges[0]).toBeLessThanOrEqual(0)
+      expect(edges.at(-1)! + tileSize).toBeGreaterThanOrEqual(length)
+      expect(edges.every((offset, i) => offset === edges[0] + i * tileSize)).toBe(true)
+    }
+  })
+
+  it('keeps the town at the centre, including when the tiles need to scale up', () => {
+    for (const height of [359, 1125]) {
+      const { tiles, tileSize, zoom } = computeHeroTiles(49.231, 13.516, 1680, height)!
+      const { x, y } = projectToTile(49.231, 13.516, zoom)
+      const first = tiles[0]
+      expect(Math.abs(first.left + (x - first.x) * tileSize - 840)).toBeLessThanOrEqual(0.5)
+      expect(Math.abs(first.top + (y - first.y) * tileSize - height / 2)).toBeLessThanOrEqual(0.5)
+      if (height === 359) expect(tileSize).toBe(HERO_TILE_SIZE)
+      else expect(tileSize).toBeGreaterThan(HERO_TILE_SIZE)
+    }
   })
 
   it('projects tile coordinates consistently with standard Web Mercator', () => {
@@ -47,5 +73,6 @@ describe('heroTiles', () => {
   it('rejects invalid coordinates or empty dimensions', () => {
     expect(computeHeroTiles(NaN, 14, 1000, 300)).toBeNull()
     expect(computeHeroTiles(50, 14, 0, 300)).toBeNull()
+    expect(computeHeroTiles(50, 14, Infinity, 300)).toBeNull()
   })
 })

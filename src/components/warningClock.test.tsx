@@ -29,7 +29,23 @@ it('gives every time of a warning by the clock of Prague, wherever the device is
   expect(new Date(NOW).getHours()).toBe(17)
 
   const coming = read('2026-12-25T01:00:00+01:00', '2026-12-25T13:00:00+01:00')
-  expect(coming).toContain('od zítřka 1:00')
+  expect(coming).toContain('zítra od 1:00')
   expect(coming).toContain('od 25. 12. 01:00 do 25. 12. 13:00')
-  expect(read('2026-12-24T12:00:00+01:00', '2026-12-25T00:30:00+01:00')).toContain('nízký stupeň, do 25. 12. 00:30')
+  expect(read('2026-12-24T12:00:00+01:00', '2026-12-25T00:30:00+01:00')).toContain('Nízký stupeň · do 25. 12. 00:30')
+})
+
+it('keeps the complete official text and affected area in the selected detail', () => {
+  const warning = {
+    id: 'wind', headline: 'Silný vítr', severity: 'Severe',
+    description: 'Vítr s nárazy kolem 90 km/h.\r\n\r\nŠkody na budovách.\n\nPopadané stromy.',
+    instruction: 'Nechoďte do lesa.',
+    areas: ['Plzeňský kraj (Blovice, Domažlice, Horažďovice, Klatovy, Sušice)'],
+  }
+  const html = renderToString(<WarningBanner now={NOW} attribution="ČHMÚ SIVS" warnings={[warning]} />)
+  expect(html).toMatch(/<dialog [^>]*aria-labelledby=/)
+  expect(html).toContain('Vítr s nárazy kolem 90 km/h.</p>')
+  expect(html).toMatch(/<details[^>]*>.*Možné dopady.*Škody na budovách.\n\nPopadané stromy./)
+  expect(html).toContain(warning.instruction)
+  expect(html).toContain(warning.areas[0])
+  expect(html).toContain('ČHMÚ SIVS')
 })

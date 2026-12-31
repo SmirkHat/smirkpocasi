@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { fetchForecaProbabilities } from '../../../handlers/foreca'
 import handlerWeather from '../../../handlers/weather'
 import { OBSERVATION_SOURCE_IDS } from '../../utils/consensusCore'
 import { fetchProviderValues } from '../fetchProvidersServer'
@@ -19,6 +20,7 @@ import {
   isOpenSource,
 } from './config'
 import type { BenchmarkStation } from './config'
+import { saveProbabilityPairs, scoreProbabilityPairs } from './probability'
 import { forecastRows, hourlyValues, seriesToVerify } from './series'
 import type { HourValues } from './series'
 import { getMeta, inTransaction, openBenchmarkDb, saveForecastRows, saveObservations, saveSnapshot, setLastSlot, setMeta } from './store'
@@ -63,7 +65,7 @@ function reachHours(values: Map<number, HourValues>, issued: number) {
   return Math.max(0, Math.round((furthest - issued) / SECONDS_PER_HOUR))
 }
 
-async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs: number) {
+async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs: number, errors: string[]) {
   const issued = Math.floor(Date.now() / 1000)
   const limited = includesLimitedSources(station, slotMs)
   const answers = await fetchProviderValues(
@@ -76,7 +78,13 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     utc_offset_seconds?: number
     elevation?: number
   }
-  const candidates = await fetchCandidateValues(station, elevation)
+  const [candidates, foreca] = await Promise.all([
+    fetchCandidateValues(station, elevation, limited),
+    limited ? fetchForecaProbabilities(station).catch(() => {
+      errors.push(`Foreca ${station.name}: pravděpodobnosti se nepodařilo načíst`)
+      return null
+    }) : null,
+  ])
 
   const forConsensus: { open: boolean; series: any }[] = []
   inTransaction(db, () => {
@@ -94,7 +102,7 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
         reachHours: usable ? reachHours(values, issued) : null,
       })
       if (!usable) continue
-      saveForecastRows(db, station.id, provider.id, issued, forecastRows(values, issued))
+      saveForecastRows(db, station.id, provider.id, issued, forecastRows(values, issued, provider.id))
       if (verified?.inConsensus) forConsensus.push({ open: isOpenSource(provider), series: verified.series })
     }
 
@@ -105,7 +113,9 @@ async function collectStation(db: BenchmarkDb, station: BenchmarkStation, slotMs
     }
 
     const saveConsensus = (source: string, series: any[]) => {
-      const values = hourlyValues({ series, hourly, utcOffsetSeconds, isConsensus: true })
+      const probabilities = source === SOURCE_CONSENSUS && foreca ? new Map<number, number>() : undefined
+      const values = hourlyValues({ series, hourly, utcOffsetSeconds, isConsensus: true, probabilities })
+      if (foreca && probabilities) saveProbabilityPairs(db, station.id, Math.ceil(Date.now() / 1000), foreca, probabilities)
       if (!values.size) return
       saveForecastRows(db, station.id, source, issued, forecastRows(values, issued))
       saveSnapshot(db, { station: station.id, source, issued, delivered: true, reachHours: reachHours(values, issued) })
@@ -139,7 +149,7 @@ async function runSlot(db: BenchmarkDb, slotMs: number) {
   const errors: string[] = []
   for (const station of STATIONS) {
     try {
-      await collectStation(db, station, slotMs)
+      await collectStation(db, station, slotMs, errors)
     } catch (error) {
       errors.push(`${station.name}: ${errorText(error)}`)
     }
@@ -149,6 +159,7 @@ async function runSlot(db: BenchmarkDb, slotMs: number) {
     await collectObservations(db, errors)
     const now = Math.floor(Date.now() / 1000)
     scoreForecasts(db, now)
+    scoreProbabilityPairs(db, now)
     pruneForecasts(db, now)
   } catch (error) {
     errors.push(`vyhodnocení: ${errorText(error)}`)

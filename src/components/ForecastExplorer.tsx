@@ -13,24 +13,27 @@ import {
 import { againstNormal } from '../utils/againstNormal';
 import { rainAxisTop } from '../utils/chartScale';
 import { dayRainTotal, type DayOutlook, type DayRain } from '../utils/dayOutlook';
-import { MIN_SHOWN_MM, fallenText } from '../utils/fallenRain';
+import { MIN_SHOWN_MM } from '../utils/fallenRain';
 import { hasWetAmount } from '../utils/rainOutlook';
 import { ROBUST_FIELD } from '../utils/robustAggregate';
 import {
+  formatClock,
   formatDay,
   formatDecimal,
   formatDegrees,
   formatHour,
   formatPercent,
   formatPrecipitation,
+  formatRainAmount,
   formatTemperature,
   formatWind,
   formatWindDirection,
 } from '../utils/formatters';
 import { temperatureColor } from '../utils/temperatureColor';
 import { wordsForDay, type WrittenForecast } from '../utils/writtenForecast';
-import { ChartTooltip } from './charts/ChartTooltip';
 import { HourlyChart } from './charts/HourlyChart';
+import { SourceFavicon } from './FieldSources';
+import { sourcePublisher } from './sourceMarks';
 import { WeekList } from './WeekList';
 import { WrittenWords } from './WrittenWords';
 
@@ -51,7 +54,7 @@ const HOUR_MS = 60 * 60 * 1000;
 /** Below this the axis would stretch hundredths of a millimetre over the full height. */
 const MIN_PRECIP_SCALE_MM = 2;
 /** The same for all three, so that nothing under the chart moves when another is chosen. */
-const CHART_HEIGHT = 200;
+const CHART_HEIGHT = 176;
 const CHART_MARGIN = { top: 24, right: 34, left: 0 };
 const BARS = { type: 'bars', radius: 4, maxWidth: 40 } as const;
 /** Closer peaks of rain are one spell. */
@@ -88,7 +91,7 @@ function chartRows(hours: HourlyPoint[], timeZone: string) {
     label: formatHour(hour.time, timeZone),
     fullLabel: `${formatDay(hour.time, timeZone)} ${formatHour(hour.time, timeZone)}`,
     temperature: hour.temperature,
-    precipMm: hour.precipMm ?? 0,
+    precipMm: hour.precipMm,
     isMeasured: hour.isMeasured,
     precipProb: hour.precipProb,
     windSpeed: hour.windSpeed,
@@ -137,7 +140,10 @@ function ForecastCalculationSection({
             className={cn('flex min-w-0 items-baseline justify-between gap-3', !input.included && 'text-muted-foreground')}
             key={`${input.source}-${index}`}
           >
-            <span className={cn('min-w-0 truncate', !input.included && 'line-through')}>{sourceNames[input.source] || input.source}</span>
+            <span className="flex min-w-0 items-center gap-1.5">
+              {sourcePublisher(input.source) ? <SourceFavicon sourceId={input.source} className="size-4" /> : null}
+              <span className={cn('truncate', !input.included && 'line-through')}>{sourceNames[input.source] || input.source}</span>
+            </span>
             <span className="shrink-0">
               {input.exclusionReason === 'outlier' ? 'odlehlé · ' : ''}
               {input.exclusionReason === 'invalid' ? 'mimo rozsah · ' : ''}
@@ -182,22 +188,9 @@ function ForecastCalculationTooltip({
 
 type ChartRow = ReturnType<typeof chartRows>[number];
 
-type ChartProps = {
-  rows: ChartRow[];
-  /** Position of the hour in progress, -1 on other days. */
-  nowIndex: number;
-  showCalculations: boolean;
-  sourceNames: Record<string, string>;
-};
-
-/** "0, 3, 6" because "0:00 3:00 6:00" collide on a phone. */
-function axisLabels(rows: ChartRow[]) {
-  return rows.map((row) => row.label.split(':')[0]);
-}
-
-/** Google-style density. */
-function isEvery3h(index: number) {
-  return index % 3 === 0;
+function showHour(index: number, spacing: number) {
+  const step = spacing >= 14 ? 3 : spacing >= 10.5 ? 4 : 6;
+  return index % step === 0;
 }
 
 /** The wettest hour of each spell: a number on every third hour named random ones and stood on their neighbours. */
@@ -205,98 +198,130 @@ function rainPeaks(rows: ChartRow[]) {
   const peaks: number[] = [];
   const wettestFirst = rows.map((row, index) => ({ index, mm: row.precipLabel ? row.precipMm : 0 })).filter(({ mm }) => mm > 0).sort((a, b) => b.mm - a.mm);
   for (const { index, mm } of wettestFirst) {
-    const isHighest = [rows[index - 1], rows[index + 1]].every((beside) => !beside || beside.precipMm <= mm);
+    const isHighest = [rows[index - 1], rows[index + 1]].every((beside) => !beside || (beside.precipMm ?? 0) <= mm);
     if (isHighest && peaks.every((peak) => Math.abs(peak - index) >= HOURS_BETWEEN_PEAKS)) peaks.push(index);
   }
   return peaks;
 }
 
-function hourTooltip({ rows, showCalculations, sourceNames }: ChartProps, tab: TabId, color: (row: ChartRow) => string | undefined, text: (row: ChartRow) => string | null) {
-  return function HourTooltip(index: number) {
-    const row = rows[index];
-    if (showCalculations) return <ForecastCalculationTooltip row={row} sourceNames={sourceNames} tab={tab} />;
-    const formatted = text(row);
-    return <ChartTooltip active label={row.label} payload={[{ value: formatted, color: color(row) }]} formatter={() => formatted} />;
+function rainReading(rows: ChartRow[], rain: DayRain | null, timeZone: string) {
+  if (!rain) return { value: '—', caption: 'bez údajů' };
+  const { total, measured, past } = rain;
+  const value = formatRainAmount(total);
+  if (measured) {
+    const until = formatClock(new Date(measured.until), timeZone);
+    const amount = measured.mm < MIN_SHOWN_MM ? 'téměř bez srážek' : `asi ${formatRainAmount(measured.mm)}`;
+    return { value, caption: 'za den', detail: `Do ${until} ${amount}`, source: 'Radar a srážkoměry ČHMÚ' };
+  }
+  const peak = rows.reduce<ChartRow | null>((best, row) => (row.precipMm ?? 0) > (best?.precipMm ?? 0) ? row : best, null);
+  const detail = past >= MIN_SHOWN_MM
+    ? `Zbývá ${formatRainAmount(Math.max(0, total - past))}`
+    : peak?.precipLabel ? `Nejvíc kolem ${peak.label}` : undefined;
+  return { value, caption: 'za den', detail };
+}
+
+function dayReading(day: ForecastDay, rows: ChartRow[], tab: TabId, now: number, timeZone: string) {
+  if (tab === 'precip') return rainReading(rows, dayRainTotal(day, now), timeZone);
+  const field = tab === 'wind' ? 'windSpeed' : 'temperature';
+  const values = rows.flatMap((row) => row[field] ?? []);
+  if (!values.length) return { value: '—', caption: 'bez údajů' };
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const hour = rows.find((row) => row[field] === max)?.label;
+  const varies = Math.round(max) !== Math.round(min);
+  if (tab === 'wind') {
+    return {
+      value: varies ? `${Math.round(min)}–${formatWind(max)}` : formatWind(max),
+      caption: 'za den',
+      detail: varies ? `Nejsilnější kolem ${hour}` : undefined,
+    };
+  }
+  const low = formatDegrees(day.tempMin ?? min);
+  const high = formatDegrees(day.tempMax ?? max);
+  return {
+    value: low === high ? high : `${low} až ${high}`,
+    caption: 'za den',
+    detail: varies ? `Nejtepleji kolem ${hour}` : undefined,
   };
 }
 
-function TempChart(props: ChartProps) {
-  const { rows, nowIndex, showCalculations } = props;
-  return (
-    <HourlyChart
-      label="Hodinová teplota"
-      height={CHART_HEIGHT}
-      margin={CHART_MARGIN}
-      labels={axisLabels(rows)}
-      nowIndex={nowIndex}
-      showLabel={isEvery3h}
-      values={rows.map((row) => row.temperature)}
-      formatTick={formatDegrees}
-      color={temperatureColor}
-      mark={BARS}
-      valueLabels={rows.map((row) => formatDegrees(row.temperature))}
-      showValue={isEvery3h}
-      tooltip={hourTooltip(props, 'temp', (row) => (row.temperature == null ? undefined : temperatureColor(row.temperature)), (row) =>
-        row.temperature == null ? null : `Teplota: ${formatTemperature(row.temperature)}`,
-      )}
-      interactiveTooltip={showCalculations}
-    />
-  );
+function hourReading(row: ChartRow, tab: TabId) {
+  const caption = row.label;
+  if (tab === 'temp') return { value: formatTemperature(row.temperature), caption };
+  if (tab === 'wind') return { value: formatWind(row.windSpeed), caption, detail: formatWindDirection(row.windDirection) };
+  return {
+    value: formatPrecipitation(row.precipMm),
+    caption,
+    detail: row.isMeasured ? 'Měření ČHMÚ' : row.precipProb == null ? undefined : `Šance ${formatPercent(row.precipProb)}`,
+  };
 }
 
-function PrecipChart(props: ChartProps) {
-  const { rows, nowIndex, showCalculations } = props;
-  const peak = Math.max(...rows.map((row) => row.precipMm));
-  const peaks = rainPeaks(rows);
+function DayChart({ day, rows, now, showCalculations, sourceNames, tab, timeZone }: {
+  day: ForecastDay;
+  rows: ChartRow[];
+  now: number;
+  showCalculations: boolean;
+  sourceNames: Record<string, string>;
+  tab: TabId;
+  timeZone: string;
+}) {
+  const summary = dayReading(day, rows, tab, now, timeZone);
+  const nowIndex = day.hours.findIndex((hour) => hour.time.getTime() <= now && now < hour.time.getTime() + HOUR_MS);
+  const common = {
+    height: CHART_HEIGHT,
+    margin: CHART_MARGIN,
+    labels: rows.map((row) => row.label),
+    nowIndex,
+    showLabel: showHour,
+    reading: (index: number | null) => index == null ? summary : hourReading(rows[index], tab),
+    tooltip: showCalculations ? (index: number) => (
+      <ForecastCalculationTooltip row={rows[index]} sourceNames={sourceNames} tab={tab} />
+    ) : undefined,
+    interactiveTooltip: showCalculations,
+  };
 
+  if (tab === 'temp') {
+    return (
+      <HourlyChart
+        {...common}
+        label="Hodinová teplota"
+        values={rows.map((row) => row.temperature)}
+        formatTick={formatDegrees}
+        color={temperatureColor}
+        mark={BARS}
+        valueLabels={rows.map((row) => formatDegrees(row.temperature))}
+        showValue={showHour}
+      />
+    );
+  }
+  if (tab === 'precip') {
+    const peak = Math.max(...rows.map((row) => row.precipMm ?? 0));
+    const peaks = rainPeaks(rows);
+    return (
+      <HourlyChart
+        {...common}
+        label="Hodinové srážky v milimetrech"
+        values={rows.map((row) => row.precipMm)}
+        max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
+        formatTick={(value) => formatDecimal(value, 1, { trim: true })}
+        color="var(--info)"
+        mark={BARS}
+        valueLabels={rows.map((row) => row.precipLabel)}
+        showValue={(index) => peaks.includes(index)}
+      />
+    );
+  }
   return (
     <HourlyChart
-      label="Hodinové srážky v milimetrech"
-      height={CHART_HEIGHT}
-      margin={CHART_MARGIN}
-      labels={axisLabels(rows)}
-      nowIndex={nowIndex}
-      showLabel={isEvery3h}
-      values={rows.map((row) => row.precipMm)}
-      max={rainAxisTop(peak, MIN_PRECIP_SCALE_MM)}
-      formatTick={(value) => formatDecimal(value, 1, { trim: true })}
-      color="var(--info)"
-      mark={BARS}
-      valueLabels={rows.map((row) => row.precipLabel)}
-      showValue={(index) => peaks.includes(index)}
-      tooltip={hourTooltip(props, 'precip', () => 'var(--info)', (row) =>
-        row.isMeasured
-          ? `Spadlo: ${formatPrecipitation(row.precipMm)}`
-          : `Srážky: ${formatPrecipitation(row.precipMm)}, pravděpodobnost ${formatPercent(row.precipProb)}`,
-      )}
-      interactiveTooltip={showCalculations}
-    />
-  );
-}
-
-function WindChart(props: ChartProps) {
-  const { rows, nowIndex, showCalculations } = props;
-
-  return (
-    <HourlyChart
-      label="Hodinový vítr"
-      height={CHART_HEIGHT}
-      margin={CHART_MARGIN}
-      labels={axisLabels(rows)}
-      nowIndex={nowIndex}
-      showLabel={isEvery3h}
+      {...common}
+      label="Hodinový vítr v kilometrech za hodinu"
       values={rows.map((row) => row.windSpeed)}
       formatTick={(value) => `${Math.round(value)}`}
-      // Colours stand for temperature and rain, so wind has none.
       color="var(--foreground)"
       mark={{ type: 'line', width: 2 }}
       valueLabels={rows.map((row) => (row.windSpeed == null ? '' : `${Math.round(row.windSpeed)}`))}
-      showValue={isEvery3h}
+      showValue={showHour}
       windFrom={rows.map((row) => row.windDirection)}
-      tooltip={hourTooltip(props, 'wind', () => 'var(--foreground)', (row) =>
-        row.windSpeed == null ? null : `Vítr: ${formatWind(row.windSpeed)}`,
-      )}
-      interactiveTooltip={showCalculations}
     />
   );
 }
@@ -370,45 +395,114 @@ function calculationExplanation(tab: TabId) {
   return texts[tab];
 }
 
+export function HourlyComparison({ day, source, tab, timeZone, now }: {
+  day: ForecastDay;
+  source: { id: string; name: string };
+  tab: TabId;
+  timeZone: string;
+  now: number;
+}) {
+  const metrics = calculationConfig[tab];
+  const rows = day.hours.flatMap((hour) => {
+    if (hour.time.getTime() < now) return [];
+    const calculations = hour.calculations();
+    const values = metrics.map(({ key }) => {
+      const input = calculations[key].inputs.find((entry) => entry.source === source.id);
+      return input?.exclusionReason === 'invalid' ? null : input?.value ?? null;
+    });
+    if (!values.some((value, i) => value != null && hour[metrics[i].key] != null)) return [];
+    return [{ hour, values }];
+  });
+  if (!rows.length) return <p role="status">Pro zbývající hodiny nemá tento zdroj srovnatelná data.</p>;
+
+  return (
+    <div className="max-h-60 overflow-auto rounded-xl bg-background/60 px-3" tabIndex={0} role="region" aria-label="Hodinové srovnání">
+      <table className="w-full table-fixed text-right tabular-nums">
+        <caption className="sr-only">{metrics.map(({ label }) => label).join(', ')} po hodinách</caption>
+        <thead className="sticky top-0 bg-background text-foreground">
+          <tr>
+            <th className="w-12 py-2 text-left font-medium" scope="col">Čas</th>
+            <th className="font-medium" scope="col">SmirkPočasí</th>
+            <th className="wrap-anywhere py-2 pl-2 font-medium" scope="col">{source.name}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ hour, values }) => (
+            <tr key={hour.key} className="border-t border-border">
+              <th className="py-2 text-left font-normal" scope="row">{formatHour(hour.time, timeZone)}</th>
+              <td className="text-foreground">{metrics.map(({ key, format }) => format(hour[key])).join(' · ')}</td>
+              <td>{metrics.map(({ format }, i) => format(values[i])).join(' · ')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function ForecastCalculationPanel({
   day,
   tab,
   sourceNames,
   sourceUrls,
+  timeZone,
+  now,
 }: {
   day: ForecastDay;
   tab: TabId;
   sourceNames: Record<string, string>;
   sourceUrls: Record<string, string | null>;
+  timeZone: string;
+  now: number;
 }) {
   const stats = useMemo(
     () => summarizeForecastSources(day, tab, sourceNames, sourceUrls),
     [day, tab, sourceNames, sourceUrls],
   );
   const dailyCopy = dailyCalculationCopy(day, tab);
+  const [compared, setCompared] = useState('');
+  const source = stats.find((entry) => entry.id === compared);
 
   return (
     <section className="border-t border-foreground/12 pt-4 text-xs text-muted-foreground" aria-label="Zdroje a výpočet předpovědi">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h4 className="text-sm font-semibold text-foreground">Výpočet předpovědi</h4>
-        <span>Zdroje: {stats.length}</span>
+        {stats.length > 0 ? (
+          <select
+            aria-label="Porovnat předpověď se zdrojem"
+            className="min-h-10 max-w-full rounded-lg bg-background px-2 text-sm text-foreground focus-visible:outline-ring sm:max-w-60"
+            value={source?.id ?? ''}
+            onChange={(event) => setCompared(event.target.value)}
+          >
+            <option value="">Porovnat se zdrojem</option>
+            {stats.map((entry) => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+          </select>
+        ) : null}
       </div>
+      {source ? (
+        <div className="my-3">
+          <HourlyComparison day={day} source={source} tab={tab} timeZone={timeZone} now={now} />
+        </div>
+      ) : null}
       <p className="mt-1 leading-relaxed text-pretty">
-        {calculationExplanation(tab)} Odlehlost = max(základní tolerance, 4× MAD); pokud by po filtru
-        zůstala menšina vstupů, filtr se nepoužije.
+        {calculationExplanation(tab)} Hranicí je vyšší ze základní tolerance a čtyřnásobku MAD.
+        Pokud by filtr vyřadil většinu hodnot, ponecháme všechny.
       </p>
       {dailyCopy ? <p className="mt-2 leading-relaxed text-pretty">{dailyCopy}</p> : null}
 
       <ul className="mt-3 tabular-nums sm:columns-2 sm:gap-x-6" aria-label="Modely použité ve vybraném dni">
         {stats.map((source) => (
           <li key={source.id} className="flex break-inside-avoid items-baseline justify-between gap-3 border-t border-foreground/12 py-1.5">
-            {source.url ? (
-              <a className="min-w-0 font-medium text-foreground underline underline-offset-4" href={source.url} rel="noreferrer" target="_blank">
-                {source.name}
-              </a>
-            ) : (
-              <span className="min-w-0 font-medium text-foreground">{source.name}</span>
-            )}
+            <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+              <SourceFavicon sourceId={source.id} url={source.url} name={source.name} className="size-4" />
+              {source.url ? (
+                <a className="min-w-0 wrap-anywhere underline underline-offset-4" href={source.url} rel="noreferrer" target="_blank">
+                  {source.name}
+                </a>
+              ) : (
+                <span className="min-w-0 wrap-anywhere">{source.name}</span>
+              )}
+            </span>
             <span className="shrink-0">
               váha {formatWeight(source.weight)} · {source.included}/{source.total} vstupů
               {source.excluded ? <span className="text-foreground"> · vyřazeno {source.excluded}</span> : null}
@@ -423,17 +517,11 @@ function ForecastCalculationPanel({
   );
 }
 
-function rainTotalText({ total, past, measured }: DayRain, timeZone: string) {
-  const whole = `celý den ${formatPrecipitation(total)}`;
-  if (measured) return `${whole}, ${fallenText(measured, timeZone)} podle radaru a srážkoměrů ČHMÚ`;
-  return past >= MIN_SHOWN_MM ? `${whole}, z toho ${formatPrecipitation(past)} už je za námi` : whole;
-}
-
 /** The same numbers as in the row: 8° ±3° is "between 5° and 11°". */
 function maximumRange({ tempMax, tempMaxError }: DayOutlook) {
   if (tempMax == null || tempMaxError == null) return null;
   const max = Math.round(tempMax);
-  return `Nejvyšší teplota vyjde v 8 případech z 10 mezi ${formatDegrees(max - tempMaxError)} a ${formatDegrees(max + tempMaxError)}.`;
+  return `S 80% pravděpodobností bude maximum mezi ${formatDegrees(max - tempMaxError)} a ${formatDegrees(max + tempMaxError)}.`;
 }
 
 function ChartNote({ children }: { children: ReactNode }) {
@@ -441,7 +529,7 @@ function ChartNote({ children }: { children: ReactNode }) {
 }
 
 /** Equal thirds. The invisible edge makes up the 44 px a finger needs. */
-const TAB_CLASS = 'h-10 min-w-0 flex-1 basis-0 sm:h-8';
+const TAB_CLASS = 'h-10 min-w-0 flex-1 basis-0 text-sm sm:h-9';
 
 function DayDetail({
   day,
@@ -471,39 +559,28 @@ function DayDetail({
   sourceUrls: Record<string, string | null>;
 }) {
   const rows = useMemo(() => chartRows(day.hours, timeZone), [day, timeZone]);
-  const nowIndex = day.hours.findIndex((hour) => hour.time.getTime() <= now && now < hour.time.getTime() + HOUR_MS);
-  const chart = { rows, nowIndex, showCalculations, sourceNames };
-  const rain = dayRainTotal(day, now);
 
   return (
     <div className="flex flex-col gap-4">
       <Tabs className="gap-3" value={tab} onValueChange={(value) => onTabChange(value as TabId)}>
-        <TabsList aria-label={`Co ukázat: ${label}`} className="w-full sm:w-80">
+        <TabsList aria-label={`Co ukázat: ${label}`} className="w-full bg-background/80 p-1 [&>[data-slot=tab-indicator]]:bg-input/80">
           <TabsTab className={TAB_CLASS} value="temp">Teplota</TabsTab>
           <TabsTab className={TAB_CLASS} value="precip">Srážky</TabsTab>
           <TabsTab className={TAB_CLASS} value="wind">Vítr</TabsTab>
         </TabsList>
 
-        <TabsPanel value="temp">
-          <TempChart {...chart} />
-          <ChartNote>{[normalNote, maximumRange(outlook)].filter(Boolean).join(' ')}</ChartNote>
-        </TabsPanel>
-        <TabsPanel value="precip">
-          <PrecipChart {...chart} />
-          <ChartNote>
-            Milimetry za hodinu{rain ? `, ${rainTotalText(rain, timeZone)}` : ''}
-          </ChartNote>
-        </TabsPanel>
-        <TabsPanel value="wind">
-          <WindChart {...chart} />
-          <ChartNote>Kilometry za hodinu, šipka ukazuje, kam vítr fouká</ChartNote>
-        </TabsPanel>
+        {(['temp', 'precip', 'wind'] as const).map((metric) => (
+          <TabsPanel key={metric} value={metric}>
+            <DayChart day={day} rows={rows} now={now} showCalculations={showCalculations} sourceNames={sourceNames} tab={metric} timeZone={timeZone} />
+            {metric === 'temp' ? <ChartNote>{[normalNote, maximumRange(outlook)].filter(Boolean).join(' ')}</ChartNote> : null}
+          </TabsPanel>
+        ))}
       </Tabs>
 
       <WrittenWords words={words} />
 
       {showCalculations ? (
-        <ForecastCalculationPanel day={day} sourceNames={sourceNames} sourceUrls={sourceUrls} tab={tab} />
+        <ForecastCalculationPanel day={day} sourceNames={sourceNames} sourceUrls={sourceUrls} tab={tab} now={now} timeZone={timeZone} />
       ) : null}
     </div>
   );

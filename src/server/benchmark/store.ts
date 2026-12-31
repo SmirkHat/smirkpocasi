@@ -23,6 +23,24 @@ const SCHEMA = `
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS forecast_unscored ON forecast (valid) WHERE scored = 0;
   CREATE INDEX IF NOT EXISTS forecast_target ON forecast (station, valid);
+  CREATE TABLE IF NOT EXISTS probability_pair (
+    station TEXT NOT NULL,
+    issued INTEGER NOT NULL,
+    valid INTEGER NOT NULL,
+    foreca REAL NOT NULL,
+    consensus REAL NOT NULL,
+    PRIMARY KEY (station, issued, valid)
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS probability_score (
+    station TEXT NOT NULL,
+    month TEXT NOT NULL,
+    bucket INTEGER NOT NULL,
+    n INTEGER NOT NULL,
+    wet INTEGER NOT NULL,
+    foreca_sq REAL NOT NULL,
+    consensus_sq REAL NOT NULL,
+    PRIMARY KEY (station, month, bucket)
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS observation (
     station TEXT NOT NULL,
     valid INTEGER NOT NULL,

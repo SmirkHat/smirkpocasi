@@ -24,7 +24,7 @@ import {
   formatWindDirection
 } from '../utils/formatters';
 import { sourceFailure } from '../utils/sourceFailure';
-import { getWeatherInfo } from '../utils/weatherCodes';
+import { getWeatherInfo, isCalmWeather } from '../utils/weatherCodes';
 import { pragueMinutesInZone } from '../utils/weatherMath';
 import { icons } from './WeatherIcons';
 
@@ -315,7 +315,7 @@ function SourceValuesPanel({ source }) {
     <div className="flex flex-col gap-3.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-          <Icon className="size-5 shrink-0" aria-hidden="true" />
+          <Icon face={isCalmWeather(source.weatherCode) || 'serious'} className="size-5 shrink-0" aria-hidden="true" />
           {source.condition}
         </span>
         {distance ? <span className="tabular-nums">{distance}</span> : null}
@@ -361,7 +361,7 @@ function SourceTableRows({ source }) {
       <TableRow className={cn('cursor-pointer', open && 'border-b-0 bg-foreground/4')} onClick={() => setOpen((value) => !value)}>
         <TableCell className="py-2 pl-4 leading-tight whitespace-normal sm:pl-5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <SourceFavicon url={source.url} className={cn('size-4', isSilent && 'opacity-60')} />
+            <SourceFavicon sourceId={source.id} name={source.name} url={source.url} className={cn('size-4', isSilent && 'opacity-60')} />
             <span className="min-w-0">
               <span className={cn('font-medium', isSilent && 'text-muted-foreground')}>{source.name}</span>
               {/* On a phone the state goes under the name, a column of its own would cut the name off. */}
@@ -557,7 +557,7 @@ export default function NerdZone({
                 <SettingRow label="Zdroje u hodnot" description="U každé hodnoty zobrazit zdroje a jejich měření nebo odhady." checked={showFieldSources} onChange={onShowFieldSourcesChange} />
               ) : null}
               {onShowHourlyCalculationsChange ? (
-                <SettingRow label="Výpočty v grafu" description="U každé hodiny ukázat, jak jsme předpověď spočítali." checked={showHourlyCalculations} onChange={onShowHourlyCalculationsChange} />
+                <SettingRow label="Výpočty v grafu" description="Porovnat předpověď po hodinách s vybraným zdrojem a zobrazit výpočet." checked={showHourlyCalculations} onChange={onShowHourlyCalculationsChange} />
               ) : null}
             </div>
           ) : null}

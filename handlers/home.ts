@@ -1,5 +1,6 @@
 import weatherHandler from './weather'
 import warningsHandler, { warningsAtHand } from './warnings'
+import { slovakBorderAt, slovakBorderAtHand } from './shmuBorder'
 import chmiAqiHandler, { airQualityAtHand, airQualityClass } from './chmi-aqi'
 import { inCzechia, parseCoordinates, usesPragueTime } from './coordinates'
 import { locateVisitor } from './geo'
@@ -294,6 +295,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
         warnings: warningsNow?.warnings ?? [],
         warningsAttribution: warningsNow?.attribution ?? null,
         warningsMissing: isCzech && !warningsNow,
+        slovakBorder: slovakBorderAtHand(lat, lon),
         aqi: aqiNow && aggregateAqi(aqiNow, null, null),
         consensus: earlyConsensus,
         radarRain: radarRainAheadAtHand(lat, lon),
@@ -320,7 +322,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     return result
   })
 
-  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, river, spaceWeather] = await Promise.all([
+  const [weather, warnings, consensus, chmiAqi, openAqi, owmPollution, radarRain, fallenRain, mountains, writtenForecast, river, spaceWeather, slovakBorder] = await Promise.all([
     weatherPromise,
     isCzech ? optional(runLegacyJson(warningsHandler, query) as Promise<any>, 'Warnings') : null,
     buildServerConsensus(location, {
@@ -346,6 +348,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     isCzech ? withTimeout(floodForecastNearby(lat, lon), OPTIONAL_BUDGET_MS, 'Rivers').catch(() => null) : null,
     // Global bonus feed (only rendered at Kp >= 4), so never slows down or invalidates the bundle.
     withTimeout(currentSpaceWeather(), OPTIONAL_BUDGET_MS, 'SWPC').catch(() => null),
+    slovakBorderAt(lat, lon),
   ])
 
   // One missing Open-Meteo answer must not blank the page while other models have a forecast.
@@ -359,6 +362,7 @@ async function buildHomeBundle(lat, lon, { patient = false, waitedMs = 0, onCore
     warnings: warnings?.warnings || [],
     warningsAttribution: warnings?.attribution || null,
     warningsMissing: isCzech && !warnings,
+    slovakBorder,
     aqi: aggregateAqi(chmiAqi, openAqi, owmPollution),
     consensus,
     radarRain,
@@ -500,6 +504,7 @@ function quickBundle(lat, lon) {
       warnings: warnings?.warnings ?? [],
       warningsAttribution: warnings?.attribution ?? null,
       warningsMissing: inCzechia(lat, lon) && !warnings,
+      slovakBorder: slovakBorderAtHand(lat, lon),
       aqi: airQuality && aggregateAqi(airQuality, null, null),
       yesterday: null,
       river: null,

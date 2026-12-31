@@ -50,6 +50,13 @@ describe('ČHMÚ observations', () => {
     expect(partial.get(at(11))).toBeUndefined()
   })
 
+  it('does not fill a missing ten-minute observation with a duplicate or an off-grid timestamp', () => {
+    const rain = (minutes: number[]) => hourlyObservations(minutes.map((minute) => sample('SRA10M', minute, 0.1))).get(at(11))?.rain
+    expect(rain([10, 20, 30, 40, 50, 50])).toBeUndefined()
+    expect(rain([10, 20, 30, 40, 50, 55])).toBeUndefined()
+    expect(rain([10, 20, 30, 40, 50, 60, 60])).toBeCloseTo(0.6)
+  })
+
   it('drops empty and impossible readings', () => {
     const hours = hourlyObservations([sample('T', 0, ''), sample('F', 0, 400)])
     expect(hours.size).toBe(0)

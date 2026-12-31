@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
+import IconWind from '@tabler/icons-react/icons/IconWind'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { IconChevronLeft, IconCloudFilled, IconDropletsFilled, IconRadarFilled, IconSearchFilled } from '@/components/ui/icons'
 import { Button } from '@/components/ui/button'
@@ -8,6 +9,7 @@ import { useUiStore } from '../store/uiStore'
 import { whenIdle } from '../utils/whenIdle'
 import { LazyPart } from './LazyPart'
 import { NetworkBanner } from './NetworkBanner'
+import { observeNavBoundary } from './navBoundary'
 import { hapticLight } from '../utils/haptics'
 import { useSearchShortcut } from '../hooks/useSearchShortcut'
 
@@ -19,6 +21,7 @@ const pageNavItems = [
   { path: '/', label: 'Počasí', Icon: IconCloudFilled },
   { path: '/radar', label: 'Radar', Icon: IconRadarFilled },
   { path: '/hydro', label: 'Voda', Icon: IconDropletsFilled },
+  { path: '/ovzdusi', label: 'Ovzduší', Icon: IconWind },
 ] as const
 
 /** On the page that is open already, its tab leads back to the top. */
@@ -54,21 +57,20 @@ function BrandLink({ className }: { className?: string }) {
   )
 }
 
-/** `onSky` lets it continue the colour of the page under it. */
-function TopNav({ onSky }: { onSky: boolean }) {
+function TopNav() {
   const { activePath, onTabClick } = useActiveTab()
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
 
   return (
-    <header className={cn('top-bar sticky top-0 z-40 hidden shrink-0 transition-[background-color,color] duration-(--t-slow) ease-(--ease-out) sm:block', onSky ? 'on-sky bg-(--sky) text-(--sky-ink)' : 'bg-background')}>
-      <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+    <header className="top-bar sticky top-0 z-40 hidden shrink-0 sm:block">
+      <div className="mx-auto flex h-full w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <BrandLink />
         <button
           type="button"
           onClick={openLocationPicker}
           aria-haspopup="dialog"
           aria-keyshortcuts="/ Control+K Meta+K"
-          className="ml-auto flex h-9 items-center gap-2 rounded-lg bg-foreground/8 pr-1.5 pl-3 text-sm text-muted-foreground outline-none hover:bg-foreground/13 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="ml-auto flex h-9 items-center gap-2 rounded-lg bg-foreground/8 pr-1.5 pl-3 text-sm text-muted-foreground outline-none transition-[background-color] duration-(--t-fast) hover:bg-foreground/13 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
         >
           <IconSearchFilled className="size-4 shrink-0" aria-hidden="true" />
           <span className="pr-6 max-md:sr-only">Hledat místo</span>
@@ -84,7 +86,7 @@ function TopNav({ onSky }: { onSky: boolean }) {
                 aria-current={active ? 'page' : undefined}
                 onClick={(event) => onTabClick(event, path)}
                 className={cn(
-                  'flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline outline-none transition-[background-color,color] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring',
+                  'flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline outline-none transition-[background-color] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring',
                   active ? 'bg-foreground/12 text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -105,9 +107,9 @@ function BottomNav() {
   return (
     <nav
       aria-label="Hlavní navigace"
-      className="bottom-bar fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background sm:hidden"
+      className="bottom-bar fixed inset-x-0 bottom-0 z-40 border-t border-border sm:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-3 gap-1 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),--spacing(1.5))]">
+      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom),--spacing(1.5))]">
         {pageNavItems.map(({ path, label, Icon }) => {
           const active = activePath === path
           return (
@@ -147,7 +149,7 @@ export function AppPage({
   children: ReactNode
   className?: string
   contentClassName?: string
-  /** The page brings its own margins, and the bar above it continues the colour of the sky. */
+  /** The page brings its own margins. */
   edgeToEdge?: boolean
   /** Lock page to 100dvh with no page scroll (radar). */
   fillViewport?: boolean
@@ -181,7 +183,8 @@ export function AppPage({
         Přeskočit na obsah
       </a>
       <div className={cn('relative z-10', fillViewport && 'flex min-h-0 flex-1 flex-col')}>
-        <TopNav onSky={edgeToEdge} />
+        {fillViewport ? null : <span aria-hidden="true" ref={observeNavBoundary} className="nav-start pointer-events-none absolute top-0 left-0 h-2 w-px" />}
+        <TopNav />
         {fillViewport ? null : <NetworkBanner />}
         <main id="obsah" tabIndex={-1} className={cn('outline-none', fillViewport && 'flex min-h-0 flex-1 flex-col')}>
           {edgeToEdge ? (

@@ -1,4 +1,5 @@
 import {
+  ALOFT_STOPS,
   CHMI_RADAR_ALOFT_COLORS,
   CHMI_RADAR_NO_DATA_COLOR,
   CHMI_RADAR_SOURCE_COLORS,
@@ -132,19 +133,12 @@ export function decodeLevels(rgba: Uint8ClampedArray, encoding: RadarEncoding): 
     : decodeColors(rgba, universalBlueLevels, nearestUniversalBlue)
 }
 
-/** Faint enough not to pass for rain on the ground, visible enough to show where it may start. */
-const ALOFT_OPACITY = 0.4
-const NO_DATA_COLOR = [148, 163, 184, 58]
+export const NO_DATA_ALPHA = 0.2
+const NO_DATA_COLOR = [148, 163, 184, 255 * NO_DATA_ALPHA]
 
 /** What each level looks like on the map, four bytes each: the same colours for the same intensity in every source. */
 export function createPalette(encoding: RadarEncoding): Uint8Array {
-  const table = createRainviewerColorTable()
-  if (encoding === 'chmi') {
-    for (let level = 1; level < FLAG; level += 1) {
-      const rain = table.subarray(level * 4, level * 4 + 4)
-      table.set([rain[0], rain[1], rain[2], rain[3] * ALOFT_OPACITY], (FLAG + level) * 4)
-    }
-  }
+  const table = createRainviewerColorTable(encoding === 'chmi' ? ALOFT_STOPS : undefined)
   table.set(NO_DATA_COLOR, NO_DATA * 4)
   return new Uint8Array(table.buffer)
 }

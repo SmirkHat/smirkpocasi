@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconChevronDownFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@/components/ui/icons';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import { observeNavBoundary } from './navBoundary';
 import { useReadingMotion } from './useReadingMotion';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
-import { HERO_TILE_SIZE, computeHeroTiles } from '../utils/heroTiles';
+import { HERO_TILE_SIZE, computeHeroTiles, sentinelTileUrl, type HeroTile } from '../utils/heroTiles';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
 
@@ -14,35 +15,76 @@ const CREDIT_CLASS = 'pointer-events-auto inline-block py-2 underline-offset-2 h
 
 export type HeroCoords = { lat: number; lon: number } | null;
 
-/**
- * Renders aligned EPSG:3857 aerial/satellite tiles directly from coordinates (no Leaflet, no extra API call):
- * crisp ČÚZK orthophoto inside Czechia with Sentinel-2 underneath for seamless borders and worldwide coverage.
- *
- * The filter keeps the picture dark under light text and light under dark text, so the text has a contrast of 4.5:1 over
- * snow, desert and forest alike.
- */
+function BackdropTile({ tile, size }: { tile: HeroTile; size: number }) {
+  const [orthoLoaded, setOrthoLoaded] = useState(false);
+  const [satelliteLoaded, setSatelliteLoaded] = useState(false);
+  const [useParent, setUseParent] = useState(false);
+  // One zoom level up, the same ground occupies a quadrant of the parent tile.
+  const satellite = useParent
+    ? sentinelTileUrl(tile.z - 1, Math.floor(tile.x / 2), Math.floor(tile.y / 2))
+    : tile.fallbackUrl ?? tile.url;
+
+  return (
+    <div
+      data-pending={orthoLoaded || satelliteLoaded ? undefined : ''}
+      className="absolute overflow-hidden"
+      style={{ left: tile.left, top: tile.top, width: size, height: size }}
+    >
+      <img
+        key={satellite}
+        src={satellite}
+        alt=""
+        decoding="async"
+        width={HERO_TILE_SIZE}
+        height={HERO_TILE_SIZE}
+        onLoad={() => setSatelliteLoaded(true)}
+        onError={() => setUseParent(true)}
+        className="absolute max-w-none"
+        style={{
+          opacity: satelliteLoaded ? 1 : 0,
+          width: useParent ? '200%' : '100%',
+          height: useParent ? '200%' : '100%',
+          left: useParent && tile.x % 2 ? '-100%' : 0,
+          top: useParent && tile.y % 2 ? '-100%' : 0,
+        }}
+      />
+      {tile.fallbackUrl ? (
+        <img
+          src={tile.url}
+          alt=""
+          decoding="async"
+          width={HERO_TILE_SIZE}
+          height={HERO_TILE_SIZE}
+          onLoad={() => setOrthoLoaded(true)}
+          style={{ opacity: orthoLoaded ? 1 : 0, transitionProperty: satelliteLoaded ? 'opacity' : 'none' }}
+          className="absolute inset-0 size-full max-w-none duration-[420ms] ease-(--ease-out)"
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
-  const [loadedUrls, setLoadedUrls] = useState<Set<string>>(() => new Set());
-  const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
+  const [size, setSize] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     const el = hostRef.current;
-    if (!el) return undefined;
+    if (!el) return;
     const measure = () => {
       const rect = el.getBoundingClientRect();
-      setSize((prev) =>
-        Math.abs(prev.width - rect.width) > 32 || Math.abs(prev.height - rect.height) > 32
-          ? { width: Math.ceil(rect.width), height: Math.ceil(rect.height) }
-          : prev,
-      );
+      const width = Math.ceil(rect.width);
+      const height = Math.ceil(rect.height);
+      setSize((prev) => prev.width === width && prev.height === height ? prev : { width, height });
     };
     measure();
-    if (typeof ResizeObserver === 'undefined') return undefined;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const lat = coords?.lat;
@@ -52,82 +94,16 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
     [lat, lon, size.width, size.height],
   );
 
-  // Reveal one continuous photograph, even when individual tiles arrive out of order.
-  const ready = grid?.tiles.every((tile) => loadedUrls.has(tile.url) || (tile.fallbackUrl && loadedUrls.has(tile.fallbackUrl)));
-
-  const markLoaded = (url: string) =>
-    setLoadedUrls((prev) => {
-      if (prev.has(url)) return prev;
-      const next = new Set(prev);
-      next.add(url);
-      return next;
-    });
-
-  const markFailed = (url: string) =>
-    setFailedUrls((prev) => {
-      if (prev.has(url)) return prev;
-      const next = new Set(prev);
-      next.add(url);
-      return next;
-    });
-
   return (
     <>
       <div
         ref={hostRef}
         aria-hidden="true"
-        style={{ opacity: ready ? 'var(--photo-opacity)' : 0 }}
-        className="pointer-events-none absolute inset-0 z-0 overflow-hidden mix-blend-luminosity transition-opacity duration-[420ms] ease-(--ease-out) [filter:var(--photo-filter)]"
+        className="hero-photo pointer-events-none absolute inset-0 z-0 overflow-hidden mix-blend-luminosity [filter:var(--photo-filter)]"
       >
-        {grid
-          ? grid.tiles.map((tile) => {
-              const failed = failedUrls.has(tile.url);
-              const fallbackUrl = tile.fallbackUrl;
-              const posStyle = {
-                left: `${tile.left}px`,
-                top: `${tile.top}px`,
-                width: `${HERO_TILE_SIZE}px`,
-                height: `${HERO_TILE_SIZE}px`,
-              };
-              return (
-                <div key={tile.key} className="absolute" style={posStyle}>
-                  {fallbackUrl ? (
-                    <img
-                      src={fallbackUrl}
-                      alt=""
-                      decoding="async"
-                      width={HERO_TILE_SIZE}
-                      height={HERO_TILE_SIZE}
-                      onLoad={() => markLoaded(fallbackUrl)}
-                      className={
-                        loadedUrls.has(fallbackUrl)
-                          ? 'block size-full max-w-none opacity-100 transition-opacity duration-[420ms] ease-(--ease-out)'
-                          : 'block size-full max-w-none opacity-0 transition-opacity duration-[420ms] ease-(--ease-out)'
-                      }
-                    />
-                  ) : null}
-                  {!failed ? (
-                    <img
-                      src={tile.url}
-                      alt=""
-                      decoding="async"
-                      width={HERO_TILE_SIZE}
-                      height={HERO_TILE_SIZE}
-                      onLoad={() => markLoaded(tile.url)}
-                      onError={() => markFailed(tile.url)}
-                      className={
-                        loadedUrls.has(tile.url)
-                          ? 'absolute inset-0 block size-full max-w-none opacity-100 transition-opacity duration-[420ms] ease-(--ease-out)'
-                          : 'absolute inset-0 block size-full max-w-none opacity-0 transition-opacity duration-[420ms] ease-(--ease-out)'
-                      }
-                    />
-                  ) : null}
-                </div>
-              );
-            })
-          : null}
+        {grid?.tiles.map((tile) => <BackdropTile key={tile.key} tile={tile} size={grid.tileSize} />)}
       </div>
-      {grid && ready ? (
+      {grid ? (
         <p className="motion-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 mx-auto w-full max-w-6xl truncate px-4 text-right text-xs sm:px-6 lg:bottom-1 lg:px-8">
           {grid.isCzech ? (
             <>
@@ -307,8 +283,9 @@ export default function WeatherHero({
     <section
       aria-label={placeName ? `Počasí pro ${placeName}` : 'Počasí'}
       aria-busy={isWaiting || undefined}
-      className="on-sky relative isolate -mt-[env(safe-area-inset-top)] overflow-hidden bg-(--sky) pt-[env(safe-area-inset-top)] text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
+      className="weather-hero on-sky relative isolate overflow-hidden bg-(--sky) text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
     >
+      <span aria-hidden="true" ref={observeNavBoundary} className="nav-sky pointer-events-none absolute top-0 bottom-(--top-bar-height) left-0 hidden w-px sm:block" />
       <HeroBackdrop coords={isKnown ? coords : null} />
       <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-11 sm:px-6 lg:px-8 lg:pb-12">
         <p className="min-h-5 text-sm" aria-live="polite">{note}</p>
@@ -341,7 +318,7 @@ export default function WeatherHero({
             <div className="sm:max-w-md">
               <div className="flex items-center justify-between gap-2">
                 <CurrentTemperature temperature={temperature} />
-                {isKnown ? <Icon face={isCalm} outlined aria-hidden="true" className={ICON_CLASS} /> : null}
+                {isKnown ? <Icon face={isCalm || 'serious'} aria-hidden="true" className={ICON_CLASS} /> : null}
               </div>
               <div className="mt-3 flex items-baseline justify-between gap-4 text-lg leading-snug">
                 <p className="min-w-0 font-semibold text-pretty">

@@ -1,4 +1,5 @@
 @import "tailwindcss" source("./");
+@import "./components/navigation.css";
 @source not "./**/*.test.tsx";
 
 /* Inclusive Sans (Olivia King, SIL OFL 1.1) via uncut.wtf — open, friendly rounded sans covering Czech and weather symbols.
@@ -137,6 +138,7 @@
   color-scheme: dark;
   /* The top of the page and the accent follow the temperature, see src/utils/skyColor.ts. This is before it is known. */
   --sky: #22252a;
+  --sky-surface: #1b2029;
   --sky-ink: #ffffff;
   --photo-filter: contrast(0.8) brightness(0.4);
   --photo-opacity: 0.6;
@@ -157,6 +159,7 @@
   --t-fast: 130ms;
   --t-base: 210ms;
   --t-slow: 340ms;
+  --top-bar-height: 0px;
 }
 
 * {
@@ -176,6 +179,13 @@ html {
 @media (width < 40rem) {
   html {
     scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+}
+
+@media (width >= 40rem) {
+  :root {
+    --top-bar-height: 3.5rem;
+    scroll-padding-top: calc(var(--top-bar-height) + 0.5rem);
   }
 }
 
@@ -334,15 +344,6 @@ svg {
   }
 }
 
-/* Pages change by a short cross-fade while the bars stay in place, as between the tabs of an app. */
-.top-bar {
-  view-transition-name: top-bar;
-}
-
-.bottom-bar {
-  view-transition-name: bottom-bar;
-}
-
 ::view-transition-group(*) {
   animation-duration: var(--t-base);
   animation-timing-function: var(--ease-out);
@@ -446,6 +447,43 @@ svg {
   --muted-foreground: #a3a6ae;
   --ring: var(--primary);
   --border: #26282d;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+html:has(dialog[open][data-gutter]) {
+  scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (interpolate-size: allow-keywords) {
+    .warning-section::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      transition: block-size var(--t-base) var(--ease-out), content-visibility var(--t-base) allow-discrete;
+    }
+
+    .warning-section[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+
+/* A missing tile must never reveal a rectangle of plain sky inside the photograph. */
+.hero-photo {
+  opacity: 0;
+}
+
+.hero-photo:not(:empty):not(:has([data-pending])) {
+  opacity: var(--photo-opacity);
+  transition: opacity 420ms var(--ease-out);
+}
+
+.hero-photo:has([data-pending]) + p {
+  display: none;
 }
 
 @layer base {

@@ -7,7 +7,7 @@ import { formatDay, formatDegrees, formatPercent, formatRainAmount, formatTime }
 import type { ForecastDay } from '../utils/hourlyForecast';
 import { upcomingHours } from '../utils/rainOutlook';
 import { temperatureColor } from '../utils/temperatureColor';
-import { getWeatherInfo } from '../utils/weatherCodes';
+import { getWeatherInfo, isCalmWeather } from '../utils/weatherCodes';
 
 /** Also names the day for a tap that came before the app was there, see src/early/main.tsx. */
 export const DAY_PANEL_PREFIX = 'den-';
@@ -105,7 +105,7 @@ function TemperatureRange({ day, scale, current }: { day: DayOutlook; scale: Sca
   );
 }
 
-function DayRow({ id, outlook, label, night, scale, current, open, hasLine, onToggle, children }: {
+function DayRow({ id, outlook, label, night, scale, current, open, onToggle, children }: {
   id: string;
   outlook: DayOutlook;
   label: string;
@@ -114,8 +114,6 @@ function DayRow({ id, outlook, label, night, scale, current, open, hasLine, onTo
   /** Temperature of this moment, today only. */
   current: number | null;
   open: boolean;
-  /** Not next to an opened day, whose own surface sets it apart. */
-  hasLine: boolean;
   onToggle?: () => void;
   children: ReactNode;
 }) {
@@ -125,8 +123,7 @@ function DayRow({ id, outlook, label, night, scale, current, open, hasLine, onTo
   const isKnown = outlook.weatherCode != null;
 
   return (
-    <li className={cn('-mx-2 rounded-lg px-2', open && 'bg-foreground/5')}>
-      <div className={cn('border-t', hasLine ? 'border-border' : 'border-transparent')} />
+    <li className="border-t border-border first:border-transparent">
       <h3 className="text-sm min-[22.5rem]:text-base">
         <button
           type="button"
@@ -139,7 +136,7 @@ function DayRow({ id, outlook, label, night, scale, current, open, hasLine, onTo
             <span className="block leading-5 font-semibold">{label}</span>
             <span className="line-clamp-3 text-xs leading-4 text-muted-foreground">{isKnown ? conditionText(condition, outlook.rainPart) : '\u00a0'}</span>
           </span>
-          {isKnown ? <info.Icon className="h-9.5 w-full self-start sm:h-8 sm:self-center" aria-hidden="true" /> : <span />}
+          {isKnown ? <info.Icon face={isCalmWeather(outlook.weatherCode) || 'serious'} className="h-9.5 w-full self-start sm:h-8 sm:self-center" aria-hidden="true" /> : <span />}
           <RainCell probability={outlook.probability} amount={outlook.amount} />
           <TemperatureRange day={outlook} scale={scale} current={current} />
           <IconChevronDownFilled
@@ -151,7 +148,7 @@ function DayRow({ id, outlook, label, night, scale, current, open, hasLine, onTo
           />
         </button>
       </h3>
-      {open ? <div id={panelId} className="motion-panel pt-1 pb-3">{children}</div> : null}
+      {open ? <div id={panelId} className="motion-panel pt-1 pb-4">{children}</div> : null}
     </li>
   );
 }
@@ -179,7 +176,6 @@ export function WeekList({ days, now, timeZone, isEvening = false, notes = [], o
   const outlooks = days.map((day) => dayOutlook(day, now, timeZone));
   const scale = weekScale(outlooks);
   const note = notes.filter(Boolean).join(' ');
-  const openIndex = openKey == null ? -1 : days.findIndex((day) => day.key === openKey);
 
   return (
     <Card>
@@ -191,7 +187,6 @@ export function WeekList({ days, now, timeZone, isEvening = false, notes = [], o
         {note ? <p className="text-sm text-pretty">{note}</p> : null}
       </CardHeader>
       <CardPanel>
-        {/* The rows bring their own space, also around their tint. */}
         <ul className="-mt-1 -mb-2">
           {days.map((day, index) => {
             const outlook = outlooks[index];
@@ -205,8 +200,7 @@ export function WeekList({ days, now, timeZone, isEvening = false, notes = [], o
                 night={isEvening && index === 0}
                 scale={scale}
                 current={index === 0 ? (upcomingHours(day.hours, now, 1)[0]?.temperature ?? null) : null}
-                open={index === openIndex}
-                hasLine={index > 0 && index !== openIndex && index - 1 !== openIndex}
+                open={day.key === openKey}
                 onToggle={onToggle && (() => onToggle(day.key))}
               >
                 {renderDay?.(day, outlook, label)}
@@ -215,7 +209,7 @@ export function WeekList({ days, now, timeZone, isEvening = false, notes = [], o
           })}
         </ul>
         {/* What the page puts here may turn out to have nothing to say. */}
-        {footer ? <div className={cn('mt-2 -mb-2 border-t empty:hidden', openIndex === days.length - 1 ? 'border-transparent' : 'border-border')}>{footer}</div> : null}
+        {footer ? <div className="mt-2 -mb-2 border-t border-border empty:hidden">{footer}</div> : null}
       </CardPanel>
     </Card>
   );

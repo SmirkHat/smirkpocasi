@@ -13,6 +13,26 @@ The UI on Vercel reads results from the API host through `VITE_API_BASE`. A shor
 
 It needs Node 22.13 or newer for the built-in `node:sqlite`. There is no new dependency. If storage or SQLite is unavailable, the API keeps running and the page shows the reason.
 
+## Optional point forecasts
+
+These settings belong on the API host alongside `BENCHMARK_DATA_DIR`. Each enabled provider gets up to four requests a day, at 07:20 and 19:20 UTC for Praha Ruzyně and Brno Tuřany. They have no weight in the home forecast. Disabled providers make no requests and create no failed snapshots.
+
+| Provider | Required settings | What the live report compares |
+| --- | --- | --- |
+| [Foreca](https://developer.foreca.com/docs/point-forecasts) | `FORECA_BENCHMARK_ENABLED=1` and `FORECA_API_KEY` | Hourly Brier score against the full SmirkPočasí consensus under **Srážky** |
+| [Météo-France](https://meteofrance.com/application-meteo-france-politique-de-confidentialite) | `METEOFRANCE_BENCHMARK_ENABLED=1` and `METEOFRANCE_POINT_TOKEN` | Temperature and wind for the point forecast, scored separately from AROME and ARPEGE |
+| [Meteopress](https://www.meteopress.cz/kontakt/) | `METEOPRESS_BENCHMARK_ENABLED=1` | Temperature and wind for hours with an explicit UTC offset |
+
+Use your own authorized access. Check that the agreement covers temporary storage and public aggregate accuracy results, including [Foreca's terms](https://business.foreca.com/weather-api/terms-of-service). The two undocumented point feeds need permission from their operators. A Météo-France open-model API key does not grant access to the point service. Credentials from other apps are never needed.
+
+The saved Prague Météo-France sample has 119 **three-hourly** timestamps, of which 83 carry temperature or wind. The other 36 have null numerical forecasts. The six-hour rain totals overlap. Meteopress provides 57 hourly forecasts and nearby station metadata, but no station identifier and observation timestamp for its `actual` value. Neither source contributes measured rain.
+
+### Hourly precipitation probability
+
+The collector pairs forecasts for the same station, issue and hour through seven days ahead. Foreca marks the **end** of the hour. The collector adds one hour to the consensus timestamp and skips hours already in progress. Both predictions must be available. The event is a ČHMÚ gauge total of at least 0.2 mm across all six ten-minute readings, with the station above 2 °C. These are the app's verification thresholds.
+
+Each score is the mean of `(probability - outcome)²`, with probabilities between zero and one and the observed outcome either zero or one. Lower scores are better. The report shows the number of matched forecasts and wet events by lead group. It stays empty until pairs can be evaluated. This score is separate from the existing six-hour rain totals. Paired probabilities are deleted on scoring or after 72 hours without observations. Only monthly totals by station and lead bucket remain.
+
 ## What runs
 
 | Step | When | What |

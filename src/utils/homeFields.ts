@@ -1,3 +1,5 @@
+import type { borderReport } from '../../handlers/shmuBorder'
+
 /**
  * How much the page knows. `older` is a forecast kept on the device, `first` what the server can say at once, `rough`
  * the same when nothing better came. `blank` is the short moment before any of them.
@@ -26,6 +28,7 @@ export function homeFields(bundle) {
     warnings: (bundle?.warnings ?? []) as any[],
     warningsAttribution: bundle?.warningsAttribution ?? null,
     warningsMissing: Boolean(bundle?.warningsMissing),
+    slovakBorder: (bundle?.slovakBorder ?? null) as ReturnType<typeof borderReport> | null,
     aqi: bundle?.aqi ?? null,
     consensus: bundle?.consensus ? { ...bundle.consensus, currentRain: bundle.consensus.currentRain ?? null } : emptyConsensus,
     forecast: bundle?.forecast ?? null,

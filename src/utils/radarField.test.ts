@@ -60,11 +60,16 @@ describe('the smooth radar', () => {
     expect(at(32, 20)[3]).toBe(0)
   })
 
-  it('keeps precipitation aloft faint and what lies out of range grey', () => {
+  it('keeps precipitation aloft distinct and what lies out of range grey', () => {
     const palette = createPalette('chmi')
     const at = painted(smoothField(grid((x) => (x < 20 ? snow(20) : NO_DATA)), wholeOf(), 1.4), palette)
     expect(at(5, 20)).toEqual(colourOf(snow(20), 'chmi'))
     expect(at(35, 20)).toEqual(colourOf(NO_DATA, 'chmi'))
+  })
+
+  it('keeps opacity across the boundary between equal returns aloft and on the ground', () => {
+    const at = painted(smoothField(grid((x) => (x < 20 ? snow(20) : rain(20))), wholeOf(), 1.4), createPalette('chmi'))
+    for (let x = 0; x < SIZE; x++) expect(at(x, 20)[3]).toBe(colourOf(rain(20))[3])
   })
 
   it('goes from one frame to the next through what lies between', () => {

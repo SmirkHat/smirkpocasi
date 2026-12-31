@@ -43,7 +43,7 @@ export function fixedTicks(min: number, max: number): number[] {
 
 /** Top of a rain axis. Four steps up to an even number never need a rounded label such as "0,8" for 0.75. */
 export function rainAxisTop(peakMm: number, minimumMm: number) {
-  return Math.max(minimumMm, Math.ceil((peakMm * 1.15) / 2) * 2);
+  return Math.max(minimumMm, Math.ceil(peakMm / 2) * 2);
 }
 
 /** Tangent that never lets the curve overshoot its points (Steffen's monotone interpolation). */

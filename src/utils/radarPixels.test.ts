@@ -59,11 +59,17 @@ describe('ČHMÚ images', () => {
     expect([ground, aloft, outside, frameLine]).toEqual([rain(20), 128 + rain(20), NO_DATA, 0])
   })
 
-  it('uses the same colour as the other radars, and a fainter one for what does not reach the ground', () => {
+  it('distinguishes precipitation aloft by colour alone, with the same opacity across all sources', () => {
     const palette = createPalette('chmi')
-    expect(painted(palette, ground)).toEqual(painted(createPalette('raw'), rain(20)))
-    expect(painted(palette, aloft).slice(0, 3)).toEqual(painted(palette, ground).slice(0, 3))
-    expect(painted(palette, aloft)[3]).toBeLessThan(painted(palette, ground)[3] / 2)
+    const world = createPalette('raw')
+    const backup = createPalette('universalBlue')
+    for (let dbz = 4; dbz <= 60; dbz++) {
+      const expected = painted(world, rain(dbz))
+      expect(painted(palette, rain(dbz))).toEqual(expected)
+      expect(painted(backup, rain(dbz))).toEqual(expected)
+      expect(painted(palette, 128 + rain(dbz))[3]).toBe(expected[3])
+    }
+    expect(painted(palette, aloft).slice(0, 3)).not.toEqual(painted(palette, ground).slice(0, 3))
     expect(painted(palette, outside)[3]).toBeGreaterThan(0)
   })
 })

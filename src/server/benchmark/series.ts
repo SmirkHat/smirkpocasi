@@ -32,17 +32,24 @@ export function hourlyValues({
   hourly,
   utcOffsetSeconds,
   isConsensus = false,
+  probabilities,
 }: {
   series: ForecastSeriesInput[]
   hourly?: unknown
   utcOffsetSeconds?: number
   isConsensus?: boolean
+  probabilities?: Map<number, number>
 }) {
   const { days } = buildMergedForecastDays({ hourly, utcOffsetSeconds, forecastSeries: series })
   const hours = days
     .flatMap((day) => day.hours)
     .map((hour) => ({ ...hour, epoch: Math.floor(hour.time.getTime() / 1000 / SECONDS_PER_HOUR) * SECONDS_PER_HOUR }))
   const stampShift = hoursToRainStamp(series, isConsensus) * SECONDS_PER_HOUR
+  if (probabilities) {
+    for (const { epoch, precipProb } of hours) {
+      if (precipProb !== null && precipProb >= 0 && precipProb <= 100) probabilities.set(epoch + SECONDS_PER_HOUR, precipProb)
+    }
+  }
   const rainAt = new Map(hours.map((hour) => [hour.epoch + stampShift, hour.precipMm]))
 
   const values = new Map<number, HourValues>()
@@ -75,11 +82,12 @@ function worthKeeping(valid: number, leadHours: number) {
 }
 
 /** Forecast rows from the moment of issue on. A rain window must lie wholly after issue, or part of it was already known. */
-export function forecastRows(values: Map<number, HourValues>, issued: number) {
+export function forecastRows(values: Map<number, HourValues>, issued: number, source?: string) {
   const rows: ForecastRow[] = []
   for (const [valid, hour] of values) {
     const leadHours = (valid - issued) / SECONDS_PER_HOUR
-    if (leadHours < 0 || !worthKeeping(valid, leadHours)) continue
+    // Météo-France is already sparse at 00, 03, … UTC. Sampling it on Prague multiples of three loses every lead.
+    if (leadHours < 0 || (source !== 'meteofrance_point' && !worthKeeping(valid, leadHours))) continue
     rows.push({
       valid,
       temperature: hour.temperature,

@@ -9,6 +9,7 @@ import { HOME_GRID_CLASS } from './homeLayout'
 import { useReadingMotion } from './useReadingMotion'
 import NextHours from './NextHours'
 import WarningBanner, { MissingWarnings } from './WarningBanner'
+import SlovakBorder from './SlovakBorder'
 import WeatherHero from './WeatherHero'
 
 type Place = { name?: string; lat?: number; lon?: number; source?: string; accuracyMeters?: number } | null
@@ -72,7 +73,10 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
         weather={view}
         outlook={view.outlook}
         quietLines={view.quietLines}
-        warnings={<WarningBanner attribution={home.warningsAttribution} warnings={view.warnings} now={now} />}
+        warnings={<>
+          <WarningBanner attribution={home.warningsAttribution} warnings={view.warnings} now={now} />
+          <SlovakBorder report={home.slovakBorder} now={now} />
+        </>}
         coords={coords}
         hasSourceRow={readShowFieldSources()}
         temperatureSources={temperatureSources}

@@ -50,7 +50,7 @@ export function LightningLegend(props: Props) {
       onClick={onToggle}
     >
       <span>
-        <IconBoltFilled aria-hidden="true" className={cn('mr-1 inline size-3.5 align-[-2px]', isOn && 'text-foreground')} />
+        <IconBoltFilled aria-hidden="true" className={cn('mr-1 inline size-3.5 align-[-2px]', !isOn && 'grayscale')} />
         {isOn ? legendWords(props) : 'zobrazit blesky'}
       </span>
     </button>

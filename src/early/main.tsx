@@ -15,7 +15,8 @@ function selectorOf(element: Element | null) {
   if (control.matches('input')) return 'input[type="range"]'
   const panel = control.getAttribute('aria-controls')
   if (panel?.startsWith(DAY_PANEL_PREFIX)) return `[aria-controls="${panel}"]`
-  return control.matches('[aria-label="Výstrahy ČHMÚ"] button') ? '[aria-label="Výstrahy ČHMÚ"] button' : undefined
+  const warning = control.getAttribute('data-warning')
+  return warning ? `[data-warning="${CSS.escape(warning)}"]` : undefined
 }
 
 function draw() {

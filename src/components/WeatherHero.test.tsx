@@ -1,5 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { homeFields } from '../utils/homeFields'
+import { homeView } from '../utils/homeView'
 import WeatherHero from './WeatherHero'
 import { icons } from './WeatherIcons'
 
@@ -11,6 +13,19 @@ describe('the hero', () => {
     const page = hero()
     expect(page).toContain('Teď </span>−5°')
     expect(page).toContain('pocitově −9°')
+  })
+
+  it('keeps the smirk until a warning starts and brings it back when it ends', () => {
+    const onset = '2027-01-01T18:00:00+01:00'
+    const expires = '2027-01-02T15:00:00+01:00'
+    const home = homeFields({
+      weather: { current: { temperature_2m: 6, weathercode: 3 } },
+      warnings: [{ onset, expires }],
+    })
+    const at = (now: number) => hero({ weather: homeView(home, { now, latitude: 49.4, isOutdated: false }) })
+    expect(at(Date.parse(onset) - 1)).toContain('href="/logo.svg#smirk"')
+    expect(at(Date.parse(onset))).toContain('href="/logo.svg#smirk-eyes"')
+    expect(at(Date.parse(expires))).toContain('href="/logo.svg#smirk"')
   })
 
   it('stands complete before a number is known, and says what it waits for', () => {

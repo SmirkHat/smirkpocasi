@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { BASEMAP } from '../config/basemap'
 import type { RadarSource } from '../config/radar'
-import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer'
+import { ALOFT_STOPS, SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer'
 
 /** The colours the map is painted with, so that the legend cannot drift away from them. */
 function legendColors(stops: number[][], fromDbz: number, toDbz: number) {
@@ -12,6 +12,7 @@ function legendColors(stops: number[][], fromDbz: number, toDbz: number) {
 }
 
 const RAIN_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, 5, 64)
+const ALOFT_COLORS = legendColors(ALOFT_STOPS, 5, 64)
 const SNOW_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops, 5, 45)
 
 function Swatches({ colors, className }: { colors: string[]; className: string }) {
@@ -36,7 +37,7 @@ export function RadarLegend({ source, snow, className }: { source: RadarSource; 
       </LegendItem>
       {source === 'chmi' ? (
         <LegendItem>
-          <Swatches colors={RAIN_COLORS} className="w-5 opacity-40" />
+          <Swatches colors={ALOFT_COLORS} className="w-7" />
           nedopadá na zem
         </LegendItem>
       ) : null}

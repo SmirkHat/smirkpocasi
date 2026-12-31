@@ -26,6 +26,12 @@ describe('axis ticks match recharts', () => {
   });
 });
 
+it('keeps the smallest scale that fits the rain peak', () => {
+  expect(rainAxisTop(1.9, 2)).toBe(2);
+  expect(rainAxisTop(2, 2)).toBe(2);
+  expect(rainAxisTop(2.1, 2)).toBe(4);
+});
+
 it('labels a rain axis with values that need no rounding', () => {
   for (let tenths = 0; tenths <= 400; tenths += 1) {
     const top = rainAxisTop(tenths / 10, 2);

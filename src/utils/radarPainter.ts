@@ -4,12 +4,12 @@ import { CHMI_RADAR_MAP_BOUNDS, CHMI_RADAR_IMAGE } from './geo'
 import type { RadarFrame } from './radarFrames'
 import { paintField, smoothField, type RadarField, type RadarGrid, type RadarView } from './radarField'
 import { createPictureLoader, pictureOf } from './radarPictures'
-import { createPalette, placePicture, type RadarEncoding } from './radarPixels'
+import { NO_DATA_ALPHA, createPalette, placePicture, type RadarEncoding } from './radarPixels'
 import { piecesOf, tilesInView, type Origin, type Piece, type TileBlock } from './radarTiles'
 
 const RADAR_OPACITY = 0.8
 /** Together with the opacity above it matches the "outside the range" pixels inside ČHMÚ's image. */
-const NO_DATA_STYLE = { stroke: false, fillColor: '#94a3b8', fillOpacity: 0.16, interactive: false }
+const NO_DATA_STYLE = { stroke: false, fillColor: '#94a3b8', fillOpacity: RADAR_OPACITY * NO_DATA_ALPHA, interactive: false }
 
 const { latMin, latMax, lonMin, lonMax } = CHMI_RADAR_MAP_BOUNDS
 const CHMI_BOUNDS = L.latLngBounds([latMin, lonMin], [latMax, lonMax])

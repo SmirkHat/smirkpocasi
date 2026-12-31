@@ -1,4 +1,5 @@
 import { PROVIDERS } from '../../config/providers'
+import { restrictedCandidateIds } from './candidates'
 import {
   BENCHMARK_FIELDS,
   MISREAD_DATASET,
@@ -128,7 +129,7 @@ export function scoreForecasts(db: BenchmarkDb, nowSeconds: number) {
 }
 
 function restrictedRawSources() {
-  return PROVIDERS.filter((provider) => !isOpenSource(provider)).map((provider) => provider.id)
+  return [...restrictedCandidateIds, ...PROVIDERS.filter((provider) => !isOpenSource(provider)).map((provider) => provider.id)]
 }
 
 /** Commercial forecasts leave as soon as they are counted, because their terms on storage could not be confirmed. */

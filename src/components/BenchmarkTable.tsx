@@ -17,6 +17,8 @@ import {
 } from '../utils/benchmarkFormat'
 import type { Highlight } from '../utils/benchmarkFormat'
 import { hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
+import { SourceFavicon } from './FieldSources'
+import { sourcePublisher } from './sourceMarks'
 
 function HighlightButton({ source, slot, onToggle }: { source: BenchmarkSource; slot: number | undefined; onToggle: (id: string) => void }) {
   return (
@@ -116,7 +118,10 @@ export default function BenchmarkTable({
                   <span className="hidden w-5 shrink-0 text-right font-normal sm:block">{counted ? rank : '–'}</span>
                   <span className="ml-1.5 max-sm:contents"><HighlightButton source={source} slot={slotOf.get(source.id)} onToggle={onToggleHighlight} /></span>
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 leading-tight whitespace-normal sm:whitespace-nowrap">
-                    <span className={cn(counted && 'text-foreground', source.id === REFERENCE_SOURCE && 'font-semibold')}>{source.name}</span>
+                    <span className={cn('inline-flex items-center gap-1.5', counted && 'text-foreground', source.id === REFERENCE_SOURCE && 'font-semibold')}>
+                      {sourcePublisher(source.id) ? <SourceFavicon sourceId={source.id} className="size-4" /> : null}
+                      {source.name}
+                    </span>
                     {source.id === BASELINE_SOURCE ? <Badge variant="secondary">srovnání</Badge> : null}
                     {source.restricted ? <Badge variant="secondary">2 stanice</Badge> : null}
                     {counted ? null : <Badge variant="secondary">málo dat</Badge>}

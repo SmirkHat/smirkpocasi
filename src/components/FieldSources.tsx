@@ -1,6 +1,7 @@
 import { useId, useState, type CSSProperties } from 'react'
 import { IconXFilled } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
+import { sourceMarks, sourcePublisher } from './sourceMarks'
 
 export type FieldSourceEntry = {
   id: string
@@ -29,7 +30,15 @@ function sourceHost(url?: string | null) {
   }
 }
 
-export function SourceFavicon({ url, name, className }: { url?: string | null; name?: string; className: string }) {
+export function SourceFavicon({ sourceId, url, name, className }: { sourceId?: string; url?: string | null; name?: string; className: string }) {
+  const publisher = sourcePublisher(sourceId)
+  if (publisher) {
+    return (
+      <span aria-hidden="true" data-publisher={publisher} className={cn('inline-grid shrink-0 overflow-hidden rounded-full', className)}>
+        {sourceMarks[publisher]}
+      </span>
+    )
+  }
   const host = sourceHost(url)
   const initial = (name || host?.replace(/^www\./, ''))?.charAt(0).toLocaleUpperCase('cs')
   return (
@@ -57,10 +66,14 @@ export function sourceCount(count: number) {
   return `${count} ${count === 1 ? 'zdroj' : count < 5 ? 'zdroje' : 'zdrojů'}`
 }
 
-/** One entry of each website, so that fifteen models from Open-Meteo do not show the same icon three times. */
+/** A publisher gets one spot in the stack even if several of its models contributed. */
 export function iconEntries(sources: FieldSourceEntry[]) {
-  const byHost = new Map(sources.map((entry) => [sourceHost(entry.url) ?? entry.id, entry]))
-  return [...byHost.values()].slice(0, SHOWN_ICONS)
+  const unique = new Map<string, FieldSourceEntry>()
+  for (const entry of sources) {
+    unique.set(sourcePublisher(entry.id) ?? sourceHost(entry.url) ?? entry.id, entry)
+    if (unique.size === SHOWN_ICONS) break
+  }
+  return [...unique.values()]
 }
 
 const hasValue = (entry: FieldSourceEntry) => entry.value != null && Number.isFinite(Number(entry.value))
@@ -75,7 +88,7 @@ function SourceList({ sources, formatValue }: { sources: FieldSourceEntry[]; for
     <ul tabIndex={0} aria-label="Hodnoty ze zdrojů" className="min-h-0 divide-y divide-border overflow-y-auto overscroll-contain px-4 py-1 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [scrollbar-color:var(--input)_transparent] [scrollbar-width:thin]">
       {byValue(sources).map((entry) => (
         <li key={entry.id} className="flex items-center gap-2.5 py-2 text-sm leading-5">
-          <SourceFavicon url={entry.url} name={entry.name} className="size-5" />
+          <SourceFavicon sourceId={entry.id} url={entry.url} name={entry.name} className="size-5" />
           <span className="min-w-0 flex-1 break-words">{entry.name}</span>
           {hasValue(entry) ? <span className="shrink-0 font-medium tabular-nums">{formatValue(Number(entry.value))}</span> : null}
         </li>
@@ -121,6 +134,7 @@ export function FieldSources({
           {iconEntries(sources).map((entry) => (
             <SourceFavicon
               key={entry.id}
+              sourceId={entry.id}
               url={entry.url}
               name={entry.name}
               className="size-4.5 border-2 border-card min-[23rem]:size-5 transition-transform duration-(--t-base) ease-(--ease-out) motion-safe:group-hover:not-only:first:-translate-x-0.5 motion-safe:group-hover:not-only:last:translate-x-0.5"

@@ -35,7 +35,7 @@ function ensureHour(hours: Map<number, HourlyObservation>, hour: number) {
  */
 export function hourlyObservations(rows: unknown[][]) {
   const hours = new Map<number, HourlyObservation>()
-  const rainSamples = new Map<number, number[]>()
+  const rainSamples = new Map<number, Map<number, number>>()
 
   for (const [, element, dt, rawValue] of rows) {
     const code = String(element)
@@ -45,9 +45,10 @@ export function hourlyObservations(rows: unknown[][]) {
     if (value === null || !Number.isFinite(time)) continue
 
     if (code === 'SRA10M') {
+      if (time % (MS_PER_HOUR / SAMPLES_PER_HOUR) !== 0) continue
       const hourEnd = (Math.ceil(time / MS_PER_HOUR) * MS_PER_HOUR) / 1000
-      const samples = rainSamples.get(hourEnd) ?? []
-      samples.push(value)
+      const samples = rainSamples.get(hourEnd) ?? new Map<number, number>()
+      samples.set(time, value)
       rainSamples.set(hourEnd, samples)
       continue
     }
@@ -58,8 +59,8 @@ export function hourlyObservations(rows: unknown[][]) {
   }
 
   for (const [hour, samples] of rainSamples) {
-    if (samples.length !== SAMPLES_PER_HOUR) continue
-    ensureHour(hours, hour).rain = samples.reduce((sum, value) => sum + value, 0)
+    if (samples.size !== SAMPLES_PER_HOUR) continue
+    ensureHour(hours, hour).rain = [...samples.values()].reduce((sum, value) => sum + value, 0)
   }
   return hours
 }

@@ -4,7 +4,7 @@ import { StatusScreen } from './StatusScreen'
 
 vi.mock('./AppChrome', () => ({ AppPage: ({ children }) => children }))
 
-const FACE = '#292f33'
+const FACE = 'href="/logo.svg#smirk"'
 const screen = (kind: 'not-found' | 'error' | 'crash') => renderToStaticMarkup(<StatusScreen kind={kind} title="Nadpis" description="Popis" />)
 
 describe('pages that have nothing to show', () => {

@@ -1,21 +1,24 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { expect, it } from 'vitest'
 
-/** The owner keeps a flat design with no gradients, shadows, glows or blurs; smooth compositor-only motion is allowed. */
+/** Only the navigation can soften content scrolling behind it. */
 const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-/i
+const NAV_FILTER = /(?:-webkit-)?backdrop-filter:\s*(?:blur\(\d+px\)|none)/g
 
 /** Names, not effects: a layer of Leaflet, and an SVG attribute that keeps its spelling. */
 const ALLOWED = /leaflet-shadow-pane|gradientUnits/
 
-it('uses no gradients, shadows, glows or blurs', () => {
+it('keeps the interface flat apart from the navigation backdrop', () => {
   const root = new URL('.', import.meta.url)
   const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => /\.(tsx|css)$|early.*\.ts$/.test(file) && !/\.test\./.test(file))
   expect(files.length).toBeGreaterThan(50)
-  const found = files.flatMap((file) =>
-    readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8')
+  const found = files.flatMap((file) => {
+    const path = file.replaceAll('\\', '/')
+    const source = readFileSync(new URL(path, root), 'utf8')
+    return (path === 'components/navigation.css' ? source.replace(NAV_FILTER, '') : source)
       .split('\n')
-      .flatMap((line, index) => (EFFECTS.test(line.replace(ALLOWED, '')) ? [`${file}:${index + 1} ${line.trim().slice(0, 100)}`] : [])),
-  )
+      .flatMap((line, index) => (EFFECTS.test(line.replace(ALLOWED, '')) ? [`${file}:${index + 1} ${line.trim().slice(0, 100)}`] : []))
+  })
   expect(found).toEqual([])
 })
 
