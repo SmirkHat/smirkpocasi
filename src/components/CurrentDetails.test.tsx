@@ -3,6 +3,26 @@ import { expect, it } from 'vitest'
 import CurrentDetails from './CurrentDetails'
 
 const UNTIL = Date.parse('2026-12-24T13:00:00+01:00')
+it('distinguishes weak aurora chances in Czechia from strong storms and hides expired observations', () => {
+  const aurora = (kp: number, age = 0) => renderToString(
+    <CurrentDetails timeZone="Europe/Prague" now={UNTIL} spaceWeather={{ kp, observedAt: new Date(UNTIL - age * 3600_000).toISOString() }} />,
+  )
+  expect(aurora(5)).toContain('jen výjimečně')
+  expect(aurora(6.67)).toContain('jen výjimečně')
+  expect(aurora(7)).toContain('nízko nad severní obzor')
+  expect(aurora(7, 6)).not.toContain('Polární záře')
+  expect(aurora(7, -1)).not.toContain('Polární záře')
+})
+
+it('shows only positive modelled contributions to particulate pollution', () => {
+  const air = (dust: number, wildfirePm10: number) => renderToString(
+    <CurrentDetails timeZone="Europe/Prague" now={UNTIL} aqi={{ aqi: 15, pm10: 12, dust, wildfirePm10 }} />,
+  )
+  expect(air(2, 0)).toContain('Minerální prach')
+  expect(air(2, 0)).not.toContain('PM10 z požárů')
+  expect(air(0, 3)).toContain('PM10 z požárů')
+})
+
 const measured = (mm: number, mayBeSnow = false) => ({ mm, until: UNTIL, mayBeSnow })
 
 /** What the page says about today's rain and about the last 24 hours, as a visitor reads it. */

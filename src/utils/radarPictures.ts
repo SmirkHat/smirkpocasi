@@ -2,7 +2,7 @@ import { RADAR_TILE_SIZE } from '../config/radar'
 import { CHMI_RADAR_IMAGE } from './geo'
 import { decodeLevels, hasSnow, type RadarEncoding, type RadarLevels } from './radarPixels'
 
-export type PictureRequest = { url: string; encoding: RadarEncoding }
+export type PictureRequest = { url: string; encoding: RadarEncoding; operaTile?: number }
 export type RadarPicture = { levels: RadarLevels; width: number; height: number; snow: boolean }
 
 /** Eight at a time fill two hours of radar in seconds without flooding a free server or the phone's connection. */
@@ -56,7 +56,7 @@ async function decode(blob: Blob, encoding: RadarEncoding): Promise<RadarPicture
   return { levels, width, height, snow: encoding !== 'chmi' && hasSnow(levels) }
 }
 
-async function fetchPicture({ url, encoding }: PictureRequest, signal: AbortSignal, urgent: boolean) {
+async function fetchPicture({ url, encoding, operaTile }: PictureRequest, signal: AbortSignal, urgent: boolean) {
   const request = () => fetch(url, { signal, priority: urgent ? 'high' : 'low' } as RequestInit)
   // A phone drops a connection now and then; one more try is cheaper than a hole in the rain.
   const response = await request().catch((error) => {
@@ -64,6 +64,11 @@ async function fetchPicture({ url, encoding }: PictureRequest, signal: AbortSign
     return request()
   })
   if (!response.ok) throw new Error(`Radar picture ${response.status}`)
+  if (operaTile !== undefined) {
+    const levels = new Uint8Array(await response.arrayBuffer())
+    if (levels.length !== 512 * 512) throw new Error('Invalid OPERA tile')
+    return { levels, width: 512, height: 512, snow: false }
+  }
   return decode(await response.blob(), encoding)
 }
 
@@ -112,7 +117,9 @@ export function createPictureLoader(onSettled: (url: string) => void) {
 
   function want(nextUrgent: PictureRequest[], nextLater: PictureRequest[]) {
     urgent = nextUrgent
-    later = nextLater.slice(0, MAX_WANTED_AHEAD)
+    // A native OPERA tile occupies four times as much memory. Keep at least one full frame ahead.
+    const limit = nextUrgent[0]?.operaTile !== undefined ? Math.max(nextUrgent.length, MAX_WANTED_AHEAD / 4) : MAX_WANTED_AHEAD
+    later = nextLater.slice(0, limit)
     wanted = new Set([...urgent, ...later].map(({ url }) => url))
     for (const [url, controller] of running) {
       if (wanted.has(url)) continue

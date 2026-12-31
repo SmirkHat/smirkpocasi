@@ -5,6 +5,7 @@ import { expectedFloodLevel, isForecastOver, type RiverForecast } from './riverF
 /** A gauge as /api/hydro sends it. Stations known only from the map have no limits, trend or history. */
 export type RiverStation = {
   id: string | number
+  hasFlowOutlook?: boolean
   name?: string
   river?: string
   lat?: number

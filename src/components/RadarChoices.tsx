@@ -23,8 +23,8 @@ export function RadarChoices({ source, available, onSourceChange, cloudsOn, onCl
               key={name}
               value={name}
               disabled={!available[name]}
-              title={available[name] ? RADAR_SOURCE_PURPOSES[name].hint : 'Radary ČHMÚ vidí jen Česko a nejbližší okolí'}
-              className="px-1.75 text-sm data-disabled:pointer-events-auto data-disabled:cursor-not-allowed sm:h-9 sm:px-2.5 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-top-[7px] pointer-coarse:after:-bottom-[3px]"
+              title={available[name] ? RADAR_SOURCE_PURPOSES[name].hint : name === 'opera' ? 'Místo je mimo evropskou radarovou mapu' : 'Radary ČHMÚ vidí jen Česko a nejbližší okolí'}
+              className="px-1 text-sm max-[380px]:text-xs min-[410px]:px-1.5 data-disabled:pointer-events-auto data-disabled:cursor-not-allowed sm:h-9 sm:px-2 pointer-coarse:after:absolute pointer-coarse:after:inset-x-0 pointer-coarse:after:-top-[7px] pointer-coarse:after:-bottom-[3px]"
             >
               {RADAR_SOURCE_PURPOSES[name].label}
             </TabsTab>

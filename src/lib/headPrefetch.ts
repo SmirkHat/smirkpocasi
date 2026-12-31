@@ -72,7 +72,7 @@ const radar=(l)=>{
 const base=${JSON.stringify(getApiBase())},paths=${JSON.stringify(RADAR_CATALOG_PATHS)},source=localStorage.getItem(${JSON.stringify(RADAR_SOURCE_KEY)});
 start('radar',base+(paths[source]||paths.librewxr));
 slots.radar?.response.then((r)=>r.ok?r.clone().json():null).then((list)=>{
-if(!list)return;
+if(!list||source==='opera')return;
 const image=list.frames?.findLast((f)=>f.type!=='nowcast');
 const load=(url)=>fetch(url,{priority:'high'}).catch(()=>{});
 if(image)return void load(base+image.url);

@@ -27,8 +27,10 @@ import { Route as ApiLibrewxrRouteImport } from './routes/api/librewxr'
 import { Route as ApiLightningRouteImport } from './routes/api/lightning'
 import { Route as ApiMarineRouteImport } from './routes/api/marine'
 import { Route as ApiMeteostatRouteImport } from './routes/api/meteostat'
+import { Route as ApiOperaRadarRouteImport } from './routes/api/opera-radar'
 import { Route as ApiPlaceImageRouteImport } from './routes/api/place-image'
 import { Route as ApiRainviewerRouteImport } from './routes/api/rainviewer'
+import { Route as ApiRiverOutlookRouteImport } from './routes/api/river-outlook'
 import { Route as ApiWaqiTileRouteImport } from './routes/api/waqi-tile'
 import { Route as ApiHomeStreamRouteImport } from './routes/api/home.stream'
 
@@ -122,6 +124,11 @@ const ApiMeteostatRoute = ApiMeteostatRouteImport.update({
   path: '/api/meteostat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiOperaRadarRoute = ApiOperaRadarRouteImport.update({
+  id: '/api/opera-radar',
+  path: '/api/opera-radar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPlaceImageRoute = ApiPlaceImageRouteImport.update({
   id: '/api/place-image',
   path: '/api/place-image',
@@ -130,6 +137,11 @@ const ApiPlaceImageRoute = ApiPlaceImageRouteImport.update({
 const ApiRainviewerRoute = ApiRainviewerRouteImport.update({
   id: '/api/rainviewer',
   path: '/api/rainviewer',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiRiverOutlookRoute = ApiRiverOutlookRouteImport.update({
+  id: '/api/river-outlook',
+  path: '/api/river-outlook',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWaqiTileRoute = ApiWaqiTileRouteImport.update({
@@ -162,8 +174,10 @@ export interface FileRoutesByFullPath {
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
+  '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/river-outlook': typeof ApiRiverOutlookRoute
   '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
@@ -186,8 +200,10 @@ export interface FileRoutesByTo {
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
+  '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/river-outlook': typeof ApiRiverOutlookRoute
   '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
@@ -211,8 +227,10 @@ export interface FileRoutesById {
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
   '/api/meteostat': typeof ApiMeteostatRoute
+  '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
   '/api/rainviewer': typeof ApiRainviewerRoute
+  '/api/river-outlook': typeof ApiRiverOutlookRoute
   '/api/waqi-tile': typeof ApiWaqiTileRoute
   '/api/home/stream': typeof ApiHomeStreamRoute
 }
@@ -237,8 +255,10 @@ export interface FileRouteTypes {
     | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
+    | '/api/opera-radar'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/river-outlook'
     | '/api/waqi-tile'
     | '/api/home/stream'
   fileRoutesByTo: FileRoutesByTo
@@ -261,8 +281,10 @@ export interface FileRouteTypes {
     | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
+    | '/api/opera-radar'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/river-outlook'
     | '/api/waqi-tile'
     | '/api/home/stream'
   id:
@@ -285,8 +307,10 @@ export interface FileRouteTypes {
     | '/api/lightning'
     | '/api/marine'
     | '/api/meteostat'
+    | '/api/opera-radar'
     | '/api/place-image'
     | '/api/rainviewer'
+    | '/api/river-outlook'
     | '/api/waqi-tile'
     | '/api/home/stream'
   fileRoutesById: FileRoutesById
@@ -310,8 +334,10 @@ export interface RootRouteChildren {
   ApiLightningRoute: typeof ApiLightningRoute
   ApiMarineRoute: typeof ApiMarineRoute
   ApiMeteostatRoute: typeof ApiMeteostatRoute
+  ApiOperaRadarRoute: typeof ApiOperaRadarRoute
   ApiPlaceImageRoute: typeof ApiPlaceImageRoute
   ApiRainviewerRoute: typeof ApiRainviewerRoute
+  ApiRiverOutlookRoute: typeof ApiRiverOutlookRoute
   ApiWaqiTileRoute: typeof ApiWaqiTileRoute
 }
 
@@ -443,6 +469,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMeteostatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/opera-radar': {
+      id: '/api/opera-radar'
+      path: '/api/opera-radar'
+      fullPath: '/api/opera-radar'
+      preLoaderRoute: typeof ApiOperaRadarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/place-image': {
       id: '/api/place-image'
       path: '/api/place-image'
@@ -455,6 +488,13 @@ declare module '@tanstack/react-router' {
       path: '/api/rainviewer'
       fullPath: '/api/rainviewer'
       preLoaderRoute: typeof ApiRainviewerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/river-outlook': {
+      id: '/api/river-outlook'
+      path: '/api/river-outlook'
+      fullPath: '/api/river-outlook'
+      preLoaderRoute: typeof ApiRiverOutlookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/waqi-tile': {
@@ -504,8 +544,10 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLightningRoute: ApiLightningRoute,
   ApiMarineRoute: ApiMarineRoute,
   ApiMeteostatRoute: ApiMeteostatRoute,
+  ApiOperaRadarRoute: ApiOperaRadarRoute,
   ApiPlaceImageRoute: ApiPlaceImageRoute,
   ApiRainviewerRoute: ApiRainviewerRoute,
+  ApiRiverOutlookRoute: ApiRiverOutlookRoute,
   ApiWaqiTileRoute: ApiWaqiTileRoute,
 }
 export const routeTree = rootRouteImport

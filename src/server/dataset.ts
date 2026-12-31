@@ -22,10 +22,10 @@ function after(ms: number) {
 }
 
 /** What a dataset has within the time a visitor may wait, or null. Never rejects. */
-export async function withoutLongWait<T>(value: Promise<T>) {
+export async function withoutLongWait<T>(value: Promise<T>, waitMs = MAX_WAIT_MS) {
   let timer: ReturnType<typeof setTimeout> | undefined
   const patience = new Promise<null>((resolve) => {
-    timer = setTimeout(resolve, MAX_WAIT_MS, null)
+    timer = setTimeout(resolve, waitMs, null)
   })
   const result = await Promise.race([value.catch(() => null), patience])
   clearTimeout(timer)

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { BASEMAP } from '../config/basemap'
 import type { RadarSource } from '../config/radar'
-import { ALOFT_STOPS, SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer'
+import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer'
 
 /** The colours the map is painted with, so that the legend cannot drift away from them. */
 function legendColors(stops: number[][], fromDbz: number, toDbz: number) {
@@ -12,7 +12,6 @@ function legendColors(stops: number[][], fromDbz: number, toDbz: number) {
 }
 
 const RAIN_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops, 5, 64)
-const ALOFT_COLORS = legendColors(ALOFT_STOPS, 5, 64)
 const SNOW_COLORS = legendColors(SMIRKHAT_RAINVIEWER_COLOR_SCHEME.snowStops, 5, 45)
 
 function Swatches({ colors, className }: { colors: string[]; className: string }) {
@@ -35,13 +34,9 @@ export function RadarLegend({ source, snow, className }: { source: RadarSource; 
         <Swatches colors={RAIN_COLORS} className="w-24" />
         silné
       </LegendItem>
-      {source === 'chmi' ? (
-        <LegendItem>
-          <Swatches colors={ALOFT_COLORS} className="w-7" />
-          nedopadá na zem
-        </LegendItem>
-      ) : null}
-      {source === 'chmi' ? null : (
+      {source === 'chmi' ? <LegendItem>i srážky ve výšce</LegendItem> : null}
+      {source === 'opera' ? <LegendItem>max. za 10 min</LegendItem> : null}
+      {source === 'chmi' || source === 'opera' ? null : (
         // It comes and goes from one picture to the next, so its place is kept or the slider would move.
         <LegendItem className={snow ? undefined : 'invisible'}>
           sníh
@@ -58,7 +53,7 @@ export function RangeLegend({ source }: { source: RadarSource }) {
   return (
     <LegendItem>
       <span aria-hidden="true" className="size-2 rounded-xs bg-slate-400/40" />
-      mimo dosah
+      {source === 'opera' ? 'bez dat' : 'mimo dosah'}
     </LegendItem>
   )
 }
@@ -76,6 +71,15 @@ export function RadarCredits({ source, className }: { source: RadarSource; class
     // A little tighter, so that all of it is one line on a phone 360 pixels wide.
     <div className={cn('max-sm:tracking-[-0.015em]', className)}>
       {source === 'chmi' ? <span className="py-1 leading-4">Radar ČHMÚ</span> : null}
+      {source === 'opera' ? (
+        <>
+          <CreditLink href="https://api.meteogate.eu/eu-eumetnet-weather-radar" title="OPERA CIRRUS přes MeteoGate, přepočteno a vyhlazeno">
+            EUMETNET OPERA / Météo-France
+          </CreditLink>
+          <CreditLink href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</CreditLink>
+          <span>upraveno, část odrazů dopočtena</span>
+        </>
+      ) : null}
       {source === 'rainviewer' ? <CreditLink href="https://www.rainviewer.com/">Radar RainViewer</CreditLink> : null}
       {source === 'librewxr' ? (
         <>

@@ -3,15 +3,15 @@ export const SMIRKHAT_RAINVIEWER_COLOR_SCHEME = {
   name: 'SmirkHat.org',
   stops: [
     [-32, 0, 0, 0, 0],
-    [-10, 30, 80, 200, 74],
-    [0, 20, 100, 255, 130],
-    [5, 10, 120, 255, 160],
-    [10, 0, 168, 255, 195],
-    [18, 0, 220, 200, 222],
-    [25, 50, 230, 80, 236],
-    [32, 255, 235, 0, 244],
-    [40, 255, 145, 0, 250],
-    [48, 255, 40, 40, 252],
+    [-10, 30, 80, 200, 255],
+    [0, 20, 100, 255, 255],
+    [5, 10, 120, 255, 255],
+    [10, 0, 168, 255, 255],
+    [18, 0, 220, 200, 255],
+    [25, 50, 230, 80, 255],
+    [32, 255, 235, 0, 255],
+    [40, 255, 145, 0, 255],
+    [48, 255, 40, 40, 255],
     [56, 255, 0, 170, 255],
     [64, 255, 120, 230, 255],
     [72, 255, 255, 255, 255],
@@ -20,22 +20,15 @@ export const SMIRKHAT_RAINVIEWER_COLOR_SCHEME = {
   ],
   snowStops: [
     [-32, 0, 0, 0, 0],
-    [-10, 180, 160, 255, 90],
-    [0, 180, 160, 255, 150],
-    [10, 180, 160, 255, 200],
-    [25, 210, 200, 255, 228],
-    [45, 232, 228, 255, 244],
-    [65, 255, 255, 255, 252],
+    [-10, 180, 160, 255, 255],
+    [0, 180, 160, 255, 255],
+    [10, 180, 160, 255, 255],
+    [25, 210, 200, 255, 255],
+    [45, 232, 228, 255, 255],
+    [65, 255, 255, 255, 255],
     [95, 255, 255, 255, 255]
   ]
 };
-
-/** ČHMÚ distinguishes precipitation aloft. Keep the intensity's opacity, soften only the colour. */
-export const ALOFT_STOPS = SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops.map(([dbz, red, green, blue, alpha]) => {
-  const grey = (red + green + blue) / 3;
-  const muted = (channel: number) => Math.round(channel * 0.35 + grey * 0.65);
-  return [dbz, muted(red), muted(green), muted(blue), alpha];
-});
 
 /** Official ČHMÚ scl-dbz-mmh.png discrete colors → dBZ. */
 export const CHMI_RADAR_SOURCE_COLORS = [

@@ -1,5 +1,5 @@
 import {
-  ALOFT_STOPS,
+  SMIRKHAT_RAINVIEWER_COLOR_SCHEME,
   CHMI_RADAR_ALOFT_COLORS,
   CHMI_RADAR_NO_DATA_COLOR,
   CHMI_RADAR_SOURCE_COLORS,
@@ -138,7 +138,7 @@ const NO_DATA_COLOR = [148, 163, 184, 255 * NO_DATA_ALPHA]
 
 /** What each level looks like on the map, four bytes each: the same colours for the same intensity in every source. */
 export function createPalette(encoding: RadarEncoding): Uint8Array {
-  const table = createRainviewerColorTable(encoding === 'chmi' ? ALOFT_STOPS : undefined)
+  const table = createRainviewerColorTable(encoding === 'chmi' ? SMIRKHAT_RAINVIEWER_COLOR_SCHEME.stops : undefined)
   table.set(NO_DATA_COLOR, NO_DATA * 4)
   return new Uint8Array(table.buffer)
 }

@@ -35,14 +35,17 @@ const sameFrames = (a: RadarFrame[], b: RadarFrame[]) => a.length === b.length &
 /** Loads the wanted radar, or the next one that works, and keeps it current while the page is visible. */
 export function useRadarFrames(wanted: RadarSource, available: Record<RadarSource, boolean>, now: number) {
   const [radar, setRadar] = useState<LoadedRadar | null>(null)
+  const [resolvedChoice, setResolvedChoice] = useState<RadarSource | null>(null)
   const [failed, setFailed] = useState(false)
   const [broken, setBroken] = useState<Partial<Record<RadarSource, number>>>({})
   const [attempt, setAttempt] = useState(0)
-  const { chmi } = available
+  const { chmi, opera } = available
 
   const sources = useMemo(
-    () => [wanted, ...RADAR_SOURCES.filter((source) => source !== wanted)].filter((source) => source !== 'chmi' || chmi),
-    [chmi, wanted],
+    () => [wanted, ...RADAR_SOURCES.filter((source) => source !== wanted)].filter(
+      (source) => (source !== 'chmi' || chmi) && (source !== 'opera' || opera),
+    ),
+    [chmi, opera, wanted],
   )
 
   useEffect(() => {
@@ -52,10 +55,11 @@ export function useRadarFrames(wanted: RadarSource, available: Record<RadarSourc
     const usable = sources.filter((source) => Date.now() - (broken[source] ?? Number.NEGATIVE_INFINITY) > BROKEN_SOURCE_MS)
     void loadRadar(usable).then((next) => {
       if (!alive) return
+      setResolvedChoice(wanted)
       setFailed(!next)
       setRadar((previous) => {
         // Without a connection the last pictures stay until they are too old to say anything about now.
-        if (!next) return previous && isCurrent(previous.frames) ? previous : null
+        if (!next) return previous && usable.includes(previous.source) && isCurrent(previous.frames) ? previous : null
         const merged = keepEstimate(next, previous)
         return previous?.source === next.source && sameFrames(previous.frames, merged.frames) ? previous : merged
       })
@@ -63,7 +67,7 @@ export function useRadarFrames(wanted: RadarSource, available: Record<RadarSourc
     return () => {
       alive = false
     }
-  }, [attempt, broken, now, sources])
+  }, [attempt, broken, now, sources, wanted])
 
   const giveUpOn = useCallback((source: RadarSource) => setBroken((current) => ({ ...current, [source]: Date.now() })), [])
   const retry = useCallback(() => {
@@ -76,7 +80,7 @@ export function useRadarFrames(wanted: RadarSource, available: Record<RadarSourc
     return () => window.removeEventListener('online', retry)
   }, [retry])
 
-  return { radar, setRadar, failed, giveUpOn, retry }
+  return { radar, setRadar, failed, giveUpOn, retry, choosing: resolvedChoice !== wanted }
 }
 
 /** RainViewer sends no forecast, so the last picture is moved on. Waits until that picture is on the map. */

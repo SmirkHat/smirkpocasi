@@ -59,7 +59,7 @@ describe('ČHMÚ images', () => {
     expect([ground, aloft, outside, frameLine]).toEqual([rain(20), 128 + rain(20), NO_DATA, 0])
   })
 
-  it('distinguishes precipitation aloft by colour alone, with the same opacity across all sources', () => {
+  it('uses identical RGBA for the same reflectivity, including echoes aloft', () => {
     const palette = createPalette('chmi')
     const world = createPalette('raw')
     const backup = createPalette('universalBlue')
@@ -67,9 +67,10 @@ describe('ČHMÚ images', () => {
       const expected = painted(world, rain(dbz))
       expect(painted(palette, rain(dbz))).toEqual(expected)
       expect(painted(backup, rain(dbz))).toEqual(expected)
-      expect(painted(palette, 128 + rain(dbz))[3]).toBe(expected[3])
+      expect(painted(palette, 128 + rain(dbz))).toEqual(expected)
+      expect(expected[3]).toBe(255)
     }
-    expect(painted(palette, aloft).slice(0, 3)).not.toEqual(painted(palette, ground).slice(0, 3))
+    expect(painted(palette, aloft)).toEqual(painted(palette, ground))
     expect(painted(palette, outside)[3]).toBeGreaterThan(0)
   })
 })

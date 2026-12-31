@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import { FieldSources, SourceFavicon, type FieldSourceEntry } from './FieldSources';
+import WeatherDetails from './WeatherDetails';
 import {
   formatAbsoluteHumidity,
   formatCloudCover,
@@ -473,6 +474,7 @@ function DataStamps({ updatedAt, clientMeta }) {
  * Expertní data (rozptyl zdrojů, VPD, dopočtené metriky) — inline dropdown dolů.
  */
 export default function NerdZone({
+  location,
   consensus,
   updatedAt,
   offline,
@@ -486,6 +488,7 @@ export default function NerdZone({
   now,
 }: {
   consensus?: any
+  location?: { lat: number; lon: number }
   updatedAt?: string | null
   offline?: boolean
   clientMeta?: { receivedAt?: string | null; serverHttpDate?: string | null; serverUpdatedAt?: string | null } | null
@@ -567,6 +570,7 @@ export default function NerdZone({
             </p>
           ) : null}
 
+          {location && !offline ? <WeatherDetails lat={location.lat} lon={location.lon} now={now} timeZone={timeZone} /> : null}
           <section aria-label="Expertní metriky">
             <GroupHeader title="Expertní metriky" aside="odhady" />
             <ExpertMetricsGrid consensusValues={consensusValues} fieldSources={fieldSources} />

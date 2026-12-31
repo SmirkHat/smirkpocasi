@@ -1,4 +1,5 @@
 import { parseCoordinates } from './coordinates';
+import { marineObservations, recentObservation } from '../src/server/marineObservations';
 
 /**
  * Sea surface temperature via Open-Meteo Marine (Copernicus-based SST).
@@ -171,8 +172,15 @@ export default async function handler(req, res) {
   try {
     const { lat, lon, limit } = marineQuestion(req.query);
 
+    void marineObservations.refreshAhead();
     const payloads = await fetchMarineBatch(SEA_SPOTS);
-    const spots = SEA_SPOTS.map((spot, i) => mapSpot(spot, payloads[i], lat, lon)).filter(Boolean);
+    const readings = marineObservations.atHand();
+    const spots = SEA_SPOTS.flatMap((spot, i) => {
+      const model = mapSpot(spot, payloads[i], lat, lon);
+      if (!model) return [];
+      const observation = recentObservation(readings, spot.id, Date.now());
+      return [observation ? { ...model, observation } : model];
+    });
 
     spots.sort((a, b) => {
       if (a.distanceKm != null && b.distanceKm != null) return a.distanceKm - b.distanceKm;
@@ -188,6 +196,7 @@ export default async function handler(req, res) {
       nearest,
       spots: list,
       attribution: "Open-Meteo Marine (SST · Copernicus)",
+      observationAttribution: list.some(spot => 'observation' in spot) ? 'DHMZ (meteo.hr)' : null,
       updated: new Date().toISOString(),
     });
   } catch (error) {

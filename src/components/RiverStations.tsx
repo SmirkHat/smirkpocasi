@@ -20,6 +20,7 @@ import {
 } from '../utils/riverStations'
 import { keepTogether } from '../utils/typography'
 import HydroSparkline from './charts/HydroSparkline'
+import { RiverOutlook } from './RiverOutlook'
 
 const FIRST_SHOWN = 5
 /** In a big flood every endangered gauge would push the map out of reach. */
@@ -117,6 +118,7 @@ function StationDetail({ station, now }: { station: RiverStation; now: number })
           ))}
         </dl>
       ) : null}
+      {station.hasFlowOutlook && <RiverOutlook stationId={String(station.id)} now={now} />}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { inOperaGrid } from '../utils/operaRadar'
 import { MapContainer, Pane, TileLayer, WMSTileLayer, ZoomControl } from 'react-leaflet'
 import { IconBoltFilled } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
@@ -56,7 +57,7 @@ function rememberedLightning() {
 
 const sourceWords = (source: RadarSource) => `${RADAR_SOURCE_PURPOSES[source].label} (${RADAR_SOURCE_NAMES[source]})`
 
-const EVERYTHING_LOADING: RadarProgress = { statuses: {}, snow: false }
+const EVERYTHING_LOADING: RadarProgress = { statuses: {}, snow: false, visible: null }
 
 /** Without `fullscreen` it is a preview: a smaller map with only the player under it. */
 export default function RadarMap({ location, fullscreen = false }: {
@@ -65,11 +66,11 @@ export default function RadarMap({ location, fullscreen = false }: {
 }) {
   const openLocationPicker = useUiStore((state) => state.openLocationPicker)
   const placeName = formatPlaceName(location?.name) || location?.name
-  const lat = location?.lat || 50.0755
-  const lon = location?.lon || 14.4378
+  const lat = location?.lat ?? 50.0755
+  const lon = location?.lon ?? 14.4378
   const center = useMemo((): [number, number] => [lat, lon], [lat, lon])
   const initialZoom = fullscreen ? RADAR_PAGE_ZOOM : RADAR_PAGE_ZOOM - 1
-  const available = { librewxr: true, chmi: locationInChmiRadarCoverage(location), rainviewer: true }
+  const available = { librewxr: true, chmi: locationInChmiRadarCoverage(location), opera: inOperaGrid(lat, lon), rainviewer: true }
   const panel = useRef<HTMLDivElement>(null)
 
   const now = useNow()
@@ -78,14 +79,14 @@ export default function RadarMap({ location, fullscreen = false }: {
   const [touched, setTouched] = useState(false)
   const timeZone = useMemo(() => knownTimeZone({ lat, lon }), [lat, lon])
   const [mapMotion] = useState(() => !prefersReducedMotion())
-  const { radar, setRadar, failed, giveUpOn, retry } = useRadarFrames(wanted, available, now)
+  const { radar, setRadar, failed, giveUpOn, retry, choosing } = useRadarFrames(wanted, available, now)
 
   const frames = useMemo(() => radar?.frames ?? [], [radar])
   const statuses = useMemo(() => frames.map((frame) => progress.statuses[frame.id] ?? 'loading'), [frames, progress])
   const { index, observationIndex, playing, setPlaying, select } = useRadarPlayback(frames, statuses)
-  const activeFrame = frames[index]
-  const source = radar?.source ?? wanted
-  const replaced = radar && radar.source !== wanted && available[wanted]
+  const activeFrame = progress.visible ?? frames[index]
+  const source = activeFrame?.source ?? radar?.source ?? wanted
+  const replaced = !choosing && radar && source === radar.source && source !== wanted && available[wanted]
   // A device clock that runs behind would put the newest measurement into the future and call them all current.
   const clock = Math.max(now, frames[observationIndex]?.timeMs ?? 0)
 
@@ -116,6 +117,7 @@ export default function RadarMap({ location, fullscreen = false }: {
     setProgress((current) => {
       const ids = Object.keys(next.statuses)
       const unchanged =
+        current.visible?.id === next.visible?.id &&
         current.snow === next.snow &&
         ids.length === Object.keys(current.statuses).length &&
         ids.every((id) => current.statuses[id] === next.statuses[id])
@@ -135,8 +137,6 @@ export default function RadarMap({ location, fullscreen = false }: {
 
   const changeSource = (next: RadarSource) => {
     setPlaying(false)
-    select(observationIndex)
-    setRadar(null)
     setWanted(next)
     rememberSource(next)
     retry()
@@ -185,7 +185,7 @@ export default function RadarMap({ location, fullscreen = false }: {
       <RadarPicture
         frames={frames}
         index={index}
-        preload={touched || (fullscreen && !saveData())}
+        preload={radar?.source === 'opera' ? playing : touched || (fullscreen && !saveData())}
         lat={lat}
         lon={lon}
         now={now}
@@ -225,9 +225,11 @@ export default function RadarMap({ location, fullscreen = false }: {
       {statuses[index] === 'failed' || statuses[index] === 'incomplete' ? (
         // The time alone above a map without rain would read as "no rain".
         <p className="motion-fade text-sm" role="status">
-          {statuses[index] === 'failed'
-            ? 'Snímek se nepodařilo načíst, srážky na mapě chybí.'
-            : 'Snímek se nepodařilo načíst celý, část srážek na mapě chybí.'}
+          {progress.visible && source !== radar?.source
+            ? `Snímek chybí, dál se zobrazuje ${sourceWords(source)}.`
+            : statuses[index] === 'failed'
+              ? 'Snímek se nepodařilo načíst, srážky na mapě chybí.'
+              : 'Snímek se nepodařilo načíst celý, část srážek na mapě chybí.'}
         </p>
       ) : null}
     </>
@@ -252,6 +254,8 @@ export default function RadarMap({ location, fullscreen = false }: {
       clock={clock}
       timeZone={timeZone}
       failed={failed}
+      choosing={choosing}
+      visible={activeFrame}
       oneLine={fullscreen}
     />
   )
@@ -294,7 +298,7 @@ export default function RadarMap({ location, fullscreen = false }: {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2 md:gap-4">
           <div className="min-w-0 flex-1">{player}</div>
           <RadarChoices
-            source={source}
+            source={choosing && available[wanted] ? wanted : radar?.source ?? wanted}
             available={available}
             onSourceChange={changeSource}
             cloudsOn={cloudsOn}

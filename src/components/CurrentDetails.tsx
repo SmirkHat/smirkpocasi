@@ -180,7 +180,7 @@ function formatPollen(pollen: Record<string, number> | null | undefined) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
     .map(([key, value]) => `${POLLEN_LABELS[key] ?? key} ${Math.round(value)}`);
-  return active.length ? `Pyl: ${active.join(', ')} zrn/m³` : null;
+  return active.length ? `Model pylu · ${active.join(', ')} zrn/m³` : null;
 }
 
 function AirQualityDetail({ aqi, className }) {
@@ -194,6 +194,8 @@ function AirQualityDetail({ aqi, className }) {
       aqi.pm10 == null ? null : `PM10\u00a0${formatDecimal(aqi.pm10)}\u00a0µg/m³`,
     ].filter(Boolean).join(', '),
     aqi.aqi == null ? null : `náš odhad na evropské stupnici EAQI ${aqi.aqi}`,
+    aqi.dust > 0 ? `Minerální prach · ${formatDecimal(aqi.dust)} µg/m³ (CAMS)` : null,
+    aqi.wildfirePm10 > 0 ? `PM10 z požárů · ${formatDecimal(aqi.wildfirePm10)} µg/m³ (CAMS)` : null,
     pollenText,
   ].filter(Boolean);
 
@@ -212,11 +214,11 @@ function AirQualityDetail({ aqi, className }) {
 
 function SpaceWeatherDetail({ spaceWeather, className }: { spaceWeather: { kp: number; observedAt?: string }; className: string }) {
   const note =
-    spaceWeather.kp >= 6
-      ? 'Silná geomagnetická bouře — možná viditelná polární záře i v Česku'
+    spaceWeather.kp >= 7
+      ? 'Za tmy a jasna může být záře vidět i v Česku. Podívej se nízko nad severní obzor.'
       : spaceWeather.kp >= 5
-        ? 'Geomagnetická bouře — šance na polární záři na severním obzoru'
-        : 'Zvýšená geomagnetická aktivita';
+        ? 'Geomagnetická bouře. V Česku bývá záře při této aktivitě pouhým okem vidět jen výjimečně.'
+        : 'Zvýšená geomagnetická aktivita. V Česku je viditelnost záře málo pravděpodobná.';
   return (
     <Detail className={className} label="Polární záře" value={`Kp ${formatDecimal(spaceWeather.kp)}`} note={note}>
       <Credit>NOAA SWPC</Credit>
@@ -287,7 +289,8 @@ export default function CurrentDetails({
   const fallen = rainToday?.measured?.mm ?? rainToday?.past ?? 0;
   const saysFallen = rainToday != null && rainToday.total >= MIN_SHOWN_MM && (rainToday.measured != null || rainToday.past >= MIN_SHOWN_MM);
 
-  const hasAurora = spaceWeather != null && spaceWeather.kp >= 4;
+  const kpAge = now - Date.parse(spaceWeather?.observedAt ?? '');
+  const hasAurora = spaceWeather != null && spaceWeather.kp >= 4 && kpAge >= 0 && kpAge < 6 * 3_600_000;
   const wideCells = [rainLastDay && 'rain', aqi && 'air', hasAurora && 'aurora'].filter(Boolean);
   /** Two of them make a row on a wide screen, and the odd one takes it all. */
   const wideClass = (cell: string) => (wideCells.length % 2 && cell === wideCells.at(-1) ? 'col-span-2 sm:col-span-4' : 'col-span-2');

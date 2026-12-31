@@ -199,6 +199,9 @@ export function aggregateAqi(chmiPayload, openPayload, owmPayload) {
     indexLevel: indexMeta?.level ?? null,
     label: indexMeta?.label ?? null,
     pm10: round(blendNumber(chmi.pm10, model.pm10, chmiWeight), 1),
+    // Both are CAMS estimates. They must not be added to the measured PM10.
+    dust: openPayload?.dust >= 0 ? round(openPayload.dust, 1) : null,
+    wildfirePm10: openPayload?.wildfirePm10 >= 0 ? round(openPayload.wildfirePm10, 1) : null,
     pm25: round(blendNumber(chmi.pm25, model.pm25, chmiWeight), 1),
     no2: round(blendNumber(chmi.no2, model.no2, chmiWeight), 1),
     o3: round(blendNumber(chmi.o3, model.o3, chmiWeight), 1),
@@ -612,6 +615,12 @@ export default async function handler(req, res) {
   const place = parseCoordinates(req.query)
   if (!place) return res.status(400).json({ error: 'Chybí platné lat nebo lon.' })
   const { lat, lon } = place
+
+  if (req.query.view === 'details') {
+    const { weatherDetails } = await import('./weatherDetails')
+    res.setHeader('Cache-Control', 'private, no-store')
+    return res.status(200).json(await weatherDetails(lat, lon))
+  }
 
   try {
     const { state, cacheControl, payload } = await findBundle(cacheKey(lat, lon), lat, lon, req.query.wait === '1')

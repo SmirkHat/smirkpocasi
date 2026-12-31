@@ -42,6 +42,12 @@ describe('the hours under the radar slider', () => {
 })
 
 describe('the radar player', () => {
+  it('labels the picture that stays visible while another source loads', () => {
+    expect(player({ choosing: true })).toContain('20:05||načítání…')
+    expect(player({ visible: { ...frame(1), source: 'opera' }, statuses: ['ready', 'ready', 'loading', 'ready'] }))
+      .toContain('19:55||načítání…')
+  })
+
   it('says which moment is shown and how far from now it is', () => {
     expect(player({})).toContain('20:05||před 4 min')
     expect(player({ index: 3 })).toContain('20:15||výhled za 6 min')

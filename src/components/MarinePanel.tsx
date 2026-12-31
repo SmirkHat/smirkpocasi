@@ -87,6 +87,18 @@ function Temperature({ value, className }) {
   );
 }
 
+function SeaMeasurement({ observation }) {
+  if (!observation) return null;
+  const { station, measuredAt, temperature } = observation;
+  const date = new Date(measuredAt).toLocaleDateString('cs-CZ', { timeZone: 'Europe/Zagreb', day: 'numeric', month: 'numeric' });
+  return (
+    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-sm text-muted-foreground">
+      <span>Naměřeno · {station} · <time dateTime={measuredAt}>{date} v {formatClock(measuredAt, 'Europe/Zagreb')}</time></span>
+      <span className="font-medium text-foreground tabular-nums">{formatDecimal(temperature)} °C</span>
+    </div>
+  );
+}
+
 function NearestSpot({ spot }) {
   const state = seaState(spot);
   const trend = formatTrend(spot.trend);
@@ -94,13 +106,17 @@ function NearestSpot({ spot }) {
     <>
       <div className="flex items-baseline justify-between gap-4">
         <p className="min-w-0 text-lg font-semibold">{spot.name}</p>
-        <Temperature value={spot.temperature} className="shrink-0 text-3xl leading-9 font-semibold tracking-tight" />
+        <span className="shrink-0">
+          {spot.observation ? <span className="text-xs text-muted-foreground">Model </span> : null}
+          <Temperature value={spot.temperature} className="text-3xl leading-9 font-semibold tracking-tight" />
+        </span>
       </div>
       <div className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
         <p className="min-w-0 text-pretty">{spotPlace(spot)}</p>
         {trend ? <p className="shrink-0 tabular-nums">{trend}</p> : null}
       </div>
       {state ? <p className="text-sm text-pretty text-muted-foreground">{state}</p> : null}
+      <SeaMeasurement observation={spot.observation} />
       <WeekAhead forecast={spot.forecast} />
     </>
   );
@@ -113,13 +129,17 @@ function SpotRow({ spot }) {
     <li className="border-t border-border py-3 text-sm text-muted-foreground first:border-0 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 text-base font-medium text-foreground">{spot.name}</span>
-        <Temperature value={spot.temperature} className="shrink-0 text-lg leading-6 font-semibold tabular-nums" />
+        <span className="shrink-0">
+          {spot.observation ? <span className="text-xs">Model </span> : null}
+          <Temperature value={spot.temperature} className="text-lg leading-6 font-semibold tabular-nums" />
+        </span>
       </div>
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 text-pretty">{spotPlace(spot)}</span>
         {trend ? <span className="shrink-0 tabular-nums">{trend}</span> : null}
       </div>
       {state ? <p className="text-pretty">{state}</p> : null}
+      <SeaMeasurement observation={spot.observation} />
     </li>
   );
 }
@@ -137,7 +157,17 @@ export default function MarinePanel({ data, loading, error }) {
   if (!nearest && !spots.length) return <EmptyNote title="Teploty moře teď chybí" />;
 
   const shown = showAll ? spots : spots.slice(0, FIRST_SHOWN);
-  const credit = data?.attribution ? <p className="mt-4 text-xs text-muted-foreground">Data: {data.attribution}</p> : null;
+  const credit = data?.attribution ? (
+    <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+      Model · {data.attribution}
+      {data.observationAttribution ? (
+        <>
+          <br />Měření v místním čase · <a className="underline underline-offset-2" href="https://meteo.hr/podaci.php?section=podaci_vrijeme&param=more_n">{data.observationAttribution}</a>
+          {' · '}<a className="underline underline-offset-2" href="https://data.gov.hr/open-licence-republic-croatia">Open Licence RH</a>
+        </>
+      ) : null}
+    </p>
+  ) : null;
 
   return (
     <div className="grid items-start gap-3 sm:gap-4 lg:grid-cols-2">

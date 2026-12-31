@@ -183,6 +183,7 @@ function Weather({ location }: { location: any }) {
         {hasAnswer ? (
           <div className="motion-rise mt-3 sm:mt-4">
             <NerdZone
+              location={location}
               consensus={consensus}
               updatedAt={home.weather ? home.updatedAt : null}
               offline={isOffline}

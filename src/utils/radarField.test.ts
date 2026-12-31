@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { paintField, smoothField, type RadarField, type RadarGrid } from './radarField'
+import { crossfade, paintField, smoothField, withNoDataBorder, type RadarField, type RadarGrid } from './radarField'
 import { NO_DATA, createPalette } from './radarPixels'
 
 const SIZE = 40
@@ -60,16 +60,25 @@ describe('the smooth radar', () => {
     expect(at(32, 20)[3]).toBe(0)
   })
 
-  it('keeps precipitation aloft distinct and what lies out of range grey', () => {
+  it('colours precipitation aloft by intensity and keeps what lies out of range grey', () => {
     const palette = createPalette('chmi')
     const at = painted(smoothField(grid((x) => (x < 20 ? snow(20) : NO_DATA)), wholeOf(), 1.4), palette)
-    expect(at(5, 20)).toEqual(colourOf(snow(20), 'chmi'))
+    expect(at(5, 20)).toEqual(colourOf(rain(20)))
     expect(at(35, 20)).toEqual(colourOf(NO_DATA, 'chmi'))
   })
 
-  it('keeps opacity across the boundary between equal returns aloft and on the ground', () => {
+  it('keeps brightness, saturation and opacity across equal returns aloft and on the ground', () => {
     const at = painted(smoothField(grid((x) => (x < 20 ? snow(20) : rain(20))), wholeOf(), 1.4), createPalette('chmi'))
-    for (let x = 0; x < SIZE; x++) expect(at(x, 20)[3]).toBe(colourOf(rain(20))[3])
+    for (let x = 0; x < SIZE; x++) expect(at(x, 20)).toEqual(colourOf(rain(20)))
+  })
+
+  it('keeps the Czech grid aligned on the same canvas and shows no coverage past all four edges', () => {
+    const bounded = withNoDataBorder(grid((x) => rain(x < 20 ? 8 : 40), 2))
+    const view = { left: -10, top: -10, width: 100, height: 100, columns: 50, rows: 50 }
+    const at = painted(smoothField(bounded, view, 1.1), createPalette('chmi'))
+    for (const [x, y] of [[0, 25], [49, 25], [25, 0], [25, 49]]) expect(at(x, y)).toEqual(colourOf(NO_DATA))
+    expect(at(21, 25)).toEqual(colourOf(rain(8)))
+    expect(at(28, 25)).toEqual(colourOf(rain(40)))
   })
 
   it('goes from one frame to the next through what lies between', () => {
@@ -86,5 +95,32 @@ describe('the smooth radar', () => {
     const fresh = smoothField(grid(() => 0), wholeOf(), 1.4, old.values)
     expect(fresh.values).toBe(old.values)
     expect(fresh.values.some((value) => value)).toBe(false)
+  })
+})
+
+describe('changing radar source', () => {
+  const from = new Uint8ClampedArray([10, 120, 255, 255, 255, 40, 40, 255, 148, 163, 184, 0])
+  const to = new Uint8ClampedArray([210, 200, 255, 255, 148, 163, 184, 0, 50, 230, 80, 255])
+
+  it('blends finished colours without a dip in opacity, a grey edge or a spurious radar intensity', () => {
+    const out = new Uint8ClampedArray(from.length)
+    crossfade(out, from, to, 0)
+    expect(out).toEqual(from)
+    crossfade(out, from, to, 0.5)
+    expect([...out]).toEqual([110, 160, 255, 255, 255, 40, 40, 128, 50, 230, 80, 128])
+    crossfade(out, from, to, 1)
+    expect(out).toEqual(to)
+  })
+
+  it('can reverse from an intermediate picture without jumping or fading an unchanged echo', () => {
+    const out = new Uint8ClampedArray(from.length)
+    crossfade(out, from, to, 0.4)
+    const current = out.slice()
+    crossfade(out, current, from, 0)
+    expect(out).toEqual(current)
+    crossfade(out, current, current, 0.7)
+    expect(out).toEqual(current)
+    crossfade(out, current, from, 1)
+    expect(out).toEqual(from)
   })
 })

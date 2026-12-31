@@ -88,7 +88,7 @@ function Timeline({ frames, index, observationIndex, timeZone, valueText, onSele
 }
 
 /** Always as high as while it loads, so that nothing under it moves. */
-export function RadarPlayer({ frames, index, observationIndex, statuses, playing, onPlayingChange, onSelect, clock, timeZone, failed, oneLine = false }: {
+export function RadarPlayer({ frames, index, observationIndex, statuses, playing, onPlayingChange, onSelect, clock, timeZone, failed, choosing = false, visible, oneLine = false }: {
   frames: RadarFrame[]
   index: number
   observationIndex: number
@@ -100,6 +100,8 @@ export function RadarPlayer({ frames, index, observationIndex, statuses, playing
   clock: number
   timeZone?: string
   failed: boolean
+  choosing?: boolean
+  visible?: RadarFrame
   /** The time stands next to the slider where the screen is wide enough, not above it. */
   oneLine?: boolean
 }) {
@@ -134,9 +136,9 @@ export function RadarPlayer({ frames, index, observationIndex, statuses, playing
           title={frame.extrapolated ? 'Odhad posunu srážek podle větru ve výšce' : 'Zpátky na poslední měření'}
           onClick={() => onSelect(observationIndex)}
         >
-          <span className="text-2xl leading-6 font-semibold tracking-tight tabular-nums">{timeOf(frame)}</span>
+          <span className="text-2xl leading-6 font-semibold tracking-tight tabular-nums">{timeOf(visible ?? frame)}</span>
           <span className={cn('text-sm tabular-nums', oneLine && 'sm:text-xs', isForecast(frame) ? 'text-foreground' : 'text-muted-foreground')}>
-            {statusLabel(frame, statuses[index], clock)}
+            {statusLabel(frame, choosing ? 'loading' : statuses[index], clock)}
           </span>
           <span className="sr-only">, zpátky na poslední měření</span>
         </button>

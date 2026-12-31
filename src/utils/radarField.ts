@@ -5,6 +5,34 @@ export type RadarGrid = { levels: RadarLevels; width: number; height: number; le
 /** The part of the world to draw, in the same pixels, and into how many columns and rows. */
 export type RadarView = { left: number; top: number; width: number; height: number; columns: number; rows: number }
 
+/** The filter extends edge pixels beyond its grid. A finite radar image ends in unknown coverage. */
+export function withNoDataBorder(grid: RadarGrid): RadarGrid {
+  const width = grid.width + 2
+  const height = grid.height + 2
+  const levels = new Uint8Array(width * height).fill(NO_DATA)
+  for (let y = 0; y < grid.height; y++) {
+    levels.set(grid.levels.subarray(y * grid.width, (y + 1) * grid.width), (y + 1) * width + 1)
+  }
+  return { ...grid, levels, width, height, left: grid.left - grid.stepX, top: grid.top - grid.stepY }
+}
+
+/** Source flags can mean different things. Crossfade the finished colours with premultiplied alpha. */
+export function crossfade(target: Uint8ClampedArray, from: Uint8ClampedArray, to: Uint8ClampedArray, share: number) {
+  if (share <= 0 || share >= 1) {
+    target.set(share <= 0 ? from : to)
+    return
+  }
+  for (let i = 0; i < target.length; i += 4) {
+    const a = from[i + 3] * (1 - share)
+    const b = to[i + 3] * share
+    const mix = a + b > 0 ? b / (a + b) : 0
+    target[i] = from[i] + (to[i] - from[i]) * mix
+    target[i + 1] = from[i + 1] + (to[i + 1] - from[i + 1]) * mix
+    target[i + 2] = from[i + 2] + (to[i + 2] - from[i + 2]) * mix
+    target[i + 3] = a + b
+  }
+}
+
 /** Of every drawn pixel: the share of rain around it, that rain's strength, how much of it is flagged, the share out of range. */
 const WET = 0
 const STRENGTH = 1

@@ -6,6 +6,12 @@ afterEach(() => {
 })
 
 describe('currentSpaceWeather', () => {
+  it.each([null, '', -1, 10, 'NaN'])('rejects invalid Kp %s', async Kp => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ Kp, time_tag: '2026-12-26T06:00:00' }])))
+    const { currentSpaceWeather } = await import('./spaceWeather')
+    await expect(currentSpaceWeather()).resolves.toBeNull()
+  })
+
   it('parses the latest NOAA SWPC planetary Kp reading', async () => {
     vi.stubGlobal(
       'fetch',

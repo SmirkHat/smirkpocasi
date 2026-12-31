@@ -1,4 +1,5 @@
 import { parsePragueTime } from '../src/utils/weatherMath';
+import { hasFlowOutlook } from '../src/server/riverOutlook';
 import { parseCoordinates } from './coordinates';
 import { heightForecast, highestAhead } from './riverForecast';
 import {
@@ -293,6 +294,7 @@ async function fetchOpenDataStation(station) {
 
     return enrichMetrics({
       id: station.objID,
+      hasFlowOutlook: hasFlowOutlook(station) || undefined,
       name: station.name,
       river: station.river,
       lat: finite(station.lat),

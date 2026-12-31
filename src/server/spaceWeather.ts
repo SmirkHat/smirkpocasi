@@ -1,4 +1,5 @@
 import { createDataset } from './dataset'
+import { numberOrNull } from '../utils/weatherMath'
 
 const SWPC_KP_URL = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'
 const TIMEOUT_MS = 4000
@@ -17,10 +18,11 @@ async function loadSpaceWeather(): Promise<SpaceWeather> {
   const rows = await response.json()
   if (!Array.isArray(rows) || !rows.length) throw new Error('NOAA SWPC returned empty payload.')
   const latest = rows.at(-1)
-  const kp = Number(latest?.Kp)
+  const kp = typeof latest?.Kp === 'number' || typeof latest?.Kp === 'string' ? numberOrNull(latest.Kp) : null
   const rawTime = latest?.time_tag
-  if (!Number.isFinite(kp) || !rawTime) throw new Error('NOAA SWPC latest Kp is invalid.')
-  const observedAt = String(rawTime).endsWith('Z') ? String(rawTime) : `${String(rawTime)}Z`
+  if (kp == null || kp < 0 || kp > 9 || typeof rawTime !== 'string') throw new Error('NOAA SWPC latest Kp is invalid.')
+  const observedAt = /(?:Z|[+-]\d\d:\d\d)$/.test(rawTime) ? rawTime : `${rawTime}Z`
+  if (!Number.isFinite(Date.parse(observedAt))) throw new Error('NOAA SWPC observation time is invalid.')
   return { kp, observedAt }
 }
 

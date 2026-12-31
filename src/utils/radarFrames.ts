@@ -71,6 +71,11 @@ function chmiFrames({ frames = [] }): RadarFrame[] {
 }
 
 export function framesFromCatalog(source: RadarSource, catalog: any): RadarFrame[] {
+  if (source === 'opera') {
+    return catalog.times.map((timeMs: number) => ({
+      source, id: `opera-${timeMs}`, kind: 'history', timeMs, url: apiUrl(`/api/opera-radar?time=${timeMs}`),
+    }))
+  }
   return source === 'chmi' ? chmiFrames(catalog) : tileFrames(source, catalog)
 }
 

@@ -5,7 +5,7 @@ import { createLightningPainter } from '../utils/lightningPainter'
 import type { RadarFrame } from '../utils/radarFrames'
 import { createRadarPainter, type FrameStatus, type RadarPainter } from '../utils/radarPainter'
 
-export type RadarProgress = { statuses: Record<string, FrameStatus>; snow: boolean }
+export type RadarProgress = { statuses: Record<string, FrameStatus>; snow: boolean; visible: RadarFrame | null }
 
 /** Draws the radar into the map and reports which frames are ready to be shown. */
 export function RadarPicture({ frames, index, preload, lat, lon, now, onProgress }: {
@@ -20,11 +20,11 @@ export function RadarPicture({ frames, index, preload, lat, lon, now, onProgress
   const map = useMap()
   const [painter, setPainter] = useState<RadarPainter | null>(null)
   const report = useRef(() => {})
-  const shownOnce = useRef(false)
+  const readySource = useRef<RadarFrame['source'] | null>(null)
 
   useEffect(() => {
     const created = createRadarPainter(map, { lat, lon }, () => report.current())
-    shownOnce.current = false
+    readySource.current = null
     setPainter(created)
     return () => created.remove()
   }, [lat, lon, map])
@@ -33,16 +33,16 @@ export function RadarPicture({ frames, index, preload, lat, lon, now, onProgress
     if (!painter) return
     const frame = frames[index] ?? null
     // The picture the user waits for goes first and alone; the others in the order they will be played.
-    const show = () => painter.show(frame, preload && shownOnce.current ? [...frames.slice(index + 1), ...frames.slice(0, index)] : [])
+    const show = () => painter.show(frame, preload && frame?.source === readySource.current ? [...frames.slice(index + 1), ...frames.slice(0, index)] : [])
     report.current = () => {
-      if (frame && !shownOnce.current && painter.status(frame) === 'ready') {
-        shownOnce.current = true
+      if (frame && readySource.current !== frame.source && painter.status(frame) === 'ready') {
+        readySource.current = frame.source
         if (preload) {
           show()
           return
         }
       }
-      onProgress({ statuses: Object.fromEntries(frames.map((entry) => [entry.id, painter.status(entry)])), snow: painter.showsSnow() })
+      onProgress({ statuses: Object.fromEntries(frames.map((entry) => [entry.id, painter.status(entry)])), ...painter.displayed() })
     }
     show()
     // `now` makes the map ask again for pictures that failed a while ago.

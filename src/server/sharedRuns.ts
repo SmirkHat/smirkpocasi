@@ -31,7 +31,10 @@ export function sharedRun<T>(
   run: () => Promise<T>,
   expiry: Expiry<T>,
 ): Promise<T> {
-  const key = `${id}:${location.lat.toFixed(2)},${location.lon.toFixed(2)}`
+  return sharedRunByKey(`${id}:${location.lat.toFixed(2)},${location.lon.toFixed(2)}`, run, expiry)
+}
+
+export function sharedRunByKey<T>(key: string, run: () => Promise<T>, expiry: Expiry<NoInfer<T>>): Promise<T> {
   const startedAt = Date.now()
   const existing = runs.get(key)
   if (existing && isUsable(existing, startedAt)) return existing.promise

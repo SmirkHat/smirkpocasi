@@ -14,6 +14,8 @@ export async function fetchAQI(lat, lon) {
     current: [
       'european_aqi',
       'pm10',
+      'dust',
+      'pm10_wildfires',
       'pm2_5',
       'nitrogen_dioxide',
       'ozone',
@@ -23,7 +25,7 @@ export async function fetchAQI(lat, lon) {
     timezone: 'Europe/Prague'
   });
   
-  const response = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`);
+  const response = await fetch(`https://air-quality-api.open-meteo.com/v1/air-quality?${params}`, { signal: AbortSignal.timeout(4500) });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.reason || 'Air quality data unavailable.');
@@ -40,6 +42,8 @@ export async function fetchAQI(lat, lon) {
   return {
     aqi: current.european_aqi,
     pm10: current.pm10,
+    dust: current.dust,
+    wildfirePm10: current.pm10_wildfires,
     pm25: current.pm2_5,
     no2: current.nitrogen_dioxide,
     o3: current.ozone,

@@ -6,6 +6,15 @@ function station(distanceKm: number, indexValue: number | null, aqi: number | nu
 }
 
 describe('air quality label', () => {
+  it('keeps CAMS estimates separate from the observed PM10 value and index', () => {
+    const observed = { stations: [station(0.1, 1, 15)] }
+    const model = { aqi: 20, pm10: 10 }
+    const base = aggregateAqi(observed, model, null)
+    const result = aggregateAqi(observed, { ...model, dust: 5.67, wildfirePm10: 0.3 }, null)
+    expect(result).toEqual({ ...base, dust: 5.7, wildfirePm10: 0.3 })
+    expect(aggregateAqi(null, { dust: -1, wildfirePm10: NaN }, null)).toMatchObject({ dust: null, wildfirePm10: null })
+  })
+
   it('reads ČHMÚ class 1 as the cleanest class, as on 24 December 2026 in Praha', () => {
     const stations = [station(0.6, 1, 15), station(0.8, 1, 15), station(1.1, 1, 15), station(1.6, 0, null), station(2.2, 1, 15)]
     const result = aggregateAqi({ stations }, { aqi: 30 }, null)
