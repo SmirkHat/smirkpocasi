@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { extractForecastSeries } from '../../utils/forecastSeries'
 import { seaLevelPressure } from '../../utils/weatherMath'
 import { normalizeCHMI } from './chmi'
+import { normalizeMeteocentrum } from './meteocentrum'
 import { normalizeMeteosource } from './meteosource'
 import { normalizeNeighborStation } from './neighborStation'
 import { normalizeNws } from './nws'
@@ -70,5 +71,28 @@ describe('the right hour', () => {
     const raw = { hourly: { data: [{ date: '2026-12-24T21:00:00', temperature: 5 }, { date: '2026-12-24T22:00:00', temperature: 5 }] } }
     const series = extractForecastSeries({ id: 'meteosource', weight: 2 }, normalizeMeteosource(raw), new Set())
     expect(new Date(series?.data.steps[0].time).toISOString()).toBe('2026-12-24T21:00:00.000Z')
+  })
+
+  it('reads Meteocentrum meteogram hours in UTC and converts wind to km/h', () => {
+    const raw = {
+      meteogram: {
+        timezone: 'UTC',
+        hourly: {
+          data: [
+            { date: '2026-12-24T21:00:00', temperature: 5, wind: { speed: 5, angle: 180 }, precipitation: { total: 0.4 } },
+            { date: '2026-12-24T22:00:00', temperature: 4, wind: { speed: 4, angle: 190 }, precipitation: { total: 0 } },
+          ],
+        },
+      },
+    }
+    const series = extractForecastSeries({ id: 'meteocentrum', weight: 1 }, normalizeMeteocentrum(raw), new Set())
+    expect(series?.kind).toBe('steps')
+    expect(series?.data.steps[0]).toMatchObject({
+      time: '2026-12-24T21:00:00Z',
+      temperature: 5,
+      windSpeed: 18,
+      windDirection: 180,
+      precipitation: 0.4,
+    })
   })
 })

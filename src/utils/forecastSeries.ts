@@ -284,6 +284,12 @@ export function slimMeteosourceForecast(raw) {
   return slimStepsForecast(steps);
 }
 
+export function slimMeteocentrumForecast(raw) {
+  const meteogram = raw?.meteogram;
+  if (meteogram?.timezone && meteogram.timezone !== 'UTC') return null;
+  return slimMeteosourceForecast(meteogram);
+}
+
 export function slimWeatherbitForecast(raw) {
   // Free tier has no hourly — only include series when paid hourly is present.
   const hourly = raw?.hourly;
@@ -442,6 +448,7 @@ export function extractForecastSeries(provider, value, observationIds) {
     accuweather: slimAccuweatherForecast,
     tomorrowio: slimTomorrowioForecast,
     meteosource: slimMeteosourceForecast,
+    meteocentrum: slimMeteocentrumForecast,
     xweather: slimXweatherForecast,
     weatherbit: slimWeatherbitForecast,
   };

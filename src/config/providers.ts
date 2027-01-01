@@ -354,6 +354,18 @@ export const PROVIDERS = [
     url: 'https://www.pocasi.cz/'
   },
   {
+    // Read off the pages of the site, which has no free JSON API of its own — its developer API is Meteosource, the
+    // paid service in its footer. One page is about 150 kB rendered for every request, so keep it to the home bundle.
+    id: 'meteocentrum',
+    name: 'Meteocentrum.cz',
+    type: 'Experimentální',
+    attribution: 'Meteocentrum.cz (IFYS, s.r.o.) — odečteno z předpovědních stránek, oficiální API je Meteosource',
+    enabled: EXPERIMENTAL_SOURCES_ENABLED,
+    weight: 1,
+    url: 'https://www.meteocentrum.cz/predpoved-pocasi',
+    coverage: { latMin: 48.3, latMax: 51.2, lonMin: 11.8, lonMax: 19.1 }
+  },
+  {
     id: 'opensensemap',
     name: 'openSenseMap',
     type: 'Kontrolní data',

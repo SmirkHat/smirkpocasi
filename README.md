@@ -143,7 +143,7 @@ Keep private values in `.env`; use `.env.example` as the public template.
 - Weather forecast: Open-Meteo
 - Forecast accuracy benchmark: ČHMÚ OpenData (measurements), Open-Meteo Previous Runs (archived model runs)
 - Optional experimental forecast: Počasí.cz / Seznam.cz, described by Seznam as using data from Windy.com
-- Maps: OpenStreetMap contributors
+- Maps: our own drawing from Natural Earth (public domain), GeoNames (CC BY 4.0) and Czech names from Wikidata (CC0), made by `scripts/build-basemap.mjs`; streets close up from OpenStreetMap contributors
 - Radar: LibreWXR (data CC-BY-4.0, see https://librewxr.net/terms), ČHMÚ OpenData (MAX_Z), optional RainViewer tiles
 - Warnings: ČHMÚ CAP bulletins, matched to districts by ČÚZK RÚIAN boundaries (CC BY 4.0, simplified to about 500 m in `data/orp-areas.json`)
 - Words of the meteorologists: ČHMÚ forecasts for regions and mountain ranges (CC BY 4.0, excerpts)
@@ -153,6 +153,7 @@ Keep private values in `.env`; use `.env.example` as the public template.
 - Sea temperature: Open-Meteo Marine (Copernicus SST)
 - Neighbor observations: SHMÚ, GeoSphere Austria, IMGW-PIB
 - Optional station aggregate: In-počasí
+- Optional experimental forecast: Meteocentrum.cz (IFYS, s.r.o.), read from its own pages — the meteogram JSON, the forecast page and the readings; see [docs/meteocentrum-api.md](docs/meteocentrum-api.md)
 - Location search: Open-Meteo Geocoding (GeoNames)
 - Place photos: Wikimedia projects, optionally OpenTripMap and Openverse
 

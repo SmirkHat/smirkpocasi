@@ -3,6 +3,7 @@ import { PROVIDERS } from '../../config/providers'
 import { buildResult, newestDownloadAt } from '../../utils/consensusCore'
 import { normalizeAccuweather } from './accuweather'
 import { normalizeAladin } from './aladin'
+import { normalizeMeteocentrum } from './meteocentrum'
 import { normalizeMeteosource } from './meteosource'
 import { normalizeOpenMeteo } from './openmeteo'
 import { normalizeOpenWeatherMap } from './openweathermap'
@@ -79,6 +80,18 @@ describe('a "now" from the cache of a service or from one that stopped renewing 
     const at = (hour: string) => normalizeMeteosource({ current: { temperature: 5 }, hourly: { data: [{ date: hour }] } })
     expect(resultOf(at('2026-12-25T08:00:00')).consensus.temperature).toBe(5)
     expect(resultOf(at('2026-12-25T07:00:00')).consensus.temperature).toBeNull()
+  })
+
+  it('uses the same two-hour window for Meteocentrum meteogram fallback, and one hour when forecast.current.time is present', () => {
+    const meteogramOnly = (hour: string) =>
+      normalizeMeteocentrum({ meteogram: { timezone: 'UTC', hourly: { data: [{ date: hour, temperature: 5 }] } } })
+    expect(resultOf(meteogramOnly('2026-12-25T08:00:00')).consensus.temperature).toBe(5)
+    expect(resultOf(meteogramOnly('2026-12-25T07:00:00')).consensus.temperature).toBeNull()
+
+    const withCurrent = (time: string) =>
+      normalizeMeteocentrum({ forecast: { current: { time, temperature: 5 } } })
+    expect(resultOf(withCurrent('2026-12-25T08:50:00Z')).consensus.temperature).toBe(5)
+    expect(resultOf(withCurrent('2026-12-25T08:30:00Z')).consensus.temperature).toBeNull()
   })
 
   it('does not come from an old reading either when stations are all that is left', () => {

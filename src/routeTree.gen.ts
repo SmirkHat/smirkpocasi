@@ -26,6 +26,7 @@ import { Route as ApiHydroRouteImport } from './routes/api/hydro'
 import { Route as ApiLibrewxrRouteImport } from './routes/api/librewxr'
 import { Route as ApiLightningRouteImport } from './routes/api/lightning'
 import { Route as ApiMarineRouteImport } from './routes/api/marine'
+import { Route as ApiMeteocentrumRouteImport } from './routes/api/meteocentrum'
 import { Route as ApiMeteostatRouteImport } from './routes/api/meteostat'
 import { Route as ApiOperaRadarRouteImport } from './routes/api/opera-radar'
 import { Route as ApiPlaceImageRouteImport } from './routes/api/place-image'
@@ -119,6 +120,11 @@ const ApiMarineRoute = ApiMarineRouteImport.update({
   path: '/api/marine',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiMeteocentrumRoute = ApiMeteocentrumRouteImport.update({
+  id: '/api/meteocentrum',
+  path: '/api/meteocentrum',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiMeteostatRoute = ApiMeteostatRouteImport.update({
   id: '/api/meteostat',
   path: '/api/meteostat',
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
+  '/api/meteocentrum': typeof ApiMeteocentrumRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -199,6 +206,7 @@ export interface FileRoutesByTo {
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
+  '/api/meteocentrum': typeof ApiMeteocentrumRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -226,6 +234,7 @@ export interface FileRoutesById {
   '/api/librewxr': typeof ApiLibrewxrRoute
   '/api/lightning': typeof ApiLightningRoute
   '/api/marine': typeof ApiMarineRoute
+  '/api/meteocentrum': typeof ApiMeteocentrumRoute
   '/api/meteostat': typeof ApiMeteostatRoute
   '/api/opera-radar': typeof ApiOperaRadarRoute
   '/api/place-image': typeof ApiPlaceImageRoute
@@ -254,6 +263,7 @@ export interface FileRouteTypes {
     | '/api/librewxr'
     | '/api/lightning'
     | '/api/marine'
+    | '/api/meteocentrum'
     | '/api/meteostat'
     | '/api/opera-radar'
     | '/api/place-image'
@@ -280,6 +290,7 @@ export interface FileRouteTypes {
     | '/api/librewxr'
     | '/api/lightning'
     | '/api/marine'
+    | '/api/meteocentrum'
     | '/api/meteostat'
     | '/api/opera-radar'
     | '/api/place-image'
@@ -306,6 +317,7 @@ export interface FileRouteTypes {
     | '/api/librewxr'
     | '/api/lightning'
     | '/api/marine'
+    | '/api/meteocentrum'
     | '/api/meteostat'
     | '/api/opera-radar'
     | '/api/place-image'
@@ -333,6 +345,7 @@ export interface RootRouteChildren {
   ApiLibrewxrRoute: typeof ApiLibrewxrRoute
   ApiLightningRoute: typeof ApiLightningRoute
   ApiMarineRoute: typeof ApiMarineRoute
+  ApiMeteocentrumRoute: typeof ApiMeteocentrumRoute
   ApiMeteostatRoute: typeof ApiMeteostatRoute
   ApiOperaRadarRoute: typeof ApiOperaRadarRoute
   ApiPlaceImageRoute: typeof ApiPlaceImageRoute
@@ -462,6 +475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiMarineRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/meteocentrum': {
+      id: '/api/meteocentrum'
+      path: '/api/meteocentrum'
+      fullPath: '/api/meteocentrum'
+      preLoaderRoute: typeof ApiMeteocentrumRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/meteostat': {
       id: '/api/meteostat'
       path: '/api/meteostat'
@@ -543,6 +563,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiLibrewxrRoute: ApiLibrewxrRoute,
   ApiLightningRoute: ApiLightningRoute,
   ApiMarineRoute: ApiMarineRoute,
+  ApiMeteocentrumRoute: ApiMeteocentrumRoute,
   ApiMeteostatRoute: ApiMeteostatRoute,
   ApiOperaRadarRoute: ApiOperaRadarRoute,
   ApiPlaceImageRoute: ApiPlaceImageRoute,
@@ -553,3 +574,13 @@ const rootRouteChildren: RootRouteChildren = {
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { startInstance } from './start.ts'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
+  }
+}

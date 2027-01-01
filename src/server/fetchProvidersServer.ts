@@ -6,6 +6,7 @@ import { normalizeCHMI } from '../api/normalizers/chmi'
 import { normalizeFmi } from '../api/normalizers/fmi'
 import { normalizeInpocasiStation } from '../api/normalizers/inpocasi'
 import { normalizeMeteoam } from '../api/normalizers/meteoam'
+import { normalizeMeteocentrum } from '../api/normalizers/meteocentrum'
 import { normalizeMeteosource } from '../api/normalizers/meteosource'
 import { normalizeNeighborStation } from '../api/normalizers/neighborStation'
 import { normalizeNws } from '../api/normalizers/nws'
@@ -44,6 +45,7 @@ import handlerGeosphere from '../../handlers/geosphere'
 import handlerImgw from '../../handlers/imgw'
 import handlerInpocasi from '../../handlers/inpocasi-stations'
 import handlerMeteoam from '../../handlers/meteoam'
+import handlerMeteocentrum from '../../handlers/meteocentrum'
 import handlerMeteosource from '../../handlers/meteosource'
 import handlerNetatmo from '../../handlers/netatmo'
 import handlerNws from '../../handlers/nws'
@@ -172,6 +174,7 @@ const PROXY_PROVIDERS: Record<string, { handler: LegacyHandler; normalize: Norma
   weathercom: { handler: handlerWeathercom, normalize: normalizeWeatherCom },
   wttr: { handler: handlerWttr, normalize: normalizeWttr },
   pocasicz: { handler: handlerPocasicz, normalize: normalizePocasiCz },
+  meteocentrum: { handler: handlerMeteocentrum, normalize: normalizeMeteocentrum },
   inpocasi: { handler: handlerInpocasi, normalize: normalizeInpocasiStation },
   weatherapi: { handler: handlerWeatherapi, normalize: normalizeWeatherApi },
   pirateweather: { handler: handlerPirateweather, normalize: normalizePirateWeather },
