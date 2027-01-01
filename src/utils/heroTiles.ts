@@ -2,6 +2,19 @@ export const HERO_TILE_SIZE = 256
 export const HERO_ZOOM_CZ = 13
 export const HERO_ZOOM_WORLD = 12
 
+/** Tighter framing for smaller settlements so border villages stay focused on the place itself. */
+export function heroZoomFor(isCzech: boolean, population?: number | null) {
+  if (isCzech) {
+    if (population == null || !Number.isFinite(population) || population <= 0) return 15
+    if (population >= 250_000) return HERO_ZOOM_CZ
+    if (population >= 40_000) return 14
+    if (population >= 5_000) return 15
+    return 16
+  }
+  if (population != null && Number.isFinite(population) && population > 0 && population < 20_000) return 14
+  return HERO_ZOOM_WORLD
+}
+
 const MAX_LAT = 85.05112878
 const MAX_COLS = 11
 const MAX_ROWS = 4
@@ -57,12 +70,13 @@ export function computeHeroTiles(
   lon: number,
   width: number,
   height: number,
+  population?: number | null,
 ): HeroTileGrid | null {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null
   if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return null
 
   const isCzech = isInCzechBounds(lat, lon)
-  const zoom = isCzech ? HERO_ZOOM_CZ : HERO_ZOOM_WORLD
+  const zoom = heroZoomFor(isCzech, population)
   const { x: fx, y: fy, n } = projectToTile(lat, lon, zoom)
 
   // The two partial tiles at opposite edges can cost one extra row or column.

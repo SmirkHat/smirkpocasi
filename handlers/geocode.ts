@@ -401,6 +401,7 @@ function dedupeSuggestions(items) {
 }
 
 function publicSuggestion(item) {
+  const population = Number(item.population);
   return {
     id: item.id,
     name: item.name,
@@ -411,6 +412,7 @@ function publicSuggestion(item) {
     lon: item.lon,
     type: item.type,
     source: item.source,
+    ...(Number.isFinite(population) && population > 0 ? { population } : {}),
   };
 }
 

@@ -253,6 +253,7 @@ export default function LocationPickerDialog({
       ...(label ? { label } : {}),
       ...(place.fullName ? { fullName: place.fullName } : {}),
       ...(place.source ? { source: place.source } : {}),
+      ...(place.population ? { population: place.population } : {}),
     }
     hapticMedium()
     loadChosenPlace(nextLocation)

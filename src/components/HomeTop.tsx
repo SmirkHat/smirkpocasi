@@ -12,7 +12,7 @@ import WarningBanner, { MissingWarnings } from './WarningBanner'
 import SlovakBorder from './SlovakBorder'
 import WeatherHero from './WeatherHero'
 
-type Place = { name?: string; lat?: number; lon?: number; source?: string; accuracyMeters?: number } | null
+type Place = { name?: string; lat?: number; lon?: number; source?: string; accuracyMeters?: number; population?: number } | null
 
 function placeNote(place: Place, isLocating: boolean) {
   if (!place || !isAutoLocation(place)) return null
@@ -54,7 +54,7 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
   const hoursRef = useReadingMotion<HTMLDivElement>(view.hours.length ? 'ready' : null)
   const coords =
     place && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lon))
-      ? { lat: Number(place.lat), lon: Number(place.lon) }
+      ? { lat: Number(place.lat), lon: Number(place.lon), ...(place.population ? { population: place.population } : {}) }
       : null
   return (
     <>

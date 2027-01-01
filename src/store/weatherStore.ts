@@ -9,6 +9,7 @@ export type WeatherLocation = {
   fullName?: string
   source?: string
   accuracyMeters?: number
+  population?: number
   /** The real name is still being looked up from the coordinates. Never persisted. */
   pendingName?: boolean
 }
@@ -35,6 +36,7 @@ export const DEFAULT_LOCATION: WeatherLocation = {
   name: 'Praha',
   lat: 50.0755,
   lon: 14.4378,
+  population: 1_300_000,
   source: 'default',
 }
 

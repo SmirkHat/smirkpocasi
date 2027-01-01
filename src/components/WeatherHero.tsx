@@ -13,7 +13,7 @@ import type { RainOutlook } from '../utils/rainOutlook';
 /** Tall enough for a finger, although it looks like small print. */
 const CREDIT_CLASS = 'pointer-events-auto inline-block py-2 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-(--sky-ink)';
 
-export type HeroCoords = { lat: number; lon: number } | null;
+export type HeroCoords = { lat: number; lon: number; population?: number } | null;
 
 function BackdropTile({ tile, size }: { tile: HeroTile; size: number }) {
   const [orthoLoaded, setOrthoLoaded] = useState(false);
@@ -89,9 +89,10 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
 
   const lat = coords?.lat;
   const lon = coords?.lon;
+  const population = coords?.population;
   const grid = useMemo(
-    () => (lat != null && lon != null ? computeHeroTiles(lat, lon, size.width, size.height) : null),
-    [lat, lon, size.width, size.height],
+    () => (lat != null && lon != null ? computeHeroTiles(lat, lon, size.width, size.height, population) : null),
+    [lat, lon, population, size.width, size.height],
   );
 
   return (

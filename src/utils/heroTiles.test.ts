@@ -4,6 +4,7 @@ import {
   HERO_ZOOM_CZ,
   HERO_ZOOM_WORLD,
   computeHeroTiles,
+  heroZoomFor,
   isInCzechBounds,
   projectToTile,
 } from './heroTiles'
@@ -15,7 +16,7 @@ describe('heroTiles', () => {
 
     const susice = computeHeroTiles(49.231, 13.516, 1280, 320)!
     expect(susice.isCzech).toBe(true)
-    expect(susice.zoom).toBe(HERO_ZOOM_CZ)
+    expect(susice.zoom).toBe(15)
     expect(susice.tiles[0].url).toContain('ags.cuzk.gov.cz')
     expect(susice.tiles[0].fallbackUrl).toContain('tiles.maps.eox.at')
 
@@ -24,6 +25,17 @@ describe('heroTiles', () => {
     expect(lisbon.zoom).toBe(HERO_ZOOM_WORLD)
     expect(lisbon.tiles[0].url).toContain('s2cloudless-2025')
     expect(lisbon.tiles[0].fallbackUrl).toBeUndefined()
+  })
+
+  it('zooms tighter for small villages and keeps wide framing for large cities', () => {
+    expect(heroZoomFor(true, 1_300_000)).toBe(HERO_ZOOM_CZ)
+    expect(heroZoomFor(true, 100_000)).toBe(14)
+    expect(heroZoomFor(true, 11_000)).toBe(15)
+    expect(heroZoomFor(true, 150)).toBe(16)
+    expect(heroZoomFor(true, null)).toBe(15)
+    expect(heroZoomFor(false, 500_000)).toBe(HERO_ZOOM_WORLD)
+    expect(heroZoomFor(false, 2_000)).toBe(14)
+    expect(computeHeroTiles(49.10513, 13.37794, 1280, 320, 150)?.zoom).toBe(16)
   })
 
   it.each([

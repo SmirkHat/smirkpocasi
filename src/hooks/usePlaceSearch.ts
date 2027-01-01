@@ -11,6 +11,7 @@ export type GeocodeSuggestion = {
   subtitle?: string | null
   fullName?: string | null
   source?: string | null
+  population?: number
 }
 
 type SearchAnswer = {
