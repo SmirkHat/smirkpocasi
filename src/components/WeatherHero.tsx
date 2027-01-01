@@ -190,7 +190,7 @@ function SourceRow({ label, name = label, sources }: { label: string; name?: str
   return (
     <div className="flex items-center gap-2">
       {label}
-      <FieldSources label={name} formatValue={formatTemperature} sources={sources} />
+      <FieldSources compact label={name} formatValue={formatTemperature} sources={sources} />
     </div>
   );
 }
@@ -355,7 +355,7 @@ export default function WeatherHero({
               </div>
               {hasSourceRow ? (
                 // On a wide screen its text stands on the line of the condition opposite.
-                <div className="flex min-h-8 flex-wrap items-center gap-x-3 text-xs max-[22rem]:min-h-16 lg:mt-auto lg:-mb-1.25">
+                <div className="flex min-h-8 flex-wrap items-center gap-x-4 text-xs lg:mt-auto lg:-mb-1.25">
                   <SourceRow label="Teplota" sources={temperatureSources} />
                   <SourceRow label="Pocitová" name="Pocitová teplota" sources={feelsLikeSources} />
                 </div>

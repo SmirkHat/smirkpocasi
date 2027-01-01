@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentProps } from 'react'
-import { IconAlertTriangleFilled, IconDropletsFilled, IconMapPinFilled, IconRefresh } from '@/components/ui/icons'
+import { IconAlertTriangleFilled, IconDropletsFilled, IconRefresh } from '@/components/ui/icons'
 import { Alert, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsPanel, TabsTab } from '@/components/ui/tabs'
@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { AppPage, PageHeader } from '../components/AppChrome'
 import { LazyPart } from '../components/LazyPart'
 import MarinePanel from '../components/MarinePanel'
+import { PlaceButton } from '../components/PlaceButton'
 import RiverStations, { StationRow } from '../components/RiverStations'
 import { EmptyNote } from '../components/StatusScreen'
 import { icons } from '../components/WeatherIcons'
@@ -14,9 +15,7 @@ import { useHydro } from '../hooks/useHydro'
 import { useMarine } from '../hooks/useMarine'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
-import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
-import { formatPlaceName } from '../utils/formatters'
 import { forecastNotice } from '../utils/riverForecast'
 import { oldRiverText, oldRiverTime, rankStations, waterNotice, type RiverStation, type WaterNotice } from '../utils/riverStations'
 import { keepTogether } from '../utils/typography'
@@ -140,12 +139,10 @@ function Rivers({ location, stations, now, loading, error, attribution }: {
 export default function HydroPage() {
   const hydrated = useWeatherStore((state) => state.hydrated)
   const location = useWeatherStore((state) => state.location)
-  const openLocationPicker = useUiStore((state) => state.openLocationPicker)
   const [chosenTab, setChosenTab] = useState<WaterPriorityMode | null>(null)
   const readyLocation = hydrated ? location : null
   const hydro = useHydro(readyLocation)
   const marine = useMarine(readyLocation)
-  const placeName = formatPlaceName(location?.name) || 'Vybraná poloha'
 
   const now = useNow()
   const oldSince = oldRiverTime(hydro.data?.updatedAt, hydro.offline, now)
@@ -175,21 +172,7 @@ export default function HydroPage() {
     <AppPage>
       <PageHeader
         title="Voda"
-        actions={
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            // The title has priority over a name like "Brandýs nad Labem-Stará Boleslav".
-            className="max-w-[55vw] sm:max-w-sm"
-            onClick={openLocationPicker}
-            aria-haspopup="dialog"
-            aria-label={`Změnit místo: ${placeName}`}
-          >
-            <IconMapPinFilled aria-hidden="true" />
-            <span className="truncate">{placeName}</span>
-          </Button>
-        }
+        actions={<PlaceButton />}
       />
 
       <Tabs value={tab} onValueChange={(value) => setChosenTab(value as WaterPriorityMode)} className="gap-4">

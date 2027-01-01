@@ -6,6 +6,7 @@ import type { BenchmarkSource } from '../hooks/useBenchmark'
 import {
   BASELINE_SOURCE,
   FIELD_META,
+  FULL_CONSENSUS_SOURCE,
   REFERENCE_SOURCE,
   SERIES_COLORS,
   formatCount,
@@ -14,6 +15,7 @@ import {
   formatPercent,
   formatSigned,
   formatSignedPercent,
+  sourceName,
 } from '../utils/benchmarkFormat'
 import type { Highlight } from '../utils/benchmarkFormat'
 import { hasEnoughData, rankedSources } from '../utils/benchmarkSummary'
@@ -25,7 +27,7 @@ function HighlightButton({ source, slot, onToggle }: { source: BenchmarkSource; 
     <button
       type="button"
       aria-pressed={slot !== undefined}
-      aria-label={`Zvýraznit v grafech: ${source.name}`}
+      aria-label={`Zvýraznit v grafech: ${sourceName(source)}`}
       onClick={() => onToggle(source.id)}
       className="relative -ml-1.5 flex size-6 shrink-0 items-center justify-center rounded-full after:absolute hover:bg-foreground/10 focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:after:-inset-2.5"
     >
@@ -90,7 +92,7 @@ export default function BenchmarkTable({
             </>
           ) : (
             <>
-              <TableHead className="text-right">Proti konsenzu</TableHead>
+              <TableHead className="text-right">Proti otevřeným</TableHead>
               <TableHead className="text-right">{errorHeading}</TableHead>
               <TableHead className="text-right">Zkreslení</TableHead>
               <TableHead className="text-right">{meta.withinLabel}</TableHead>
@@ -118,9 +120,9 @@ export default function BenchmarkTable({
                   <span className="hidden w-5 shrink-0 text-right font-normal sm:block">{counted ? rank : '–'}</span>
                   <span className="ml-1.5 max-sm:contents"><HighlightButton source={source} slot={slotOf.get(source.id)} onToggle={onToggleHighlight} /></span>
                   <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 leading-tight whitespace-normal sm:whitespace-nowrap">
-                    <span className={cn('inline-flex items-center gap-1.5', counted && 'text-foreground', source.id === REFERENCE_SOURCE && 'font-semibold')}>
+                    <span className={cn('inline-flex items-center gap-1.5', counted && 'text-foreground', (source.id === REFERENCE_SOURCE || source.id === FULL_CONSENSUS_SOURCE) && 'font-semibold')}>
                       {sourcePublisher(source.id) ? <SourceFavicon sourceId={source.id} className="size-4" /> : null}
-                      {source.name}
+                      {sourceName(source)}
                     </span>
                     {source.id === BASELINE_SOURCE ? <Badge variant="secondary">srovnání</Badge> : null}
                     {source.restricted ? <Badge variant="secondary">2 stanice</Badge> : null}

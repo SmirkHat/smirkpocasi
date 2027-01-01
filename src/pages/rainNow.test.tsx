@@ -23,7 +23,7 @@ vi.mock('@tanstack/react-router', () => ({
 /** 10:52 in Praha. */
 const NOW = MIDNIGHT + (10 * 60 + 52) * 60_000
 
-const rainToday = (amount: string) => new RegExp(`Srážky dnes</dt><dd[^>]*><span[^>]*>${amount}<`)
+const rainToday = (amount: string) => new RegExp(`Srážky dnes</span></dt><dd[^>]*><span[^>]*>${amount}<`)
 
 afterEach(() => vi.useRealTimers())
 

@@ -91,7 +91,7 @@ describe('rain in one hour, from the sources to the page', () => {
       home.current = answeredWith({ ...bundle, warnings: [] })
       const html = renderToString(<HomePage />)
       expect(html).toMatch(sentence)
-      expect(html).toContain(day === 0 ? 'Srážky dnes</dt><dd class="flex grow flex-col"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
+      expect(html).toContain(day === 0 ? 'Srážky dnes</span></dt><dd class="flex grow flex-col"><span class="text-lg font-semibold tabular-nums">2,0 mm' : 'tabular-nums">0,0 mm')
     }
   })
 })

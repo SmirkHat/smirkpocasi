@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import {
   CartesianGrid,
   Line,
@@ -10,25 +10,14 @@ import {
   YAxis,
 } from 'recharts'
 import type { TargetReport } from '../../hooks/useBenchmark'
-import { CONTEXT_LINE_COLOR, FIELD_META, SERIES_COLORS, formatNumber } from '../../utils/benchmarkFormat'
+import { CONTEXT_LINE_COLOR, FIELD_META, SERIES_COLORS, formatNumber, sourceName } from '../../utils/benchmarkFormat'
 import type { Highlight } from '../../utils/benchmarkFormat'
+import { rowsByLead } from '../../utils/benchmarkRows'
 import { niceTicks } from '../../utils/chartScale'
 import { formatDecimal } from '../../utils/formatters'
 import { ChartFrame } from './ChartFrame'
 import { ChartTooltip } from './ChartTooltip'
 import { getChartTheme } from './chartTheme'
-
-export function rowsByLead(series: TargetReport['series']) {
-  const rows = new Map<number, Record<string, number>>()
-  for (const entry of series) {
-    for (const point of entry.points) {
-      const row = rows.get(point.leadHours) ?? { leadHours: point.leadHours }
-      row[entry.id] = point.value
-      rows.set(point.leadHours, row)
-    }
-  }
-  return [...rows.values()].sort((a, b) => b.leadHours - a.leadHours)
-}
 
 const DAY_HOURS = 24
 
@@ -50,7 +39,7 @@ function leadLabel(hours: number) {
   return hours >= 48 ? `${Math.round(hours / 24)} d` : `${hours} h`
 }
 
-export default function BenchmarkTargetChart({ report, highlights }: { report: TargetReport; highlights: Highlight[] }) {
+function BenchmarkTargetChart({ report, highlights }: { report: TargetReport; highlights: Highlight[] }) {
   const theme = useMemo(() => getChartTheme(), [])
   const rows = useMemo(() => rowsByLead(report.series), [report.series])
   const levels = useMemo(() => levelTicks(report), [report])
@@ -107,7 +96,7 @@ export default function BenchmarkTargetChart({ report, highlights }: { report: T
               <Line
                 key={entry.id}
                 dataKey={entry.id}
-                name={entry.name}
+                name={sourceName(entry)}
                 stroke={color}
                 strokeWidth={slot === undefined ? 1 : 2}
                 dot={slot === undefined ? false : { r: 3.5, fill: color, stroke: theme.card, strokeWidth: 2 }}
@@ -123,3 +112,5 @@ export default function BenchmarkTargetChart({ report, highlights }: { report: T
     </ChartFrame>
   )
 }
+
+export default memo(BenchmarkTargetChart)

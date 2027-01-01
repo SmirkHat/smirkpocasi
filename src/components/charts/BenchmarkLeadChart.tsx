@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import {
   CartesianGrid,
   Line,
@@ -10,39 +10,21 @@ import {
   YAxis,
 } from 'recharts'
 import type { BenchmarkField } from '../../server/benchmark/config'
-import type { BenchmarkReport, BenchmarkSource } from '../../hooks/useBenchmark'
+import type { BenchmarkReport } from '../../hooks/useBenchmark'
 import {
   BASELINE_COLOR,
   BASELINE_SOURCE,
   CONTEXT_LINE_COLOR,
   FIELD_META,
-  MIN_PAIRS_TO_PLOT,
   SERIES_COLORS,
   formatNumber,
+  sourceName,
 } from '../../utils/benchmarkFormat'
 import type { Highlight } from '../../utils/benchmarkFormat'
+import { leadChartRows } from '../../utils/benchmarkRows'
 import { ChartFrame } from './ChartFrame'
 import { ChartTooltip } from './ChartTooltip'
 import { getChartTheme } from './chartTheme'
-
-function plottedValue(field: BenchmarkField, stats: BenchmarkSource['curve'][number]['stats']) {
-  if (stats.n < MIN_PAIRS_TO_PLOT) return null
-  return field === 'rain' ? stats.ets : stats.mae
-}
-
-export function leadChartRows(report: BenchmarkReport, field: BenchmarkField) {
-  const used = report.buckets.filter((bucket) =>
-    report.sources.some((source) => source.curve.some((point) => point.bucket === bucket.id && point.stats.n >= MIN_PAIRS_TO_PLOT)),
-  )
-  return used.map((bucket) => {
-    const row: Record<string, string | number | null> = { label: bucket.label }
-    for (const source of report.sources) {
-      const point = source.curve.find((candidate) => candidate.bucket === bucket.id)
-      row[source.id] = point ? plottedValue(field, point.stats) : null
-    }
-    return row
-  })
-}
 
 /** Recharts' automatic ticks run to 8 for a top value of 4.3, which flattens the lines that matter. */
 function errorAxis(rows: ReturnType<typeof leadChartRows>, limit: number) {
@@ -51,7 +33,7 @@ function errorAxis(rows: ReturnType<typeof leadChartRows>, limit: number) {
   return { domain: [0, top], ticks: Array.from({ length: top + 1 }, (_, value) => value) }
 }
 
-export default function BenchmarkLeadChart({
+function BenchmarkLeadChart({
   report,
   field,
   highlights,
@@ -108,7 +90,7 @@ export default function BenchmarkLeadChart({
             <Line
               key={source.id}
               dataKey={source.id}
-              name={source.name}
+              name={sourceName(source)}
               stroke={CONTEXT_LINE_COLOR}
               strokeWidth={1}
               dot={false}
@@ -121,7 +103,7 @@ export default function BenchmarkLeadChart({
           {baseline ? (
             <Line
               dataKey={baseline.id}
-              name={baseline.name}
+              name={sourceName(baseline)}
               stroke={BASELINE_COLOR}
               strokeWidth={2}
               dot={false}
@@ -135,7 +117,7 @@ export default function BenchmarkLeadChart({
               <Line
                 key={source.id}
                 dataKey={source.id}
-                name={source.name}
+                name={sourceName(source)}
                 stroke={color}
                 strokeWidth={2}
                 strokeLinecap="round"
@@ -152,3 +134,5 @@ export default function BenchmarkLeadChart({
     </ChartFrame>
   )
 }
+
+export default memo(BenchmarkLeadChart)

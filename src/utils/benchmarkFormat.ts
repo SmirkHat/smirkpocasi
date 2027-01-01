@@ -13,6 +13,15 @@ export const BASELINE_SOURCE = 'persistence'
 export const REFERENCE_SOURCE = 'consensus_open'
 export const FULL_CONSENSUS_SOURCE = 'consensus'
 
+const OWN_NAMES: Record<string, string> = {
+  [FULL_CONSENSUS_SOURCE]: 'SmirkPočasí',
+  [REFERENCE_SOURCE]: 'SmirkPočasí, jen otevřené zdroje',
+  [BASELINE_SOURCE]: 'Jako včera',
+}
+
+/** The server calls its own forecast a consensus, which says nothing to somebody who came to see how this app does. */
+export const sourceName = ({ id, name }: { id: string; name: string }) => OWN_NAMES[id] ?? name
+
 /** Below this a rank says more about the sample than about the source. */
 export const MIN_PAIRS_FOR_RANK = 200
 export const MIN_DAYS_FOR_RANK = 14

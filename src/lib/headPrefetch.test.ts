@@ -6,6 +6,7 @@ import { framesFromCatalog, latestObservationIndex } from '@/utils/radarFrames'
 import { piecesOf, tilesInView } from '@/utils/radarTiles'
 import { headPrefetchScript, takePrefetched } from './headPrefetch'
 import { firstAnswerUrl, homeUrl } from './homeRequests'
+import { AIR_MAP_PATH } from './pageRequests'
 
 // What the hooks will ask for: a different URL would mean paying for every request twice.
 const PRAHA = { name: 'Praha', lat: 50.0755, lon: 14.4 }
@@ -62,11 +63,16 @@ describe('head prefetch with a saved place', () => {
   })
 
   it('stays quiet on other pages and never throws on broken storage', async () => {
-    expect(await runScript({ storage: saved, pathname: '/benchmark' })).toEqual([])
+    expect(await runScript({ storage: saved, pathname: '/settings' })).toEqual([])
     expect(await runScript({ pathname: '/hydro' })).toEqual([])
     // A broken place is no place, as on a first visit.
     expect(await runScript({ storage: { [LOCATION_KEY]: '{broken' } })).toEqual(['/api/home?view=quick', '/api/geo'])
   })
+})
+
+it('asks for what a page opens with, by the address the page uses', async () => {
+  expect(await runScript({ pathname: '/benchmark' })).toEqual(['/api/benchmark?dataset=live&field=temperature'])
+  expect(await runScript({ pathname: '/ovzdusi' })).toEqual([AIR_MAP_PATH])
 })
 
 it('asks for the rivers on the water page with the address of the page itself', async () => {

@@ -6,8 +6,6 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_EXPERIMENTAL_SOURCES?: string
   /** Absolute API origin for split Vercel UI + VPS API deploys. Empty = same-origin. */
   readonly VITE_API_BASE?: string
-  /** Referer-restricted public CARTO basemaps key (empty falls back to OpenStreetMap tiles). */
-  readonly VITE_CARTO_API_KEY?: string
   readonly DEV: boolean
   readonly PROD: boolean
   readonly MODE: string
@@ -18,7 +16,7 @@ interface ImportMeta {
 }
 
 /** A missing slot was never asked for; null means the app already took it. */
-type PrefetchSlots = Partial<Record<'home' | 'first' | 'geo' | 'radar' | 'hydro', Prefetched | null>>
+type PrefetchSlots = Partial<Record<'home' | 'first' | 'geo' | 'radar' | 'hydro' | 'page', Prefetched | null>>
 
 type Prefetched = {
   url: string

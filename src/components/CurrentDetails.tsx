@@ -79,7 +79,7 @@ function sunWords(sunrise: number | null, sunset: number | null, minutes: number
   return { value: `${formatDayMinutes(sunrise) ?? '—'}–${formatDayMinutes(sunset) ?? '—'}`, note }
 }
 
-/** One cell of the grid. What stands in a row lines up: the labels, the values, their context, and the sources at the bottom. */
+/** One cell of the grid. What stands in a row lines up: the labels with their sources, the values, their context. */
 function Detail({
   label,
   value,
@@ -87,6 +87,7 @@ function Detail({
   aside = null,
   meter = null,
   className,
+  sources = null,
   children = null,
 }: {
   label: string
@@ -95,11 +96,15 @@ function Detail({
   aside?: ReactNode
   meter?: ReactNode
   className?: string
+  sources?: ReactNode
   children?: ReactNode
 }) {
   return (
     <div className={cn('relative flex min-w-0 flex-col bg-card px-4 py-3.5 sm:px-5 sm:py-4', className)}>
-      <dt className="truncate text-sm text-muted-foreground">{label}</dt>
+      <dt className="flex h-5 items-center gap-2 text-sm text-muted-foreground">
+        <span className="truncate">{label}</span>
+        {sources}
+      </dt>
       <dd className="flex grow flex-col">
         <span ref={useReadingMotion(value)} className="text-lg font-semibold tabular-nums">{value}</span>
         {note ? <span className="-mr-2 text-sm text-pretty text-muted-foreground">{note}</span> : null}
@@ -231,12 +236,8 @@ function Credit({ children }: { children: ReactNode }) {
   return <span className="block pt-2 text-xs text-pretty text-muted-foreground">{children}</span>;
 }
 
-/** `lists` is null when they are switched off, and undefined while they are on their way: then their line is kept free. */
 function Sources({ lists, field, label, formatValue }: { lists: FieldSourcesMap; field: string; label: string; formatValue: (value: number) => string }) {
-  // The button is taller than its text; without the margin the last line would hang above the padding of the cell.
-  const lineClass = 'mt-0.5 -mb-1.5';
-  if (lists === undefined) return <div className={cn(lineClass, 'h-8')} />;
-  return <FieldSources label={label} formatValue={formatValue} sources={lists?.[field]} className={lineClass} />;
+  return <FieldSources compact label={label} formatValue={formatValue} sources={lists?.[field]} className="min-h-7 shrink-0" />;
 }
 
 /** Everything measured or computed for this moment that the hero does not already say. */
@@ -316,9 +317,8 @@ export default function CurrentDetails({
             </>
           }
           aside={<WindDial downwind={wind?.downwind ?? null} />}
-        >
-          <Sources lists={fieldSources} field="windSpeed" label="Vítr" formatValue={formatWind} />
-        </Detail>
+          sources={<Sources lists={fieldSources} field="windSpeed" label="Vítr" formatValue={formatWind} />}
+        />
         <Detail
           className="sm:col-span-2"
           label="Srážky dnes"
@@ -342,39 +342,36 @@ export default function CurrentDetails({
           label="Vlhkost"
           value={formatPercent(humidity)}
           note={dewPoint == null ? null : `rosný bod ${formatTemperature(dewPoint)}`}
-        >
-          <Sources lists={fieldSources} field="humidity" label="Vlhkost" formatValue={formatPercent} />
-        </Detail>
+          sources={<Sources lists={fieldSources} field="humidity" label="Vlhkost" formatValue={formatPercent} />}
+        />
         <Detail
           label="UV index"
           value={formatUvIndex(uvIndex)}
           note={UV_SCALE[uvStep(uvIndex)]?.[1]}
           meter={<ScaleMeter scale={UV_SCALE} step={uvStep(uvIndex)} />}
-        >
-          <Sources lists={fieldSources} field="uvIndex" label="UV index" formatValue={formatUvIndex} />
-        </Detail>
+          sources={<Sources lists={fieldSources} field="uvIndex" label="UV index" formatValue={formatUvIndex} />}
+        />
         <Detail
           className="sm:col-span-2"
           label="Slunce"
           {...sunWords(sunrise, sunset, minutes)}
           meter={<DaylightMeter sunrise={sunrise} sunset={sunset} nowMinutes={minutes} />}
-        >
-          {/* Both times come from the same one. */}
-          <Sources lists={fieldSources} field="sunrise" label="Východ slunce" formatValue={formatSunTime} />
-        </Detail>
-        <Detail label="Oblačnost" value={formatPercent(cloudCover)}>
-          <Sources lists={fieldSources} field="cloudCover" label="Oblačnost" formatValue={formatPercent} />
-        </Detail>
-        <Detail label="Viditelnost" value={formatVisibility(visibility)} note="u země">
-          <Sources lists={fieldSources} field="visibility" label="Viditelnost" formatValue={formatVisibility} />
-        </Detail>
-        <Detail className={hasProbability ? undefined : 'col-span-2'} label="Tlak" value={formatPressure(pressure)} note="u hladiny moře">
-          <Sources lists={fieldSources} field="pressure" label="Tlak" formatValue={formatPressure} />
-        </Detail>
+          /* Both times come from the same one. */
+          sources={<Sources lists={fieldSources} field="sunrise" label="Východ slunce" formatValue={formatSunTime} />}
+        />
+        <Detail label="Oblačnost" value={formatPercent(cloudCover)}
+          sources={<Sources lists={fieldSources} field="cloudCover" label="Oblačnost" formatValue={formatPercent} />}
+        />
+        <Detail label="Viditelnost" value={formatVisibility(visibility)} note="u země"
+          sources={<Sources lists={fieldSources} field="visibility" label="Viditelnost" formatValue={formatVisibility} />}
+        />
+        <Detail className={hasProbability ? undefined : 'col-span-2'} label="Tlak" value={formatPressure(pressure)} note="u hladiny moře"
+          sources={<Sources lists={fieldSources} field="pressure" label="Tlak" formatValue={formatPressure} />}
+        />
         {hasProbability ? (
-          <Detail label="Srážky teď" value={formatPercent(consensusValues?.precipitationProbability)} note={'pravdě\u00adpodobnost'}>
-            <Sources lists={fieldSources} field="precipitationProbability" label="Pravděpodobnost srážek teď" formatValue={formatPercent} />
-          </Detail>
+          <Detail label="Srážky teď" value={formatPercent(consensusValues?.precipitationProbability)} note={'pravdě\u00adpodobnost'}
+            sources={<Sources lists={fieldSources} field="precipitationProbability" label="Pravděpodobnost srážek teď" formatValue={formatPercent} />}
+          />
         ) : null}
         {rainLastDay ? (
           <Detail

@@ -131,17 +131,23 @@ export function FieldSources({
   label,
   sources,
   formatValue = String,
+  compact = false,
   className,
 }: {
   label: string
   sources?: FieldSourceEntry[] | null
   formatValue?: (value: number) => string
+  /** Only the icons, next to the name of the value. The count is in the list. */
+  compact?: boolean
   className?: string
 }) {
   const id = useId()
   const [visited, setVisited] = useState(false)
   if (!sources?.length) return null
 
+  const icons = iconEntries(sources).slice(0, compact ? SHOWN_ICONS - 1 : SHOWN_ICONS)
+  // Some publishers allow their icon only as a link, and a button without icons needs its words.
+  const hidesCount = compact && icons.length > 0
   const anchor = `--${id.replace(/[^a-z0-9]/gi, '')}`
   return (
     <>
@@ -157,18 +163,18 @@ export function FieldSources({
         style={{ anchorName: anchor } as CSSProperties}
       >
         <span className="flex -space-x-1.5 empty:hidden" aria-hidden="true">
-          {iconEntries(sources).map((entry) => (
+          {icons.map((entry) => (
             <SourceFavicon
               key={entry.id}
               decorative
               sourceId={entry.id}
               url={entry.url}
               name={entry.name}
-              className="size-4.5 border-2 border-card min-[23rem]:size-5 transition-transform duration-(--t-base) ease-(--ease-out) motion-safe:group-hover:not-only:first:-translate-x-0.5 motion-safe:group-hover:not-only:last:translate-x-0.5"
+              className={cn(compact ? 'size-4.5' : 'size-4.5 min-[23rem]:size-5', 'border-2 border-card transition-transform duration-(--t-base) ease-(--ease-out) motion-safe:group-hover:not-only:first:-translate-x-0.5 motion-safe:group-hover:not-only:last:translate-x-0.5')}
             />
           ))}
         </span>
-        <span className="text-xs whitespace-nowrap tabular-nums">
+        <span className={hidesCount ? 'sr-only' : 'text-xs whitespace-nowrap tabular-nums'}>
           {sourceCount(sources.length)}
           <span className="sr-only">, {label}</span>
         </span>

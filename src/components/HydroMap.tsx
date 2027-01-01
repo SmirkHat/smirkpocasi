@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CircleMarker, MapContainer, TileLayer, Tooltip, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
+import { CircleMarker, MapContainer, Tooltip, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { BASEMAP } from '../config/basemap'
+import { Basemap, MAP_CREDITS } from './Basemap'
 import { floodFill } from './charts/chartTheme'
 import { floodStateText, hasKnownFloodLevel } from '../utils/riverStations'
 import { formatHydroName, formatPlaceName } from '../utils/formatters'
@@ -159,13 +159,7 @@ export default function HydroMap({
       >
         <Recenter center={center} zoom={6} bounds={bounds} />
         <ZoomControl position="topright" zoomInTitle="Přiblížit" zoomOutTitle="Oddálit" />
-        <TileLayer
-          className={BASEMAP.className}
-          url={BASEMAP.hydroUrl}
-          subdomains={BASEMAP.subdomains}
-          maxNativeZoom={BASEMAP.maxNativeZoom}
-          maxZoom={MAP_MAX_ZOOM}
-        />
+        <Basemap hasDots maxZoom={MAP_MAX_ZOOM} />
         {orderedMarkers.map((station) => (
           <StationMarker
             key={station.id}
@@ -178,14 +172,9 @@ export default function HydroMap({
         {touch ? <NearestStationTap stations={markers} onSelect={onSelectStation} /> : null}
       </MapContainer>
       <div className="absolute right-2 bottom-2 z-5 flex gap-2 rounded-md bg-background px-2 py-1 text-xs text-muted-foreground">
-        <a className="underline underline-offset-2" href="https://www.openstreetmap.org/copyright" rel="noreferrer" target="_blank">
-          © OpenStreetMap
-        </a>
-        {BASEMAP.isCarto ? (
-          <a className="underline underline-offset-2" href="https://carto.com/attributions" rel="noreferrer" target="_blank">
-            © CARTO
-          </a>
-        ) : null}
+        {MAP_CREDITS.map(({ href, text }) => (
+          <a key={href} className="underline underline-offset-2" href={href} rel="noreferrer" target="_blank">{text}</a>
+        ))}
       </div>
     </div>
   )

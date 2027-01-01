@@ -72,7 +72,7 @@ it('stays with the forecast where nothing is measured today', () => {
 
 it('says in words when the sun does not set or does not rise', () => {
   const sun = (sunrise: number, sunset: number) =>
-    renderToString(<CurrentDetails sunrise={sunrise} sunset={sunset} timeZone="Europe/Oslo" now={UNTIL} />).match(/Slunce<\/dt>.*?<\/dd>/)![0].replace(/<[^>]+>/g, ' ')
+    renderToString(<CurrentDetails sunrise={sunrise} sunset={sunset} timeZone="Europe/Oslo" now={UNTIL} />).match(/Slunce<\/span>.*?<\/dd>/)![0].replace(/<[^>]+>/g, ' ')
   expect(sun(0, 1440)).toMatch(/nezapadá +polární den/)
   expect(sun(0, 0)).toMatch(/nevychází +polární noc/)
   expect(sun(177, 1442)).toMatch(/02:57–00:02 +východ a západ/)

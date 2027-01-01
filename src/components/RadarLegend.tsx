@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
-import { BASEMAP } from '../config/basemap'
 import type { RadarSource } from '../config/radar'
 import { SMIRKHAT_RAINVIEWER_COLOR_SCHEME } from '../config/rainviewer'
+import { BASEMAP_CREDIT, STREETS_CREDIT } from './Basemap'
 
 /** The colours the map is painted with, so that the legend cannot drift away from them. */
 function legendColors(stops: number[][], fromDbz: number, toDbz: number) {
@@ -66,7 +66,8 @@ function CreditLink({ href, title, children }: { href: string; title?: string; c
   )
 }
 
-export function RadarCredits({ source, className }: { source: RadarSource; className?: string }) {
+export function RadarCredits({ source, hasStreets, className }: { source: RadarSource; hasStreets: boolean; className?: string }) {
+  const map = hasStreets ? STREETS_CREDIT : BASEMAP_CREDIT
   return (
     // A little tighter, so that all of it is one line on a phone 360 pixels wide.
     <div className={cn('max-sm:tracking-[-0.015em]', className)}>
@@ -89,8 +90,7 @@ export function RadarCredits({ source, className }: { source: RadarSource; class
           </CreditLink>
         </>
       ) : null}
-      <CreditLink href="https://www.openstreetmap.org/copyright">© OpenStreetMap</CreditLink>
-      {BASEMAP.isCarto ? <CreditLink href="https://carto.com/attributions">© CARTO</CreditLink> : null}
+      <CreditLink href={map.href}>{map.text}</CreditLink>
     </div>
   )
 }

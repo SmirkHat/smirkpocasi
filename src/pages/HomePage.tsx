@@ -26,6 +26,7 @@ import { useShowFieldSources, useShowHourlyCalculations } from '../hooks/useShow
 import { useSkyColors } from '../hooks/useSkyColors'
 import { useUiStore } from '../store/uiStore'
 import { useWeatherStore } from '../store/weatherStore'
+import { loadBasemap } from '../utils/basemap'
 import { dayRainTotal } from '../utils/dayOutlook'
 import { fallenInLastHours } from '../utils/fallenRain'
 import { formatClock } from '../utils/formatters'
@@ -107,7 +108,11 @@ function Weather({ location }: { location: any }) {
     window.__early = undefined
   }, [])
   useEffect(() => {
-    if (hasAnswer) whenIdle(() => loadRadarMap().catch(() => {}))
+    if (!hasAnswer) return
+    whenIdle(() => {
+      loadRadarMap().catch(() => {})
+      loadBasemap().catch(() => {})
+    })
   }, [hasAnswer])
 
   const top = (

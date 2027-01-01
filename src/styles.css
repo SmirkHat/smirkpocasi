@@ -238,8 +238,9 @@ svg {
   max-width: none !important;
 }
 
-.osm-dark-tiles {
-  filter: invert(0.92) hue-rotate(180deg) saturate(0.55) brightness(0.82) contrast(1.08);
+/* Streets in the greys of our own map. */
+.street-tiles {
+  filter: grayscale(1) invert(1) brightness(0.72) contrast(1.1);
 }
 
 /* Every selector here names more classes than the one it changes: leaflet.css loads later, with the map. */

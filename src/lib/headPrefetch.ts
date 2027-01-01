@@ -12,6 +12,7 @@ import { OLDER_MAX_AGE_MS } from '@/utils/olderForecast'
 import { SKY_COLORS_KEY } from '@/utils/skyColor'
 import { apiUrl, getApiBase } from './apiBase'
 import { PREFETCH_MAX_AGE_MS } from './homeRequests'
+import { PAGE_REQUESTS } from './pageRequests'
 
 /**
  * Hands out a request the inline head script started, once per kind. The age limit matters when the
@@ -49,7 +50,7 @@ export const prefetchFirst = (url: string) => prefetch('first', url)
  * The radar page gets its list of pictures and the newest ones: on a phone they arrive while the map is still being
  * set up. The map asks for the same addresses and finds them in the HTTP cache.
  *
- * The water page gets the stations around the place.
+ * The water page gets the stations around the place, and the pages in PAGE_REQUESTS what they always open with.
  *
  * Has to stand above the styles and be a plain script, so that it starts before anything else.
  */
@@ -87,6 +88,8 @@ const saved=read(${JSON.stringify(LOCATION_KEY)});
 const known=saved&&isFinite(saved.lat)&&isFinite(saved.lon);
 if(location.pathname==='/radar')return radar(known?saved:${JSON.stringify({ lat: DEFAULT_LOCATION.lat, lon: DEFAULT_LOCATION.lon })});
 if(location.pathname==='/hydro'&&known)return start('hydro',${JSON.stringify(apiUrl('/api/hydro'))}+'?'+new URLSearchParams({lat:String(saved.lat),lon:String(saved.lon)}));
+const page=${JSON.stringify(Object.fromEntries(Object.entries(PAGE_REQUESTS).map(([path, request]) => [path, apiUrl(request)])))}[location.pathname];
+if(page)return start('page',page);
 if(location.pathname!=='/')return;
 if(known){
 place(saved);
