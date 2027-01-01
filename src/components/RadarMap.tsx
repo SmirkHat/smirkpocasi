@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { inOperaGrid } from '../utils/operaRadar'
-import { MapContainer, Pane, TileLayer, WMSTileLayer, ZoomControl } from 'react-leaflet'
+import { MapContainer, Pane, WMSTileLayer, ZoomControl } from 'react-leaflet'
 import { IconBoltFilled } from '@/components/ui/icons'
 import { cn } from '@/lib/utils'
-import { BASEMAP } from '../config/basemap'
 import { LIGHTNING_KEY } from '../config/lightning'
-import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES, RADAR_SOURCE_PURPOSES, type RadarSource } from '../config/radar'
+import { RADAR_PAGE_ZOOM, RADAR_SOURCES, RADAR_SOURCE_KEY, RADAR_SOURCE_NAMES, RADAR_SOURCE_PURPOSES, SATELLITE_LAYERS, type RadarSource, type SatelliteLayerId } from '../config/radar'
 import { knownTimeZone } from '../hooks/useHomeBundle'
 import { useLightning } from '../hooks/useLightning'
 import { useNow } from '../hooks/useNow'
@@ -15,6 +14,7 @@ import { formatPlaceName, formatTime } from '../utils/formatters'
 import { locationInChmiRadarCoverage } from '../utils/geo'
 import { distanceWords, flashesAt, isInLightningArea, latestFlashNear } from '../utils/lightning'
 import { isForecast } from '../utils/radarFrames'
+import { Basemap } from './Basemap'
 import { LightningLegend } from './LightningLegend'
 import { RadarChoices } from './RadarChoices'
 import { LightningPicture, LocationMarker, RadarPicture, Recenter, type RadarProgress } from './RadarLayers'
@@ -77,6 +77,7 @@ export default function RadarMap({ location, fullscreen = false }: {
   const [wanted, setWanted] = useState(rememberedSource)
   const [progress, setProgress] = useState(EVERYTHING_LOADING)
   const [touched, setTouched] = useState(false)
+  const [hasStreets, setHasStreets] = useState(false)
   const timeZone = useMemo(() => knownTimeZone({ lat, lon }), [lat, lon])
   const [mapMotion] = useState(() => !prefersReducedMotion())
   const { radar, setRadar, failed, giveUpOn, retry, choosing } = useRadarFrames(wanted, available, now)
@@ -94,7 +95,8 @@ export default function RadarMap({ location, fullscreen = false }: {
 
   const [lightningOn, setLightningOn] = useState(rememberedLightning)
   const [lightningAsked, setLightningAsked] = useState(false)
-  const [cloudsOn, setCloudsOn] = useState(false)
+  const [satelliteLayer, setSatelliteLayer] = useState<SatelliteLayerId>('off')
+  const activeSatellite = SATELLITE_LAYERS.find((entry) => entry.id === satelliteLayer) ?? SATELLITE_LAYERS[0]
   const hasLightningPicture = isInLightningArea({ lat, lon })
   // After the radar itself: the flashes explain its picture and must not delay it.
   const { lightning, isMissing } = useLightning(
@@ -106,7 +108,7 @@ export default function RadarMap({ location, fullscreen = false }: {
     [activeFrame, lightning],
   )
   const nearFlash = lightning && latestFlashNear(lightning, { lat, lon }, clock)
-  const showsSatellite = cloudsOn || Boolean(lightning && (lightning.pictures.length || lightningAsked))
+  const showsSatellite = Boolean(activeSatellite.layer) || Boolean(lightning && (lightning.pictures.length || lightningAsked))
 
   const latestFailed = ['failed', 'incomplete'].includes(statuses[observationIndex])
   useEffect(() => {
@@ -163,21 +165,16 @@ export default function RadarMap({ location, fullscreen = false }: {
     >
       <Recenter center={center} zoom={initialZoom} panel={panel} />
       <ZoomControl position="topright" zoomInTitle="Přiblížit" zoomOutTitle="Oddálit" />
-      <TileLayer
-        className={BASEMAP.className}
-        url={BASEMAP.radarUrl}
-        subdomains={BASEMAP.subdomains}
-        maxNativeZoom={BASEMAP.maxNativeZoom}
-        maxZoom={MAP_MAX_ZOOM}
-      />
-      {fullscreen && cloudsOn ? (
+      <Basemap maxZoom={MAP_MAX_ZOOM} onStreets={setHasStreets} />
+      {fullscreen && activeSatellite.layer ? (
         <Pane name="satellite-clouds" style={{ zIndex: 350, pointerEvents: 'none' }}>
           <WMSTileLayer
+            key={activeSatellite.layer}
             url="https://view.eumetsat.int/geoserver/wms"
-            layers="mtg_fd:rgb_truecolour"
+            layers={activeSatellite.layer}
             format="image/png"
             transparent
-            opacity={0.45}
+            opacity={activeSatellite.opacity}
             pane="satellite-clouds"
           />
         </Pane>
@@ -191,17 +188,6 @@ export default function RadarMap({ location, fullscreen = false }: {
         now={now}
         onProgress={onProgress}
       />
-      {BASEMAP.labelsUrl ? (
-        <Pane name="radar-labels" style={{ zIndex: 420, pointerEvents: 'none' }}>
-          <TileLayer
-            url={BASEMAP.labelsUrl}
-            subdomains={BASEMAP.subdomains}
-            maxNativeZoom={BASEMAP.maxNativeZoom}
-            maxZoom={MAP_MAX_ZOOM}
-            pane="radar-labels"
-          />
-        </Pane>
-      ) : null}
       <LightningPicture flashes={flashes} />
       <Pane name="radar-pin" style={{ zIndex: 450 }}>
         <LocationMarker label={placeName} position={center} interactive={fullscreen} />
@@ -271,7 +257,7 @@ export default function RadarMap({ location, fullscreen = false }: {
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-          <RadarCredits source={source} className="contents" />
+          <RadarCredits source={source} hasStreets={hasStreets} className="contents" />
           <RangeLegend source={source} />
           <RadarLegend source={source} snow={progress.snow} className="contents" />
         </div>
@@ -301,8 +287,8 @@ export default function RadarMap({ location, fullscreen = false }: {
             source={choosing && available[wanted] ? wanted : radar?.source ?? wanted}
             available={available}
             onSourceChange={changeSource}
-            cloudsOn={cloudsOn}
-            onCloudsChange={setCloudsOn}
+            satelliteLayer={satelliteLayer}
+            onSatelliteChange={setSatelliteLayer}
             placeName={placeName || 'Vybrané místo'}
             onPlaceClick={openLocationPicker}
           />
@@ -324,7 +310,7 @@ export default function RadarMap({ location, fullscreen = false }: {
           </div>
           <div className="flex flex-wrap items-center gap-x-2">
             <RangeLegend source={source} />
-            <RadarCredits source={source} className="contents" />
+            <RadarCredits source={source} hasStreets={hasStreets} className="contents" />
           </div>
         </div>
       </div>

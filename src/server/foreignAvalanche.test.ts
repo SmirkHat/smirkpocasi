@@ -64,6 +64,36 @@ describe('Avalanche danger in Austria', () => {
     expect(await foreignAvalanche(47.3, 11.5)).toBeNull()
   })
 
+  it('covers South Tyrol and Trentino under the same licence', async () => {
+    const southTyrolArea = {
+      properties: { id: 'IT-32-BZ-01', start_date: '2022-10-01' },
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[[[11.0, 46.4], [12.0, 46.4], [12.0, 47.0], [11.0, 47.0], [11.0, 46.4]]]],
+      },
+    }
+    const southTyrolBulletin = {
+      source: { provider: { name: 'AINEVA Provinz Bozen / Provincia Bolzano' } },
+      regions: [{ regionID: 'IT-32-BZ-01', name: 'Ortler' }],
+      publicationTime: '2026-12-31T07:00:00Z',
+      validTime: { startTime: '2026-12-30T16:00:00Z', endTime: '2026-12-31T16:00:00Z' },
+      dangerRatings: [{ mainValue: 'considerable' }],
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('IT-32-BZ_micro-regions')) return Response.json({ features: [southTyrolArea] })
+      if (url.endsWith('2026-12-31-IT-32-BZ.json')) return Response.json({ bulletins: [southTyrolBulletin] })
+      return new Response(null, { status: 404 })
+    }))
+    const { foreignAvalanche } = await import('./foreignAvalanche')
+    expect(await foreignAvalanche(46.7, 11.5)).toMatchObject({
+      country: 'Itálie',
+      timeZone: 'Europe/Rome',
+      province: 'Jižní Tyrolsko',
+      region: 'Ortler',
+      maximum: 3,
+    })
+  })
+
   it('does not turn a missing rating into an all-clear or fall back to a superseded bulletin', async () => {
     sources([bulletin, { ...bulletin, publicationTime: '2026-12-31T09:00:00Z', dangerRatings: [{ mainValue: 'no_rating' }] }])
     const { foreignAvalanche } = await import('./foreignAvalanche')

@@ -9,6 +9,8 @@ vi.mock('../src/server/temperatureSpread', () => ({ temperatureSpread: vi.fn() }
 vi.mock('../src/server/imgwNowcast', () => ({ imgwNowcast: vi.fn() }))
 vi.mock('../src/server/upperAir', () => ({ upperAir: async () => null }))
 vi.mock('../src/server/foreignAvalanche', () => ({ foreignAvalanche: async () => null }))
+vi.mock('../src/server/roadWeather', () => ({ roadWeatherAt: async () => null }))
+vi.mock('../src/server/imsSnow', () => ({ imsSnowAt: async () => null }))
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -22,7 +24,7 @@ it('preserves the exact cadastral point, keeps partial results and skips IMGW by
   vi.mocked(temperatureSpread).mockRejectedValue(new Error('offline'))
   const details = await weatherDetails(49.82107, 18.26972)
   expect(soilAt).toHaveBeenCalledWith(49.82107, 18.26972)
-  expect(details).toEqual({ soil, profiles: null, spread: [], rain: null, avalanche: null })
+  expect(details).toEqual({ soil, profiles: null, spread: [], rain: null, avalanche: null, road: null, snowCover: null })
   expect(imgwNowcast).not.toHaveBeenCalled()
 })
 

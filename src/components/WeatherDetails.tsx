@@ -84,17 +84,50 @@ function Rain({ rain, now, timeZone }: { rain: NonNullable<Details['rain']>; now
   )
 }
 
+function RoadWeatherCard({ road, timeZone }: { road: NonNullable<Details['road']>; timeZone: string }) {
+  return (
+    <section className={section}>
+      <h3 className="font-semibold">Sjízdnost a dohlednost</h3>
+      <p className="font-medium">{road.areaName}</p>
+      {road.passability.map((line) => <p key={line} className="text-pretty">{line}</p>)}
+      {road.annotation ? <p className="text-pretty text-muted-foreground">{road.annotation}</p> : null}
+      {road.weather ? <p className="text-pretty text-muted-foreground">{road.weather}</p> : null}
+      {road.temperature ? <p className="text-muted-foreground">{road.temperature}</p> : null}
+      <p className="text-xs text-muted-foreground">
+        Aktualizováno {formatDateTime(road.changedAt, timeZone)} ·{' '}
+        <a className="underline" href="https://dopravniinfo.gov.cz/" rel="noreferrer" target="_blank">ŘSD ČR – NDIC</a>
+        {' · '}<a className="underline" href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noreferrer" target="_blank">CC BY-SA 4.0</a>
+      </p>
+    </section>
+  )
+}
+
+function ImsSnowCard({ snowCover }: { snowCover: NonNullable<Details['snowCover']> }) {
+  return (
+    <section className={section}>
+      <h3 className="font-semibold">Sněhová pokrývka · satelitní odhad</h3>
+      <p>{snowCover.covered ? 'Souvislý sníh v okolí (mřížka ~24 km).' : 'Bez souvislého sněhu v okolí (mřížka ~24 km).'}</p>
+      <p className="text-xs text-muted-foreground">
+        Stav k {snowCover.date} ·{' '}
+        <a className="underline" href="https://nsidc.org/data/g02156/versions/1" rel="noreferrer" target="_blank">NOAA / U.S. National Ice Center (IMS)</a>
+      </p>
+    </section>
+  )
+}
+
 export default function WeatherDetails({ lat, lon, now, timeZone }: { lat: number; lon: number; now: number; timeZone: string }) {
   const { data, retry } = useWeatherDetails(lat, lon)
   if (data === undefined) return <p role="status" className={section}>Načítám místní údaje…</p>
-  if (!data || (!data.soil && !data.profiles && !data.rain && !data.avalanche && !data.spread.length)) {
+  if (!data || (!data.soil && !data.profiles && !data.rain && !data.avalanche && !data.road && !data.snowCover && !data.spread.length)) {
     return <p className={section}>Další údaje pro toto místo teď chybí. <button type="button" className="underline" onClick={retry}>Zkusit znovu</button></p>
   }
   return (
     <>
       <ForeignAvalanche data={data.avalanche} now={now} />
+      {data.road && <RoadWeatherCard road={data.road} timeZone={timeZone} />}
       {data.rain && <Rain rain={data.rain} timeZone={timeZone} now={now} />}
       <SoilMoistureCard soil={data.soil} />
+      {data.snowCover && <ImsSnowCard snowCover={data.snowCover} />}
       <SpreadTable spread={data.spread} timeZone={timeZone} />
       <UpperAir data={data.profiles} />
     </>

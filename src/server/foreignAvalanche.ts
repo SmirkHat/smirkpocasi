@@ -6,8 +6,34 @@ import { withTimeout } from './fetchProvidersServer'
 const DAY = 86_400_000
 const LEVELS = ['low', 'moderate', 'considerable', 'high', 'very_high']
 const SERVICES = {
-  'AT-02': { provider: 'LWD Kärnten', province: 'Korutany', url: 'https://lawinenwarndienst.ktn.gv.at/?lang=en' },
-  'AT-07': { provider: 'LWD Tirol', province: 'Tyrolsko', url: 'https://avalanche.report/' },
+  'AT-02': {
+    country: 'Rakousko',
+    timeZone: 'Europe/Vienna',
+    provider: 'LWD Kärnten',
+    province: 'Korutany',
+    url: 'https://lawinenwarndienst.ktn.gv.at/?lang=en',
+  },
+  'AT-07': {
+    country: 'Rakousko',
+    timeZone: 'Europe/Vienna',
+    provider: 'LWD Tirol',
+    province: 'Tyrolsko',
+    url: 'https://avalanche.report/',
+  },
+  'IT-32-BZ': {
+    country: 'Itálie',
+    timeZone: 'Europe/Rome',
+    provider: 'AINEVA Provinz Bozen / Provincia Bolzano',
+    province: 'Jižní Tyrolsko',
+    url: 'https://avalanche.report/',
+  },
+  'IT-32-TN': {
+    country: 'Itálie',
+    timeZone: 'Europe/Rome',
+    provider: 'AINEVA Trentino',
+    province: 'Tridentsko',
+    url: 'https://avalanche.report/',
+  },
 }
 type Service = keyof typeof SERVICES
 type Area = {
@@ -23,6 +49,8 @@ type Bulletin = {
 }
 
 export type ForeignAvalancheReport = {
+  country: string
+  timeZone: string
   province: string
   provider: string
   url: string
@@ -66,8 +94,13 @@ function service(id: Service, west: number, south: number, east: number, north: 
   return { id, areas, bulletins, covers: (lat: number, lon: number) => lat >= south && lat <= north && lon >= west && lon <= east }
 }
 
-// The avalanche.report open-data licence covers these two Austrian services.
-const services = [service('AT-02', 12.65, 46.37, 15.07, 47.14), service('AT-07', 10.09, 46.65, 12.97, 47.75)]
+// The avalanche.report CC BY 4.0 open-data licence covers Tyrol, Carinthia, South Tyrol (Bozen) and Trentino.
+const services = [
+  service('AT-02', 12.65, 46.37, 15.07, 47.14),
+  service('AT-07', 10.09, 46.65, 12.97, 47.75),
+  service('IT-32-BZ', 10.38, 46.21, 12.48, 47.10),
+  service('IT-32-TN', 10.45, 45.67, 11.97, 46.54),
+]
 
 function contains(area: Area, point: Point, day: string) {
   const { start_date, end_date } = area.properties
@@ -79,7 +112,7 @@ function contains(area: Area, point: Point, day: string) {
 async function lookup(lat: number, lon: number): Promise<ForeignAvalancheReport | null> {
   const day = pragueDayKey(new Date())
   const matches = await Promise.all(services.filter(s => s.covers(lat, lon)).map(async s => {
-    const areas = await s.areas.current()
+    const areas = await s.areas.current().catch(() => [])
     return areas.filter(a => a.properties.id.startsWith(s.id + '-') && contains(a, [lon, lat], day))
       .map(a => ({ service: s, id: a.properties.id }))
   }))
