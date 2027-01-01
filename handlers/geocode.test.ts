@@ -217,4 +217,67 @@ describe('/api/geocode search', () => {
     })
     expect((await call({ q: 'Český Krumlov' })).body.map((item: any) => item.name)).toEqual(['Český Krumlov'])
   })
+
+  /** As recorded on 1 January 2027, cut to the fields that matter. */
+  function mockNominatim(items: unknown[], czech: Entry[] = [], world: Entry[] = []) {
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (url.includes('nominatim')) return Response.json(items)
+      if (url.includes('photon')) return Response.json({ features: [] })
+      return Response.json({ results: (url.includes('countryCode=CZ') ? czech : world).map(toOpenMeteo) })
+    })
+  }
+  const prague = { road: 'Vodičkova', city: 'Praha', country: 'Česko', country_code: 'cz' }
+  const czechPeak = (name: string, village: string, lat: string, lon: string) => ({
+    name, class: 'natural', type: 'peak', lat, lon, address: { peak: name, village, country: 'Česko', country_code: 'cz' },
+  })
+
+  it('offers the typed address once, not the shops and pubs in the house', async () => {
+    mockNominatim([
+      { name: 'Lady Moda', class: 'shop', type: 'clothes', lat: '50.0790462', lon: '14.4221590', address: { ...prague, house_number: '677/10' } },
+      { name: '', class: 'place', type: 'house', lat: '50.0789819', lon: '14.4221049', address: { ...prague, house_number: '677/10' } },
+      { name: 'punktura', class: 'shop', type: 'clothes', lat: '50.0789825', lon: '14.4221052', address: { ...prague, house_number: '10' } },
+    ])
+    const { body } = await call({ q: 'Vodičkova 10 Praha' })
+    expect(body).toHaveLength(1)
+    expect(body[0]).toMatchObject({ name: 'Vodičkova 677/10', label: 'adresa', subtitle: 'Praha, Česko', fullName: 'Vodičkova 677/10, Praha, Česko' })
+  })
+
+  it('keeps the same address in two neighbouring towns apart', async () => {
+    const house = (village: string, lat: string) => ({
+      name: '', class: 'place', type: 'house', lat, lon: '16.60', address: { house_number: '10', road: 'Masarykova', village, country_code: 'cz' },
+    })
+    mockNominatim([house('Modřice', '49.130'), house('Želešice', '49.117')])
+    expect((await call({ q: 'Masarykova 10' })).body.map((item: any) => item.subtitle)).toEqual(['Modřice', 'Želešice'])
+  })
+
+  it('keeps the name of a place that was typed by name, without calling it a town', async () => {
+    mockNominatim([{
+      name: 'Právnická fakulta MU', class: 'amenity', type: 'university', lat: '49.2083559', lon: '16.5925236',
+      address: { house_number: '70', road: 'Veveří', city: 'Brno', country: 'Česko', country_code: 'cz' },
+    }])
+    expect((await call({ q: 'právnická fakulta' })).body[0]).toMatchObject({ name: 'Právnická fakulta MU', label: null })
+  })
+
+  it('calls a street a street', async () => {
+    mockNominatim([{ name: 'Masarykova', class: 'highway', type: 'pedestrian', lat: '49.1925945', lon: '16.6103204', address: { road: 'Masarykova', city: 'Brno', country: 'Česko', country_code: 'cz' } }])
+    expect((await call({ q: 'Masarykova Brno' })).body[0]).toMatchObject({ name: 'Masarykova', label: 'ulice', subtitle: 'Brno, Česko' })
+  })
+
+  it.each(['Sněžka', 'snezka'])('offers the highest Czech mountain first for "%s", not a hill near Třebíč', async (typed) => {
+    mockNominatim(
+      [czechPeak('Sněžka', 'Rohy', '49.3136771', '16.0210437')],
+      [['Sněžka', 'CZ', 'MT', 0, 50.73609, 15.73979], ['Sněžka', 'CZ', 'MT', 0, 49.79215, 16.39515]],
+    )
+    const { body } = await call({ q: typed })
+    expect(body[0]).toMatchObject({ lat: 50.73609, label: 'vrchol' })
+    expect(body.map((item: any) => item.label)).toEqual(['vrchol', 'vrchol', 'vrchol'])
+  })
+
+  it('offers the Czech mountain before a foreign town, but after a Czech village of that name', async () => {
+    const peak: Entry = ['Lysá hora', 'CZ', 'MT', 0, 49.54587, 18.44828]
+    mockPlaces([['Lysa Hora', 'UA', 'PPL', 7500, 48.17, 31.09]], [peak])
+    expect((await found('Lysá hora'))[0]).toBe('Lysá hora 49.54587')
+    mockPlaces([], [peak, ['Lysá hora', 'CZ', 'PPL', 0, 50.1, 14.1]])
+    expect((await found('Lysá hora'))[0]).toBe('Lysá hora 50.1')
+  })
 })

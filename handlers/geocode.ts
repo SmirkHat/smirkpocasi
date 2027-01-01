@@ -28,6 +28,9 @@ const AIRFIELD_KM = 15;
 const EXACT_NAME = 1.25;
 const OTHER_ACCENTS = 0.5;
 const OTHER_LANGUAGE = 0.5;
+const NOT_A_SETTLEMENT = 3;
+/** Whoever types the very name of a mountain means it, unless a Czech village has that name too. */
+const NAMED_PEAK = 0.5;
 /** Shorter than this it is a beginning, and half the world has some name that begins like that. */
 const MIN_FOREIGN_NAME_LENGTH = 4;
 /** Our own list of spellings says which place is meant. */
@@ -82,6 +85,8 @@ function featureLabel(code) {
   if (code.startsWith('PPL')) return 'obec';
   if (code.startsWith('ADM')) return 'území';
   if (code === 'MT') return 'vrchol';
+  if (code === 'STREET') return 'ulice';
+  if (code === 'ADDRESS') return 'adresa';
   return null;
 }
 
@@ -247,31 +252,46 @@ function nominatimFeatureCode(item) {
   if (type === 'village' || type === 'hamlet' || type === 'locality') return 'PPL';
   if (type === 'administrative' || cls === 'boundary') return 'ADM3';
   if (type === 'suburb' || type === 'neighbourhood') return 'PPLX';
-  return 'PPL';
+  if (type === 'peak' || type === 'volcano') return 'MT';
+  if (type === 'square' || (cls === 'highway' && item.name === item.address?.road)) return 'STREET';
+  return cls === 'place' && type !== 'house' ? 'PPL' : 'POI';
 }
 
-function formatNominatimItem(item) {
+function nominatimTown(address) {
+  return cleanText(address.city || address.town || address.village || address.municipality || address.hamlet);
+}
+
+/** For a house Nominatim sends the shops and pubs in it, so a typed house number asks for the address, not for their names. */
+function nominatimHouse(item, query) {
+  const address = item.address || {};
+  const number = cleanText(address.house_number);
+  const street = cleanText(address.road) || nominatimTown(address);
+  if (!number || !street) return null;
+
+  const typedNumbers: string[] = normalizeText(query).match(/\d+[a-z]?/gu) || [];
+  const numberParts = normalizeText(number).split('/');
+  if (cleanText(item.name) && !numberParts.some((part) => typedNumbers.includes(part))) return null;
+  // One house is "677/10" in one entry and "10" in the next.
+  return { name: `${street} ${number}`, baseName: `${street} ${numberParts.at(-1)}` };
+}
+
+function formatNominatimItem(item, query) {
   const lat = Number(item?.lat);
   const lon = Number(item?.lon);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
 
   const address = item.address || {};
-  const baseName = cleanText(
-    item.name
-    || address.city
-    || address.town
-    || address.village
-    || address.municipality
-    || address.hamlet
-    || String(item.display_name || '').split(',')[0]
-  );
+  const house = nominatimHouse(item, query);
+  const town = nominatimTown(address);
+  const baseName = house?.baseName || cleanText(item.name || town || String(item.display_name || '').split(',')[0]);
   if (!baseName) return null;
 
   const countryCode = cleanText(address.country_code || item.country_code).toUpperCase();
   const country = cleanText(address.country || item.country);
   const admin1 = cleanText(address.state || address.region || address.county);
   const admin2 = cleanText(address.county || address.district || address.state_district);
-  const featureCode = nominatimFeatureCode(item);
+  const featureCode = house ? 'ADDRESS' : nominatimFeatureCode(item);
+  const isInTown = !/^(?:PPL|ADM)/u.test(featureCode);
 
   const synthetic = {
     name: baseName,
@@ -279,8 +299,8 @@ function formatNominatimItem(item) {
     country_code: countryCode,
     admin2,
   };
-  const name = disambiguatedPlaceName(synthetic) || baseName;
-  const adminParts = uniqueParts([admin2, admin1, country]);
+  const name = house?.name || disambiguatedPlaceName(synthetic) || baseName;
+  const adminParts = uniqueParts([isInTown ? town : null, admin2, admin1, country]);
   const subtitleParts = adminParts.filter((part) => {
     const key = normalizeText(part);
     return key !== normalizeText(baseName) && !normalizeText(baseName).includes(key);
@@ -301,6 +321,7 @@ function formatNominatimItem(item) {
     countryCode,
     featureCode,
     baseName,
+    town: isInTown ? town : null,
   };
 }
 
@@ -316,6 +337,8 @@ function prominence(item) {
  * villages called just Ústí, and "Kol" is Kolín on its way, not a hamlet in Sudan.
  */
 function nameFit(item, query, queryNorms) {
+  // Found by street, number and town together, which its name never repeats as typed.
+  if (item.featureCode === 'ADDRESS') return 0;
   const name = cleanText(item.baseName || item.name);
   const nameNorm = normalizeText(name);
   const typedNorm = normalizeText(query);
@@ -333,14 +356,19 @@ function nameFit(item, query, queryNorms) {
   return name.toLocaleLowerCase('cs-CZ') === typed || leftOutAccents ? EXACT_NAME : EXACT_NAME - OTHER_ACCENTS;
 }
 
+function kindPenalty(item, typedNorm) {
+  const code = cleanText(item.featureCode);
+  if (code.startsWith('PPL') || code === 'STREET' || code === 'ADDRESS') return 0;
+  return code === 'MT' && normalizeText(item.baseName) === typedNorm ? NAMED_PEAK : NOT_A_SETTLEMENT;
+}
+
 function suggestionScore(item, query, queryNorms) {
   // Our own list of spellings is about places abroad, so there the Czech hamlet of that name comes last.
   const typedNorm = normalizeText(query);
   const isAlias = typedNorm in QUERY_ALIASES;
   if (isAlias && item.countryCode === 'CZ') return -Infinity;
-  const isSettlement = cleanText(item.featureCode).startsWith('PPL');
   const isDistrictPrefix = /^okres\s+/iu.test(cleanText(item.baseName || item.name)) && !/^okres\s+/iu.test(typedNorm);
-  return Math.log10(prominence(item) + 1) + nameFit(item, query, queryNorms) - (isSettlement ? 0 : 3) - (isDistrictPrefix ? 3 : 0);
+  return Math.log10(prominence(item) + 1) + nameFit(item, query, queryNorms) - kindPenalty(item, typedNorm) - (isDistrictPrefix ? 3 : 0);
 }
 
 function isSameTownPart(aNorm, bNorm, queryNorm = '') {
@@ -350,6 +378,8 @@ function isSameTownPart(aNorm, bNorm, queryNorm = '') {
 }
 
 function isSamePlace(a, b, queryNorm = '') {
+  // Neighbouring towns have streets of the same name.
+  if (a.town && b.town && a.featureCode !== 'MT' && a.town !== b.town) return false;
   const aNorm = normalizeText(a.baseName || a.name);
   const bNorm = normalizeText(b.baseName || b.name);
   if (aNorm !== bNorm && !isSameTownPart(aNorm, bNorm, queryNorm)) return false;
@@ -473,7 +503,7 @@ async function fetchNominatimSuggestions(query) {
   }
 
   assertReadable('Nominatim', Array.isArray(data));
-  return data.map(formatNominatimItem).filter(Boolean);
+  return data.map((item) => formatNominatimItem(item, query)).filter(Boolean);
 }
 
 function isSettlementFeature(item) {
