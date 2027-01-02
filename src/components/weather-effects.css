@@ -26,40 +26,40 @@
 .hero-camera {
   will-change: translate, rotate, scale;
   animation:
-    camera-sway 29s ease-in-out infinite,
-    camera-turn 43s ease-in-out infinite,
-    camera-climb 37s ease-in-out infinite;
+    camera-sway 53s ease-in-out infinite,
+    camera-turn 79s ease-in-out infinite,
+    camera-climb 67s ease-in-out infinite;
 }
 
 @keyframes camera-sway {
   0%,
   100% {
-    translate: -9px 3px;
+    translate: -3px 1px;
   }
   18% {
-    translate: 2px -7px;
+    translate: 1px -2px;
   }
   37% {
-    translate: 13px -2px;
+    translate: 4px -1px;
   }
   55% {
-    translate: 6px 8px;
+    translate: 2px 2px;
   }
   78% {
-    translate: -12px 6px;
+    translate: -3px 2px;
   }
 }
 
 @keyframes camera-turn {
   0%,
   100% {
-    rotate: -0.45deg;
+    rotate: -0.1deg;
   }
   30% {
-    rotate: 0.2deg;
+    rotate: 0.05deg;
   }
   62% {
-    rotate: 0.5deg;
+    rotate: 0.1deg;
   }
 }
 
@@ -69,10 +69,10 @@
     scale: 1.005;
   }
   45% {
-    scale: 1.035;
+    scale: 1.012;
   }
   70% {
-    scale: 1.018;
+    scale: 1.008;
   }
 }
 
