@@ -1,4 +1,8 @@
+import { SKY_GRID } from '../config/heroSky'
 import type { HeroEffects } from '../utils/heroEffects'
+
+/** Cloud cover and precipitation on the grid, and how many pixels of the photo one kilometre takes. */
+export type SkyMap = { clouds: Uint8Array | null; rain: Uint8Array | null; pixelsPerKm: number }
 
 const VERTEX = 'attribute vec2 at; void main() { gl_Position = vec4(at, 0., 1.); }'
 
@@ -9,7 +13,9 @@ const VERTEX = 'attribute vec2 at; void main() { gl_Position = vec4(at, 0., 1.);
 const FRAGMENT = `
 precision highp float;
 uniform vec2 size;
-uniform float ratio, time, cover, fog, rain, snow, storm, gusts, day, sun, golden;
+uniform sampler2D map;
+uniform vec2 mapped, mapSize;
+uniform float ratio, time, cover, fog, rain, snow, frozen, storm, gusts, day, sun, golden, heat;
 uniform vec2 drift, wind, sunAt;
 
 float hash(vec2 p) {
@@ -58,7 +64,9 @@ float falling(vec2 p, vec2 below, float amount, float speed, bool isRain) {
     if (!isRain) plane += vec2(sin(time * .7 + layer * 2.), cos(time * .6 + layer)) * 9.;
     vec2 cell = floor(plane / 130.);
     float chance = hash(cell + seed);
-    if (chance > amount * .85) continue;
+    // Snow comes in curtains, not in an even pattern.
+    float curtain = isRain ? 1. : smoothstep(.2, .75, noise(plane / 420. + layer * 4.7 + time * .05)) * 1.5;
+    if (chance > amount * .85 * curtain) continue;
     vec2 middle = .3 + .4 * vec2(hash(cell + seed + 3.1), hash(cell + seed + 8.7));
     vec2 offset = (fract(plane / 130.) - middle) * 130. / scale;
     float shape;
@@ -68,12 +76,25 @@ float falling(vec2 p, vec2 below, float amount, float speed, bool isRain) {
       float reach = (5. + 12. * min(length(away) / 500., 1.)) / scale * 1.6;
       shape = (1. - smoothstep(.35, 1.15, across)) * (1. - smoothstep(reach * .3, reach, along)) * .6;
     } else {
-      float radius = (2.2 + 2.6 * hash(cell + seed + 1.7)) / scale + .5;
-      shape = (1. - smoothstep(radius * .35, radius, length(offset))) * .95;
+      // Soft and uneven, many of them out of focus: sharp equal dots look like stars.
+      float near = hash(cell + seed + 1.7);
+      vec2 ray = normalize(away + .001);
+      vec2 along = vec2(dot(offset, ray), dot(offset, vec2(-ray.y, ray.x)));
+      float radius = (3. + 9. * near * near) / scale + .8;
+      float stretch = 1. + 1.1 * min(length(away) / 600., 1.);
+      shape = (1. - smoothstep(0., radius, length(along / vec2(stretch, 1.)))) * mix(.95, .3, near);
     }
     sum += shape * smoothstep(0., .18, depth) * (1. - smoothstep(.72, 1., depth));
   }
   return min(sum, 1.);
+}
+
+/** Cover and precipitation at a point. One square is often wider than the screen's half, so its edges are bent and blurred. */
+vec2 seenAt(vec2 p) {
+  vec2 bent = p - size * .5 + (vec2(fbm3(p / 210.), fbm3(p / 210. + 9.)) - .5) * min(mapSize.x / 96., 260.);
+  vec2 at = (bent / mapSize + .5) * vec2(96., 32.) - .5;
+  vec2 share = fract(at);
+  return texture2D(map, (floor(at) + share * share * (3. - 2. * share) + .5) / vec2(96., 32.)).rg;
 }
 
 /** Rings where the drops land. */
@@ -103,35 +124,39 @@ void main() {
   // The text stands in the middle 1152 px and is white: brighter clouds belong to the sides.
   float side = smoothstep(560., 860., abs(p.x - size.x * .5));
   float light = mix(mix(.46, .72, side), mix(.2, .28, side), night);
+  vec2 here = mix(vec2(cover, max(rain, snow)), seenAt(p), mapped);
+  float cloudy = here.x;
+  float raining = here.y * (1. - frozen);
+  float snowing = here.y * frozen;
   float gloom = clamp(cover * .8 + fog * .4 + rain * .3, 0., 1.) * day;
   // A low sun throws longer shadows.
   vec2 shade = -sunAt * (34. + 46. * golden);
   vec4 result = vec4(0);
 
-  result = over(result, vec3(.03, .07, .19), night * .5);
-  result = over(result, vec3(.34, .4, .48), gloom * .16);
+  result = over(result, vec3(.03, .06, .14), night * .3);
+  result = over(result, vec3(.34, .4, .48), gloom * .08);
 
-  if (snow > .01) {
+  if (snowing > .01) {
     float patches = smoothstep(.3, .75, fbm3(p / 70.));
-    result = over(result, vec3(.95, .98, 1.) * light, snow * (.15 + .4 * patches));
+    result = over(result, vec3(.95, .98, 1.) * light, snowing * (.15 + .4 * patches));
   }
 
-  if (cover > .01) {
-    float edge = mix(.66, .27, cover);
+  if (cloudy > .02) {
+    float edge = mix(.78, .24, cloudy);
     float shadow = smoothstep(edge, edge + .2, cloudHeight(p - shade));
-    result = over(result, vec3(0., .01, .03), shadow * (.22 + .36 * sun) * mix(1., .7, night));
+    result = over(result, vec3(0., .01, .03), shadow * (.14 + .34 * sun) * mix(1., .7, night));
 
     float height = cloudHeight(p);
     float towardsSun = cloudHeight(p + sunAt * 11.);
     float thick = smoothstep(edge, edge + .17, height);
     float lit = clamp(.55 + (height - towardsSun) * 9. + (height - edge) * .6, 0., 1.);
-    vec3 color = mix(vec3(.46, .53, .64), vec3(.97, .99, 1.), lit) * mix(vec3(1), vec3(.72, .86, 1.2), night) * mix(vec3(1), vec3(1.12, .87, .68), golden * day * lit) * mix(1., .78, max(rain, storm));
+    vec3 color = mix(vec3(.46, .53, .64), vec3(.97, .99, 1.), lit) * mix(vec3(1), vec3(.72, .86, 1.2), night) * mix(vec3(1), vec3(1.12, .87, .68), golden * day * lit) * mix(1., .78, max(raining, storm));
     // One soft flash in about nine seconds, inside the clouds and never over the whole picture.
     float beat = time / 9.;
     float since = fract(beat) * 9.;
     vec2 place = size * vec2(hash(vec2(floor(beat), 1.)), hash(vec2(floor(beat), 2.)));
     float flash = storm * smoothstep(0., .12, since) * exp(-since * 2.6) * exp(-length(p - place) / 170.);
-    result = over(result, color * light + vec3(.55, .6, .8) * flash, thick * mix(.94, .97, lit));
+    result = over(result, color * light + vec3(.55, .6, .8) * flash, thick * mix(.3, .58, lit));
   }
 
   if (fog > .01) {
@@ -157,19 +182,22 @@ void main() {
 
   vec2 corner = (p / size - .5) * 2.;
   float rim = smoothstep(.45, 1.5, length(corner * vec2(.95, .8)));
-  result = over(result, vec3(0., .01, .03), rim * mix(.12 + .5 * gloom, .62, night));
+  result = over(result, vec3(0., .01, .03), rim * mix(.12 + .5 * gloom, .5, night));
 
   vec2 below = size * .5 + wind * 3.;
-  if (rain > .01) {
-    float drops = falling(p, below, rain, 1.5, true) + splashes(p, rain) * .3;
+  if (raining > .01) {
+    float drops = falling(p, below, .15 + raining * .85, 1.5, true) + splashes(p, raining) * .3;
     result = over(result, vec3(.84, .91, 1.), min(drops, 1.) * mix(.62, .4, night));
   }
-  if (snow > .01) result = over(result, vec3(1), falling(p, below, snow, .16, false) * mix(.85, .6, night));
+  if (snowing > .01) result = over(result, vec3(1), falling(p, below, .2 + snowing * .7, .2, false) * mix(.85, .34, night));
+
+  // Light without cover: hot air glares, and nothing under it is hidden.
+  result.rgb += vec3(.05, .045, .03) * heat;
 
   gl_FragColor = result;
 }`
 
-const UNIFORMS = ['cover', 'fog', 'rain', 'snow', 'storm', 'gusts', 'day', 'sun', 'golden'] as const
+const UNIFORMS = ['cover', 'fog', 'rain', 'snow', 'frozen', 'storm', 'gusts', 'day', 'sun', 'golden', 'heat'] as const
 /** Without any of these the picture stands still and needs no new frames. */
 const MOVING = ['cover', 'fog', 'rain', 'snow', 'gusts'] as const
 const FRAME_MS = 1000 / 31
@@ -191,7 +219,7 @@ function compile(gl: WebGLRenderingContext) {
 }
 
 /** Draws the weather into the canvas while it is on the screen. Without a graphics card the photo stays alone. */
-export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
+export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects, firstMap: SkyMap | null) {
   const gl = canvas.getContext('webgl', { antialias: false, depth: false, powerPreference: 'low-power', failIfMajorPerformanceCaveat: true })
   const program = gl && !gl.isContextLost() ? compile(gl) : null
   if (!gl || !program) return null
@@ -203,7 +231,10 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
   gl.enableVertexAttribArray(corner)
   gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0)
   const at = (name: string) => gl.getUniformLocation(program, name)
-  const places = Object.fromEntries(['size', 'ratio', 'time', 'drift', 'wind', 'sunAt', ...UNIFORMS].map((name) => [name, at(name)]))
+  const places = Object.fromEntries(['size', 'ratio', 'time', 'drift', 'wind', 'sunAt', 'mapped', 'mapSize', ...UNIFORMS].map((name) => [name, at(name)]))
+
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+  for (const [name, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, name, value)
 
   const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
   const shown = { ...first }
@@ -213,6 +244,27 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
   let last = 0
   let frame = 0
   let isVisible = false
+  /** The map fades in over the forecast, each half on its own. */
+  let map: SkyMap | null = null
+  let mapped = [0, 0]
+  let mapHasWeather = false
+
+  function mapTarget() {
+    return [Number(Boolean(map?.clouds)), Number(Boolean(map?.rain))]
+  }
+
+  function setMap(next: SkyMap | null) {
+    map = next
+    mapHasWeather = Boolean(map?.clouds?.some((value) => value > 5) || map?.rain?.some(Boolean))
+    if (!map) return
+    const pixels = new Uint8Array(SKY_GRID.columns * SKY_GRID.rows * 4)
+    for (let square = 0; square < pixels.length / 4; square += 1) {
+      pixels[square * 4] = map.clouds?.[square] ?? 0
+      pixels[square * 4 + 1] = map.rain?.[square] ?? 0
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SKY_GRID.columns, SKY_GRID.rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    gl.uniform2f(places.mapSize, SKY_GRID.columns * map.pixelsPerKm, SKY_GRID.rows * map.pixelsPerKm)
+  }
 
   function draw() {
     const width = canvas.clientWidth
@@ -231,6 +283,7 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
     gl.uniform2f(places.drift, drift[0], drift[1])
     gl.uniform2f(places.wind, shown.windX, shown.windY)
     gl.uniform2f(places.sunAt, shown.sunX, shown.sunY)
+    gl.uniform2f(places.mapped, mapped[0], mapped[1])
     for (const name of UNIFORMS) gl.uniform1f(places[name], shown[name])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     canvas.dataset.drawn = ''
@@ -243,7 +296,8 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
 
   function needsFrames() {
     const isSettled = (Object.keys(shown) as Array<keyof HeroEffects>).every((name) => Math.abs(target[name] - shown[name]) < 0.004)
-    return !isSettled || MOVING.some((name) => shown[name] > 0.01)
+    const isMapSettled = mapTarget().every((goal, half) => Math.abs(goal - mapped[half]) < 0.004)
+    return !isSettled || !isMapSettled || mapHasWeather || MOVING.some((name) => shown[name] > 0.01)
   }
 
   function tick(now: number) {
@@ -254,10 +308,13 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
     last = now
     time += seconds
     for (const name of Object.keys(shown) as Array<keyof HeroEffects>) shown[name] += (target[name] - shown[name]) * Math.min(seconds * 2, 1)
+    mapped = mapTarget().map((goal, half) => mapped[half] + (goal - mapped[half]) * Math.min(seconds * 1.2, 1))
     drift = [drift[0] + (2 + shown.windX * 0.4) * seconds, drift[1] + shown.windY * 0.4 * seconds]
     draw()
   }
 
+  setMap(firstMap)
+  mapped = mapTarget()
   const resized = new ResizeObserver(draw)
   resized.observe(canvas)
   const visible = new IntersectionObserver(([entry]) => {
@@ -268,10 +325,13 @@ export function startWeather(canvas: HTMLCanvasElement, first: HeroEffects) {
   draw()
 
   return {
-    show(effects: HeroEffects) {
+    show(effects: HeroEffects, nextMap: SkyMap | null) {
       target = effects
+      // Without a new one the old map stays in the texture until it has faded out.
+      setMap(nextMap)
       if (!isStill) return play()
       Object.assign(shown, effects)
+      mapped = mapTarget()
       draw()
     },
     stop() {

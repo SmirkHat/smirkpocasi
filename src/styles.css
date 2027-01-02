@@ -141,9 +141,13 @@
   --sky: #22252a;
   --sky-surface: #1b2029;
   --sky-ink: #ffffff;
-  --sky-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  --sky-shadow: 0 1px 2px rgb(0 0 0 / 0.7), 0 0 10px rgb(0 0 0 / 0.6);
   --photo-filter: contrast(0.8) brightness(0.4);
   --photo-opacity: 0.6;
+  /* How much the drawn weather and its colours cover the aerial photo. */
+  --weather-opacity: 0.5;
+  --grade-lights: #ffffff;
+  --grade-shadows: #000000;
   --chart-1: #f59e0b;
   --chart-2: #f97316;
   --chart-3: #a16207;

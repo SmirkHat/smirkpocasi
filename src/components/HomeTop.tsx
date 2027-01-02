@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { HeroSky } from '../config/heroSky'
 import type { HomeFields, HomeStage } from '../utils/homeFields'
 import type { HomeView } from '../utils/homeView'
 import { formatClock, formatPlaceName } from '../utils/formatters'
@@ -36,13 +37,15 @@ function stageNote(stage: HomeStage, home: HomeFields, view: HomeView): ReactNod
  * The part of the page people come for: the weather of now and the next 24 hours. The script that draws the page before
  * the app has loaded uses it too, so it holds nothing that needs the app.
  */
-export function HomeTop({ stage, place, home, view, now, isLocating = false, onPickPlace, onRetry, error = null, temperatureSources, feelsLikeSources }: {
+export function HomeTop({ stage, place, home, view, now, sky = null, isLocating = false, onPickPlace, onRetry, error = null, temperatureSources, feelsLikeSources }: {
   stage: HomeStage
   /** Null until it is known where the visitor is. */
   place: Place
   home: HomeFields
   view: HomeView
   now: number
+  /** What the satellite and the radar see over the place. */
+  sky?: HeroSky | null
   isLocating?: boolean
   onPickPlace?: () => void
   onRetry?: () => Promise<unknown>
@@ -78,6 +81,7 @@ export function HomeTop({ stage, place, home, view, now, isLocating = false, onP
           <SlovakBorder report={home.slovakBorder} now={now} />
         </>}
         coords={coords}
+        sky={sky}
         hasSourceRow={readShowFieldSources()}
         temperatureSources={temperatureSources}
         feelsLikeSources={feelsLikeSources}

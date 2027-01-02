@@ -8,6 +8,7 @@ import { firstDailyValue } from './forecast'
 import { heroEffects } from './heroEffects'
 import { hourOfDay } from './formatters'
 import { frostHint } from './frostHint'
+import type { SeenSky } from './heroSky'
 import type { HomeFields } from './homeFields'
 import { DEFAULT_TIME_ZONE, daysFromToday, type ForecastDay } from './hourlyForecast'
 import { inversionLine } from './inversionLine'
@@ -39,7 +40,7 @@ function olderForecast(home: HomeFields, days: ForecastDay[], now: number) {
  * `isOutdated` is an answer from hours ago. Its forecast does describe this moment, what was measured or calculated for
  * a moment back then does not.
  */
-export function homeView(home: HomeFields, { latitude, now, isOutdated }: { latitude: number; now: number; isOutdated: boolean }) {
+export function homeView(home: HomeFields, { latitude, now, isOutdated, seen }: { latitude: number; now: number; isOutdated: boolean; seen?: SeenSky | null }) {
   const { weather, consensus } = home
   const values = consensus?.consensus
   const current = weather?.current
@@ -88,6 +89,9 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
   })
   const effects = heroEffects({
     code: weatherCode,
+    temperature,
+    cloudCover: older ? null : (values?.cloudCover ?? current?.cloud_cover),
+    seen,
     windSpeed: older ? thisHour?.windSpeed : (values?.windSpeed ?? current?.windspeed_10m),
     windDirection: older ? thisHour?.windDirection : (values?.windDirection ?? current?.winddirection_10m),
     minutes: toLocalDayMinutes(now, timeZone),

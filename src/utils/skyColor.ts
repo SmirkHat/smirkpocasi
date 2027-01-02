@@ -1,4 +1,5 @@
 import { photoFilter, type HeroEffects } from './heroEffects'
+import { heroGrade } from './heroGrade'
 import { temperatureColor } from './temperatureColor'
 
 /** The ground before the photo arrives, and the bar that slides over it. Plain, so that the photo keeps its real colours. */
@@ -9,7 +10,7 @@ const SURFACE_LIGHT = 0.5
 const css = (rgb: number[]) => `rgb(${rgb.map(Math.round).join(' ')})`
 
 /** The variables a page is coloured with. They are the only colours that follow the weather. */
-export const SKY_COLOR_NAMES = ['--sky', '--sky-ink', '--sky-surface', '--primary', '--ring', '--photo-filter', '--photo-opacity'] as const
+export const SKY_COLOR_NAMES = ['--sky', '--sky-ink', '--sky-surface', '--primary', '--ring', '--photo-filter', '--photo-opacity', '--grade-lights', '--grade-shadows'] as const
 export type SkyColors = Record<(typeof SKY_COLOR_NAMES)[number], string>
 
 /** The top of the page follows the light of the sky, the accent the temperature on the scale of the hours and the week. */
@@ -25,6 +26,7 @@ export function skyColors(temperature: number, effects: HeroEffects): SkyColors 
     '--ring': accent,
     '--photo-filter': photoFilter(effects),
     '--photo-opacity': '1',
+    ...heroGrade(effects),
   }
 }
 

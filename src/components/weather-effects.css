@@ -9,5 +9,75 @@
 }
 
 .weather-effects[data-drawn] {
-  opacity: 1;
+  opacity: var(--weather-opacity);
+}
+
+/* The colour of the light and of the shadows, laid over the photo and its sky alike. */
+.hero-grade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: var(--weather-opacity);
+  transition: background-color 900ms var(--ease-out);
+}
+
+/* A drone holding its place in the air. The three motions never meet in the same rhythm, so none of them seems to repeat.
+   Together they stay within the margin that the photo has around the hero. */
+.hero-camera {
+  will-change: translate, rotate, scale;
+  animation:
+    camera-sway 29s ease-in-out infinite,
+    camera-turn 43s ease-in-out infinite,
+    camera-climb 37s ease-in-out infinite;
+}
+
+@keyframes camera-sway {
+  0%,
+  100% {
+    translate: -9px 3px;
+  }
+  18% {
+    translate: 2px -7px;
+  }
+  37% {
+    translate: 13px -2px;
+  }
+  55% {
+    translate: 6px 8px;
+  }
+  78% {
+    translate: -12px 6px;
+  }
+}
+
+@keyframes camera-turn {
+  0%,
+  100% {
+    rotate: -0.45deg;
+  }
+  30% {
+    rotate: 0.2deg;
+  }
+  62% {
+    rotate: 0.5deg;
+  }
+}
+
+@keyframes camera-climb {
+  0%,
+  100% {
+    scale: 1.005;
+  }
+  45% {
+    scale: 1.035;
+  }
+  70% {
+    scale: 1.018;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-camera {
+    animation: none;
+  }
 }

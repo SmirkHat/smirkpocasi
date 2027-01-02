@@ -26,7 +26,7 @@ async function loadCatalog() {
   throw lastError instanceof Error ? lastError : new Error('LibreWXR is unavailable.');
 }
 
-const libreWxrCatalog = createDataset({
+export const libreWxrCatalog = createDataset({
   // New frames arrive every 10 minutes, so a minute of caching costs little freshness and spares the free public instance.
   ttlMs: 60 * 1000,
   // A longer outage should move the client to another radar instead of an ageing frame list.

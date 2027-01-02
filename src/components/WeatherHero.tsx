@@ -7,13 +7,16 @@ import { useReadingMotion } from './useReadingMotion';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
+import type { HeroSky } from '../config/heroSky';
 import type { HeroEffects } from '../utils/heroEffects';
-import { HERO_TILE_SIZE, computeHeroTiles, sentinelTileUrl, type HeroTile } from '../utils/heroTiles';
+import { HERO_TILE_SIZE, computeHeroTiles, heroPixelsPerKm, sentinelTileUrl, type HeroTile } from '../utils/heroTiles';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
 
 /** Tall enough for a finger, although it looks like small print. */
 const CREDIT_CLASS = 'pointer-events-auto inline-block py-2 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-(--sky-ink)';
+
+const RADAR_LINKS = { ČHMÚ: 'https://opendata.chmi.cz/', LibreWXR: 'https://librewxr.net/' };
 
 export type HeroCoords = { lat: number; lon: number; population?: number } | null;
 
@@ -30,7 +33,8 @@ function BackdropTile({ tile, size }: { tile: HeroTile; size: number }) {
     <div
       data-pending={orthoLoaded || satelliteLoaded ? undefined : ''}
       className="absolute overflow-hidden"
-      style={{ left: tile.left, top: tile.top, width: size, height: size }}
+      // One pixel over its neighbours, or the turning camera shows the joints.
+      style={{ left: tile.left, top: tile.top, width: size + 1, height: size + 1 }}
     >
       <img
         key={satellite}
@@ -66,7 +70,10 @@ function BackdropTile({ tile, size }: { tile: HeroTile; size: number }) {
   );
 }
 
-function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
+/** Ground beyond the edges of the hero, for the camera to move over. */
+const CAMERA_MARGIN = 48;
+
+function HeroBackdrop({ coords, sky }: { coords?: HeroCoords; sky: HeroSky | null }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
@@ -93,7 +100,7 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
   const lon = coords?.lon;
   const population = coords?.population;
   const grid = useMemo(
-    () => (lat != null && lon != null ? computeHeroTiles(lat, lon, size.width, size.height, population) : null),
+    () => (lat != null && lon != null ? computeHeroTiles(lat, lon, size.width && size.width + 2 * CAMERA_MARGIN, size.height && size.height + 2 * CAMERA_MARGIN, population) : null),
     [lat, lon, population, size.width, size.height],
   );
 
@@ -104,7 +111,12 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
         aria-hidden="true"
         className="hero-photo pointer-events-none absolute inset-0 z-0 overflow-hidden [filter:var(--photo-filter)]"
       >
-        {grid?.tiles.map((tile) => <BackdropTile key={tile.key} tile={tile} size={grid.tileSize} />)}
+        {grid ? (
+          // The satellite sees the ground much darker than the plane does.
+          <div className={grid.isCzech ? 'hero-camera absolute' : 'hero-camera absolute brightness-140'} style={{ inset: -CAMERA_MARGIN }}>
+            {grid.tiles.map((tile) => <BackdropTile key={tile.key} tile={tile} size={grid.tileSize} />)}
+          </div>
+        ) : null}
       </div>
       {grid ? (
         <p className="motion-fade pointer-events-none absolute inset-x-0 bottom-0 z-2 mx-auto w-full max-w-6xl truncate px-4 text-right text-xs sm:px-6 lg:bottom-1 lg:px-8">
@@ -119,6 +131,22 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
           <a href="https://cloudless.eox.at" rel="noreferrer" target="_blank" className={CREDIT_CLASS}>
             {grid.isCzech ? 'Sentinel-2 (EOX)' : 'EOxCloudless · Copernicus Sentinel 2025'}
           </a>
+          {sky?.clouds ? (
+            <>
+              {' · '}
+              <a href="https://user.eumetsat.int/data-access/eumetview" rel="noreferrer" target="_blank" title={`Contains modified EUMETSAT Meteosat data ${new Date().getUTCFullYear()}, CC BY 4.0`} className={CREDIT_CLASS}>
+                mraky EUMETSAT
+              </a>
+            </>
+          ) : null}
+          {sky?.radar ? (
+            <>
+              {' · '}
+              <a href={RADAR_LINKS[sky.radar]} rel="noreferrer" target="_blank" className={CREDIT_CLASS}>
+                radar {sky.radar}
+              </a>
+            </>
+          ) : null}
         </p>
       ) : null}
     </>
@@ -243,6 +271,7 @@ export default function WeatherHero({
   quietLines = [],
   warnings = null,
   coords = null,
+  sky = null,
   hasSourceRow = false,
   temperatureSources = null,
   feelsLikeSources = null,
@@ -276,6 +305,8 @@ export default function WeatherHero({
   /** The first thing under the current weather. */
   warnings?: ReactNode
   coords?: HeroCoords
+  /** What the satellite and the radar see there. */
+  sky?: HeroSky | null
   /** Keeps the line of the sources free until they come. */
   hasSourceRow?: boolean
   temperatureSources?: FieldSourceEntry[] | null
@@ -291,8 +322,16 @@ export default function WeatherHero({
       className="weather-hero on-sky relative isolate overflow-hidden bg-(--sky) text-(--sky-ink) transition-[background-color,color] duration-(--t-slow) ease-(--ease-out)"
     >
       <span aria-hidden="true" ref={observeNavBoundary} className="nav-sky pointer-events-none absolute top-0 bottom-(--top-bar-height) left-0 hidden w-px sm:block" />
-      <HeroBackdrop coords={isKnown ? coords : null} />
-      {isKnown && !failure && weather.effects ? <WeatherEffects effects={weather.effects} /> : null}
+      <HeroBackdrop coords={isKnown ? coords : null} sky={sky} />
+      {isKnown && !failure && weather.effects ? (
+        <WeatherEffects effects={weather.effects} sky={coords ? sky : null} pixelsPerKm={coords ? heroPixelsPerKm(coords.lat, coords.lon, coords.population) : 1} />
+      ) : null}
+      {isKnown ? (
+        <>
+          <span aria-hidden="true" className="hero-grade bg-(--grade-lights) mix-blend-multiply" />
+          <span aria-hidden="true" className="hero-grade bg-(--grade-shadows) mix-blend-screen" />
+        </>
+      ) : null}
       <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-11 sm:px-6 lg:px-8 lg:pb-12">
         <p className="min-h-5 text-sm" aria-live="polite">{note}</p>
         {/* Above the number, whose glyphs are taller than its line and would take the taps. */}

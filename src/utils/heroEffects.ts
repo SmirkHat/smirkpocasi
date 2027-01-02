@@ -1,3 +1,5 @@
+import type { SeenSky } from './heroSky'
+
 type Sky = { cover: number; fog?: number; rain?: number; snow?: number; storm?: number }
 
 /** All from 0 to 1. Even an overcast sky leaves gaps, or the place under it would disappear. */
@@ -30,6 +32,8 @@ export type HeroEffects = {
   rain: number
   snow: number
   storm: number
+  /** Whether what falls is snow, 0 or 1. The radar tells where, this tells what. */
+  frozen: number
   gusts: number
   /** Km/h towards the right and the bottom of the photo, which has north at the top. */
   windX: number
@@ -43,7 +47,17 @@ export type HeroEffects = {
   sunY: number
   /** How low and golden the sun is. */
   golden: number
+  /** From -1 in hard frost over 0 on a mild day to 1 in the heat. */
+  warmth: number
+  /** The glare of a hot day. */
+  heat: number
 }
+
+/** In degrees Celsius. */
+const HOT_FROM = 20
+const HOTTEST = 38
+const MILD = 12
+const FROSTY = -10
 
 const between = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high)
 /** Steps too small to see must not repaint the page every minute. */
@@ -60,9 +74,32 @@ function daylight({ minutes, sunrise, sunset }: { minutes?: number | null; sunri
   }
 }
 
+const FREEZING = 1
+
+/** The radar goes before the weather code, the satellite has half the say about clouds, and only the code knows fog. */
+function skyOf(code: number | null | undefined, temperature: number | null | undefined, cloudCover: number | null | undefined, seen: SeenSky | null | undefined) {
+  const expected = { cover: 0, fog: 0, rain: 0, snow: 0, storm: 0, ...SKIES.get(code ?? -1) }
+  const frozen = expected.snow > 0 || (!expected.rain && temperature != null && temperature <= FREEZING)
+  const reported = cloudCover == null ? expected.cover : (expected.cover + cloudCover / 100) / 2
+  const falling = seen?.falling ?? Math.max(expected.rain, expected.snow)
+  return {
+    fog: expected.fog,
+    // The satellite's picture is up to half an hour old, and by then the wind has moved it. The report is from now.
+    cover: seen?.cover == null ? reported : (seen.cover + reported) / 2,
+    rain: frozen ? 0 : falling,
+    snow: frozen ? falling : 0,
+    storm: seen?.flashes == null ? expected.storm : Number(seen.flashes),
+    frozen: Number(frozen),
+  }
+}
+
 /** What the sky over the aerial photo looks like from above. The times are minutes of the day at the place. */
-export function heroEffects({ code, windSpeed, windDirection, ...times }: {
+export function heroEffects({ code, temperature, cloudCover, seen, windSpeed, windDirection, ...times }: {
   code?: number | null
+  temperature?: number | null
+  /** Per cent of the sky, for places that no satellite watches. */
+  cloudCover?: number | null
+  seen?: SeenSky | null
   windSpeed?: number | null
   /** Degrees the wind blows from. */
   windDirection?: number | null
@@ -70,33 +107,38 @@ export function heroEffects({ code, windSpeed, windDirection, ...times }: {
   sunrise?: number | null
   sunset?: number | null
 }): HeroEffects {
-  const sky = { cover: 0, fog: 0, rain: 0, snow: 0, storm: 0, ...SKIES.get(code ?? -1) }
+  const sky = skyOf(code, temperature, cloudCover, seen)
   const wind = between(windSpeed ?? 0, 0, STRONGEST)
   const from = ((windDirection ?? USUAL_DIRECTION) * Math.PI) / 180
   const { day, way } = daylight(times)
   const height = Math.sin(way * Math.PI)
+  const sun = day * between(1 - sky.cover * 1.35, 0, 1) * (1 - sky.fog)
   return {
     ...sky,
     gusts: wind < WINDY ? 0 : 0.3 + (0.7 * (wind - WINDY)) / (STRONGEST - WINDY),
     windX: -Math.sin(from) * wind,
     windY: Math.cos(from) * wind,
     day: rounded(day),
-    sun: rounded(day * between(1 - sky.cover * 1.35, 0, 1) * (1 - sky.fog)),
+    sun: rounded(sun),
     sunX: rounded(Math.cos(way * Math.PI)),
     sunY: rounded(height),
     golden: rounded((1 - height) ** 2),
+    warmth: rounded(temperature == null ? 0 : between((temperature - MILD) / (temperature < MILD ? MILD - FROSTY : HOTTEST - MILD), -1, 1)),
+    heat: rounded(sun * between(((temperature ?? 0) - HOT_FROM) / (HOTTEST - HOT_FROM), 0, 1)),
   }
 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
 /** The photo itself in this light: bright and vivid in the sun, dull under clouds, dark at night, soft in fog and rain. */
-export function photoFilter({ cover, fog, rain, snow, day }: HeroEffects) {
+export function photoFilter({ cover, fog, rain, snow, day, heat, warmth }: HeroEffects) {
   const gloom = between(cover * 0.75 + fog * 0.5 + rain * 0.25, 0, 1)
   // The ceiling keeps white text readable over pale roofs.
-  const brightness = mix(0.3, mix(0.6, 0.42, gloom), day)
-  const saturation = mix(0.4, mix(1.55, 0.5, gloom), day)
-  const contrast = mix(0.95, 0.8, Math.max(fog, gloom * 0.6))
+  const brightness = mix(0.4, mix(0.7, 0.5, gloom), day) + heat * 0.08
+  const saturation = mix(0.4, mix(1.55, 0.75, gloom), day) + heat * 0.35
+  const contrast = mix(0.95, 0.8, Math.max(fog, gloom * 0.6)) - heat * 0.1
   const softness = fog * 2.4 + Math.max(rain, snow) * 0.9
-  return `contrast(${contrast.toFixed(2)}) brightness(${brightness.toFixed(2)}) saturate(${saturation.toFixed(2)})${softness ? ` blur(${softness.toFixed(1)}px)` : ''}`
+  // Greens lean to yellow in the heat and to blue in the cold.
+  const hue = warmth > 0 ? warmth * -5 : warmth * -14
+  return `contrast(${contrast.toFixed(2)}) brightness(${brightness.toFixed(2)}) saturate(${saturation.toFixed(2)}) hue-rotate(${Math.round(hue * day)}deg)${softness ? ` blur(${softness.toFixed(1)}px)` : ''}`
 }

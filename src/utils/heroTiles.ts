@@ -15,6 +15,14 @@ export function heroZoomFor(isCzech: boolean, population?: number | null) {
   return HERO_ZOOM_WORLD
 }
 
+const EARTH_KM = 40_075
+
+/** How many pixels of the photo one kilometre on the ground takes. */
+export function heroPixelsPerKm(lat: number, lon: number, population?: number | null) {
+  const zoom = heroZoomFor(isInCzechBounds(lat, lon), population)
+  return (HERO_TILE_SIZE * 2 ** zoom) / (EARTH_KM * Math.cos((lat * Math.PI) / 180))
+}
+
 const MAX_LAT = 85.05112878
 const MAX_COLS = 11
 const MAX_ROWS = 4

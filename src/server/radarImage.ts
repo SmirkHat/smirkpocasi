@@ -96,3 +96,47 @@ export function decodePalettePng(file: Uint8Array, size: Size) {
 export function decodeRgbaPng(file: Uint8Array, size: Size) {
   return decodePng(file, size, RGBA_COLOR, 4).pixels
 }
+
+/** Samples per pixel by PNG colour type: grey, RGB, palette, grey with alpha, RGBA. */
+const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }
+
+/** RGBA of any non-interlaced PNG up to 8 bits. Map servers pick the kind by how many colours a picture happens to have. */
+export function decodeAnyPng(file: Uint8Array, { width, height }: Size) {
+  const bytes = Buffer.from(file.buffer, file.byteOffset, file.byteLength)
+  const chunks = new Map<string, Buffer[]>()
+  for (let at = 8; at + 8 <= bytes.length; at += bytes.readUInt32BE(at) + 12) {
+    const type = bytes.toString('latin1', at + 4, at + 8)
+    chunks.set(type, [...(chunks.get(type) ?? []), bytes.subarray(at + 8, at + 8 + bytes.readUInt32BE(at))])
+  }
+  const [header] = chunks.get('IHDR') ?? []
+  if (header?.readUInt32BE(0) !== width || header.readUInt32BE(4) !== height) throw new Error('Unexpected size of PNG.')
+  const [depth, colorType] = [header[8], header[9]]
+  const channels = CHANNELS[colorType]
+  if (!channels || depth > 8 || (depth < 8 && channels > 1) || header[12] !== 0) throw new Error('Unexpected kind of PNG.')
+
+  const rowBytes = Math.ceil((width * channels * depth) / 8)
+  const size = (rowBytes + 1) * height
+  const raw = inflateSync(Buffer.concat(chunks.get('IDAT') ?? []), { maxOutputLength: size })
+  if (raw.length !== size) throw new Error('Damaged PNG.')
+  const samples = unfilter(raw, rowBytes, height, channels)
+  const palette = chunks.get('PLTE')?.[0]
+  const paletteAlpha = colorType === PALETTE_COLOR ? chunks.get('tRNS')?.[0] : undefined
+  const highest = 2 ** depth - 1
+
+  const rgba = new Uint8ClampedArray(width * height * 4)
+  for (let pixel = 0; pixel < width * height; pixel += 1) {
+    const column = pixel % width
+    const start = Math.floor(pixel / width) * rowBytes
+    if (colorType === 2 || colorType === 6) {
+      for (let channel = 0; channel < 3; channel += 1) rgba[pixel * 4 + channel] = samples[start + column * channels + channel]
+      rgba[pixel * 4 + 3] = colorType === 6 ? samples[start + column * 4 + 3] : 255
+      continue
+    }
+    const bit = column * channels * depth
+    const value = (samples[start + (bit >> 3)] >> (8 - depth - (bit & 7))) & highest
+    if (palette) rgba.set(palette.subarray(value * 3, value * 3 + 3), pixel * 4)
+    else rgba.fill((value * 255) / highest, pixel * 4, pixel * 4 + 3)
+    rgba[pixel * 4 + 3] = paletteAlpha?.[value] ?? (colorType === 4 ? samples[start + column * 2 + 1] : 255)
+  }
+  return rgba
+}

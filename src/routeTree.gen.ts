@@ -21,6 +21,7 @@ import { Route as ApiChmiRadarRouteImport } from './routes/api/chmi-radar'
 import { Route as ApiGeoRouteImport } from './routes/api/geo'
 import { Route as ApiGeocodeRouteImport } from './routes/api/geocode'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
+import { Route as ApiHeroSkyRouteImport } from './routes/api/hero-sky'
 import { Route as ApiHomeRouteImport } from './routes/api/home'
 import { Route as ApiHydroRouteImport } from './routes/api/hydro'
 import { Route as ApiLibrewxrRouteImport } from './routes/api/librewxr'
@@ -93,6 +94,11 @@ const ApiGeocodeRoute = ApiGeocodeRouteImport.update({
 const ApiHealthRoute = ApiHealthRouteImport.update({
   id: '/api/health',
   path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHeroSkyRoute = ApiHeroSkyRouteImport.update({
+  id: '/api/hero-sky',
+  path: '/api/hero-sky',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiHomeRoute = ApiHomeRouteImport.update({
@@ -174,6 +180,7 @@ export interface FileRoutesByFullPath {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/hero-sky': typeof ApiHeroSkyRoute
   '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/hero-sky': typeof ApiHeroSkyRoute
   '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
@@ -229,6 +237,7 @@ export interface FileRoutesById {
   '/api/geo': typeof ApiGeoRoute
   '/api/geocode': typeof ApiGeocodeRoute
   '/api/health': typeof ApiHealthRoute
+  '/api/hero-sky': typeof ApiHeroSkyRoute
   '/api/home': typeof ApiHomeRouteWithChildren
   '/api/hydro': typeof ApiHydroRoute
   '/api/librewxr': typeof ApiLibrewxrRoute
@@ -258,6 +267,7 @@ export interface FileRouteTypes {
     | '/api/geo'
     | '/api/geocode'
     | '/api/health'
+    | '/api/hero-sky'
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
@@ -285,6 +295,7 @@ export interface FileRouteTypes {
     | '/api/geo'
     | '/api/geocode'
     | '/api/health'
+    | '/api/hero-sky'
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
@@ -312,6 +323,7 @@ export interface FileRouteTypes {
     | '/api/geo'
     | '/api/geocode'
     | '/api/health'
+    | '/api/hero-sky'
     | '/api/home'
     | '/api/hydro'
     | '/api/librewxr'
@@ -340,6 +352,7 @@ export interface RootRouteChildren {
   ApiGeoRoute: typeof ApiGeoRoute
   ApiGeocodeRoute: typeof ApiGeocodeRoute
   ApiHealthRoute: typeof ApiHealthRoute
+  ApiHeroSkyRoute: typeof ApiHeroSkyRoute
   ApiHomeRoute: typeof ApiHomeRouteWithChildren
   ApiHydroRoute: typeof ApiHydroRoute
   ApiLibrewxrRoute: typeof ApiLibrewxrRoute
@@ -438,6 +451,13 @@ declare module '@tanstack/react-router' {
       path: '/api/health'
       fullPath: '/api/health'
       preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/hero-sky': {
+      id: '/api/hero-sky'
+      path: '/api/hero-sky'
+      fullPath: '/api/hero-sky'
+      preLoaderRoute: typeof ApiHeroSkyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/home': {
@@ -558,6 +578,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiGeoRoute: ApiGeoRoute,
   ApiGeocodeRoute: ApiGeocodeRoute,
   ApiHealthRoute: ApiHealthRoute,
+  ApiHeroSkyRoute: ApiHeroSkyRoute,
   ApiHomeRoute: ApiHomeRouteWithChildren,
   ApiHydroRoute: ApiHydroRoute,
   ApiLibrewxrRoute: ApiLibrewxrRoute,

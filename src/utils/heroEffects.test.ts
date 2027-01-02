@@ -30,6 +30,22 @@ describe('the sky over the aerial photo', () => {
   })
 })
 
+describe('the sky as it was seen', () => {
+  it('goes before the forecast', () => {
+    const seen = { cover: 0.1, falling: 0, flashes: false }
+    expect(heroEffects({ code: 95, seen })).toMatchObject({ rain: 0, storm: 0 })
+    expect(heroEffects({ code: 0, seen: { ...seen, cover: 0.8 } }).cover).toBeCloseTo(0.4)
+    expect(heroEffects({ code: 3, temperature: 12, seen: { ...seen, falling: 0.5 } })).toMatchObject({ rain: 0.5, snow: 0 })
+    expect(heroEffects({ code: 3, temperature: -4, seen: { ...seen, falling: 0.5 } })).toMatchObject({ rain: 0, snow: 0.5, frozen: 1 })
+  })
+
+  it('leaves to the forecast what nobody sees', () => {
+    const seen = { cover: null, falling: null, flashes: null }
+    expect(heroEffects({ code: 63, seen })).toEqual(heroEffects({ code: 63 }))
+    expect(heroEffects({ code: 3, cloudCover: 100, seen }).cover).toBeGreaterThan(heroEffects({ code: 3, cloudCover: 40, seen }).cover)
+  })
+})
+
 describe('the light on the aerial photo', () => {
   const day = { sunrise: 480, sunset: 960 }
   const at = (minutes: number, code = 0) => heroEffects({ code, minutes, ...day })
@@ -46,6 +62,14 @@ describe('the light on the aerial photo', () => {
     expect(at(950).day).toBeGreaterThan(at(970).day)
     for (const minutes of [0, 300, 1100, 1439]) expect(at(minutes)).toMatchObject({ day: 0, sun: 0 })
     expect(heroEffects({ code: 0, minutes: 10, sunrise: 180, sunset: 1500 }).day).toBeGreaterThan(0)
+  })
+
+  it('glares on a hot sunny day only', () => {
+    const noon = (code: number, temperature: number) => heroEffects({ code, temperature, minutes: 720, ...day })
+    expect(part('brightness', noon(0, 40))).toBeGreaterThan(part('brightness', noon(0, 10)))
+    expect(part('saturate', noon(0, 40))).toBeGreaterThan(part('saturate', noon(0, 10)))
+    expect(noon(3, 40).heat).toBeLessThan(0.1)
+    expect(heroEffects({ code: 0, temperature: 30, minutes: 0, ...day }).heat).toBe(0)
   })
 
   it('takes brightness and colour away under clouds and at night, and softens fog', () => {

@@ -22,6 +22,7 @@ import { EARLY_PAGE_ID } from '../early/earlyPageId'
 import { useHomeBundle } from '../hooks/useHomeBundle'
 import { useNearViewport } from '../hooks/useNearViewport'
 import { useNow } from '../hooks/useNow'
+import { useHeroSky } from '../hooks/useHeroSky'
 import { useShowFieldSources, useShowHourlyCalculations } from '../hooks/useShowFieldSources'
 import { useSkyColors } from '../hooks/useSkyColors'
 import { useUiStore } from '../store/uiStore'
@@ -30,6 +31,7 @@ import { loadBasemap } from '../utils/basemap'
 import { dayRainTotal } from '../utils/dayOutlook'
 import { fallenInLastHours } from '../utils/fallenRain'
 import { formatClock } from '../utils/formatters'
+import { seenSky } from '../utils/heroSky'
 import { homeView } from '../utils/homeView'
 import { measuredNote } from '../utils/measuredNote'
 import { whenIdle } from '../utils/whenIdle'
@@ -89,8 +91,10 @@ function Weather({ location }: { location: any }) {
   const isOffline = stage === 'offline'
   const isOutdated = isOffline || stage === 'older'
   const hasAnswer = stage === 'ready' || isOffline
+  const sky = useHeroSky(location, !isOutdated && stage !== 'blank' && stage !== 'failed')
+  const seen = useMemo(() => seenSky(sky), [sky])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `home` is made anew from the same parts with every render
-  const view = useMemo(() => homeView(home, { latitude: Number(location.lat), now, isOutdated }), [home.updatedAt, home.clientMeta, location.lat, now, isOutdated])
+  const view = useMemo(() => homeView(home, { latitude: Number(location.lat), now, isOutdated, seen }), [home.updatedAt, home.clientMeta, location.lat, now, isOutdated, seen])
   useSkyColors(view.colors, stage === 'failed')
 
   const { consensus } = home
@@ -117,6 +121,7 @@ function Weather({ location }: { location: any }) {
 
   const top = (
     <HomeTop
+      sky={sky}
       stage={stage}
       place={location}
       home={home}
