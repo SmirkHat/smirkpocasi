@@ -70,11 +70,11 @@ function TopNav() {
           onClick={openLocationPicker}
           aria-haspopup="dialog"
           aria-keyshortcuts="/ Control+K Meta+K"
-          className="ml-auto flex h-9 items-center gap-2 rounded-lg bg-foreground/8 pr-1.5 pl-3 text-sm text-muted-foreground outline-none transition-[background-color] duration-(--t-fast) hover:bg-foreground/13 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="group ml-auto flex h-9 items-center gap-2 rounded-lg bg-foreground/8 pr-1.5 pl-3 text-sm text-muted-foreground outline-none transition-[background-color,color,transform] duration-(--t-base) ease-(--ease-out) hover:bg-foreground/13 hover:text-foreground hover:scale-[1.02] active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <IconSearchFilled className="size-4 shrink-0" aria-hidden="true" />
-          <span className="pr-6 max-md:sr-only">Hledat místo</span>
-          <kbd className="flex h-6 font-sans min-w-6 items-center justify-center rounded-md bg-foreground/10 px-1.5 text-xs pointer-coarse:hidden" aria-hidden="true">/</kbd>
+          <IconSearchFilled className="size-4 shrink-0 transition-transform duration-(--t-base) ease-(--ease-out) group-hover:scale-110" aria-hidden="true" />
+          <span className="pr-6 max-md:sr-only transition-all duration-(--t-base) ease-(--ease-out)">Hledat místo</span>
+          <kbd className="flex h-6 font-sans min-w-6 items-center justify-center rounded-md bg-foreground/10 px-1.5 text-xs pointer-coarse:hidden transition-colors duration-(--t-base) ease-(--ease-out) group-hover:bg-foreground/15">/</kbd>
         </button>
         <nav aria-label="Hlavní navigace" className="flex items-center gap-1">
           {pageNavItems.map(({ path, label, Icon }) => {
@@ -86,12 +86,18 @@ function TopNav() {
                 aria-current={active ? 'page' : undefined}
                 onClick={(event) => onTabClick(event, path)}
                 className={cn(
-                  'flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline outline-none transition-[background-color] duration-(--t-fast) ease-(--ease-out) hover:bg-foreground/8 focus-visible:ring-2 focus-visible:ring-ring',
-                  active ? 'bg-foreground/12 text-foreground' : 'text-muted-foreground hover:text-foreground',
+                  'group relative flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium no-underline outline-none',
+                  'transition-[background-color,color,transform] duration-(--t-base) ease-(--ease-out)',
+                  'hover:bg-foreground/8 hover:text-foreground active:scale-[0.97]',
+                  'focus-visible:ring-2 focus-visible:ring-ring',
+                  active ? 'bg-foreground/12 text-foreground' : 'text-muted-foreground',
                 )}
               >
-                <Icon className="size-4 shrink-0" aria-hidden="true" />
-                {label}
+                <Icon className="size-4 shrink-0 transition-transform duration-(--t-base) ease-(--ease-out) group-hover:scale-110 group-active:scale-95" aria-hidden="true" />
+                <span className="transition-all duration-(--t-base) ease-(--ease-out)">{label}</span>
+                {active ? (
+                  <span className="absolute inset-x-3 -bottom-0.5 h-0.5 rounded-full bg-primary transition-all duration-(--t-base) ease-(--ease-out)" />
+                ) : null}
               </Link>
             )
           })}
@@ -122,12 +128,17 @@ function BottomNav() {
                 onTabClick(event, path)
               }}
               className={cn(
-                'flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline outline-none transition-[color,scale] duration-(--t-fast) ease-(--ease-out) active:scale-95 focus-visible:ring-2 focus-visible:ring-ring',
-                active ? 'text-foreground [&_svg]:text-primary' : 'text-muted-foreground hover:text-foreground',
+                'group relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-xs font-medium no-underline outline-none',
+                'transition-[color,transform,background-color] duration-(--t-base) ease-(--ease-out)',
+                'active:scale-95 hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring',
+                active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
               )}
             >
-              <Icon className="size-6 shrink-0" aria-hidden="true" />
-              <span>{label}</span>
+              <Icon className="size-6 shrink-0 transition-transform duration-(--t-base) ease-(--ease-out) group-hover:scale-110 group-active:scale-90 [&_svg]:transition-colors" aria-hidden="true" />
+              <span className="transition-all duration-(--t-base) ease-(--ease-out)">{label}</span>
+              {active ? (
+                <span className="absolute bottom-1 h-1 w-1 rounded-full bg-primary transition-all duration-(--t-base) ease-(--ease-out)" />
+              ) : null}
             </Link>
           )
         })}

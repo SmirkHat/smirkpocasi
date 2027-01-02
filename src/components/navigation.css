@@ -19,7 +19,9 @@
   --nav-surface: var(--background);
   --muted-foreground: color-mix(in srgb, var(--foreground) 83%, var(--background));
   background-color: var(--background);
-  transition: background-color var(--t-base) var(--ease-out), border-color var(--t-base) var(--ease-out);
+  transition:
+    background-color var(--t-slow) var(--ease-out),
+    border-color var(--t-slow) var(--ease-out);
 }
 
 /* Switch ink together with the tint. Interpolating both makes the labels disappear halfway through. */
@@ -31,7 +33,7 @@
   pointer-events: none;
   background-color: var(--nav-surface);
   opacity: 0;
-  transition: opacity var(--t-base) var(--ease-out);
+  transition: opacity var(--t-slow) var(--ease-out);
 }
 
 .nav-start:where([data-past]) ~ .top-bar::before {
@@ -46,6 +48,7 @@
   --ring: var(--sky-ink);
   color: var(--sky-ink);
   background-color: transparent;
+  transition: color var(--t-slow) var(--ease-out);
 }
 
 .nav-start:where([data-past]) ~ :is(.top-bar, .bottom-bar) {

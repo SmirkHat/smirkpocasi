@@ -11,7 +11,7 @@ const NIGHT_INK_LIGHT = 0.45
 /** Pushes the aerial photo away from the lightness of the ink, so that text stays readable on snow as well as on a forest. */
 const PHOTO = {
   night: { '--photo-filter': 'contrast(0.8) brightness(0.4)', '--photo-opacity': '0.6' },
-  day: { '--photo-filter': 'contrast(0.55) brightness(1.75)', '--photo-opacity': '0.4' },
+  day: { '--photo-filter': 'contrast(0.7) brightness(0.85)', '--photo-opacity': '0.5' },
 }
 
 const css = (rgb: Rgb) => `rgb(${rgb.map(Math.round).join(' ')})`
