@@ -5,6 +5,7 @@ import { decodeForecast, mergeBundleForecast } from './compactHome'
 import { temperatureRange } from './dayOutlook'
 import { applyFallenRain } from './fallenRain'
 import { firstDailyValue } from './forecast'
+import { heroEffects } from './heroEffects'
 import { hourOfDay } from './formatters'
 import { frostHint } from './frostHint'
 import type { HomeFields } from './homeFields'
@@ -20,7 +21,7 @@ import { skyColors } from './skyColor'
 import { snowLine } from './snowLine'
 import { temperatureChange } from './temperatureChange'
 import { getWeatherInfo, isCalmWeather, isNightHour } from './weatherCodes'
-import { sunTimes } from './weatherMath'
+import { sunTimes, toLocalDayMinutes } from './weatherMath'
 import { weekendChoice } from './weekendChoice'
 
 /** What a bundle that is no longer current still says about this moment: its forecast. */
@@ -78,11 +79,20 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
   )
   const temperature: number | null = older ? older.temperature : isOutdated ? null : (values?.temperature ?? current?.temperature_2m ?? null)
   const apparentTemperature = older ? null : (values?.apparentTemperature ?? current?.apparent_temperature)
+  const thisHour = older ? upcomingHours(hours, now)[0] : null
   const weatherCode = currentWeatherCode({
-    code: older ? upcomingHours(hours, now)[0]?.weatherCode : (values?.weatherCode ?? current?.weathercode),
+    code: older ? thisHour?.weatherCode : (values?.weatherCode ?? current?.weathercode),
     temperature,
     rainState: currentRain?.state,
     outlook,
+  })
+  const effects = heroEffects({
+    code: weatherCode,
+    windSpeed: older ? thisHour?.windSpeed : (values?.windSpeed ?? current?.windspeed_10m),
+    windDirection: older ? thisHour?.windDirection : (values?.windDirection ?? current?.winddirection_10m),
+    minutes: toLocalDayMinutes(now, timeZone),
+    sunrise,
+    sunset,
   })
   const hour = hourOfDay(new Date(now), timeZone)
   const isNight = isNightHour(hour, sunrise, sunset)
@@ -108,6 +118,7 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
     /** Nothing but night is left of today. */
     isEvening: isNight && hour >= 12,
     temperature,
+    effects,
     feelsLike: temperature === null || apparentTemperature == null || Math.round(apparentTemperature) === Math.round(temperature) ? null : apparentTemperature,
     tempMax: range.max ?? firstDailyValue(weather?.daily, 'temperature_2m_max'),
     tempMin: range.min ?? firstDailyValue(weather?.daily, 'temperature_2m_min'),
@@ -115,7 +126,7 @@ export function homeView(home: HomeFields, { latitude, now, isOutdated }: { lati
     // No smirk without knowing that no warning is in force.
     isCalm: !warningInForce && !home.warningsMissing && !quotesDanger(quietLines) && isCalmWeather(weatherCode),
     Icon,
-    colors: temperature === null ? null : skyColors(temperature, isNight),
+    colors: temperature === null ? null : skyColors(temperature, effects),
   }
 }
 

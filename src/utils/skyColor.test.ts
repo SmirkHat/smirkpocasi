@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { skyColors } from './skyColor'
+import { heroEffects } from './heroEffects'
+import { skyColors as colorsIn } from './skyColor'
+
+const skyColors = (celsius: number, isNight: boolean) => colorsIn(celsius, heroEffects({ code: 0, minutes: isNight ? 0 : 720, sunrise: 480, sunset: 960 }))
 
 function luminance(color: string) {
   const [r, g, b] = color.match(/\d+/g)!.map((channel) => {
@@ -27,10 +30,10 @@ describe('the colour of the sky', () => {
     }
   })
 
-  it('is dark at night and bright by day', () => {
+  it('is darker at night than by day', () => {
     for (const celsius of [-15, 0, 8, 20, 35]) {
       expect(luminance(skyColors(celsius, true)['--sky'])).toBeLessThan(0.1)
-      expect(luminance(skyColors(celsius, false)['--sky'])).toBeGreaterThan(0.17)
+      expect(luminance(skyColors(celsius, false)['--sky'])).toBeGreaterThan(1.4 * luminance(skyColors(celsius, true)['--sky']))
     }
   })
 

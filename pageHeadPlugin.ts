@@ -43,6 +43,8 @@ async function buildEarlyPage(mode: string) {
     resolve: {
       alias: [
         { find: /^react(\/jsx-runtime)?$/, replacement: staticReact },
+        // It only runs in the app, and the script is a part of every page.
+        { find: '../lib/weatherShader', replacement: staticReact },
         { find: '@/lib/utils', replacement: atRoot('./src/early/classNames.ts') },
         { find: '@', replacement: atRoot('./src') },
       ],

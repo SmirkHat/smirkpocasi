@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { IconChevronDownFilled, IconRefresh, IconUmbrellaFilled, IconUmbrellaOff } from '@/components/ui/icons';
 import { FieldSources, type FieldSourceEntry } from './FieldSources';
+import { WeatherEffects } from './WeatherEffects';
 import { observeNavBoundary } from './navBoundary';
 import { useReadingMotion } from './useReadingMotion';
 import { QuietLines } from './QuietLines';
 import { icons, type WeatherIconProps } from './WeatherIcons';
 import { formatDegrees, formatTemperature } from '../utils/formatters';
+import type { HeroEffects } from '../utils/heroEffects';
 import { HERO_TILE_SIZE, computeHeroTiles, sentinelTileUrl, type HeroTile } from '../utils/heroTiles';
 import type { QuietLine } from '../utils/quietLines';
 import type { RainOutlook } from '../utils/rainOutlook';
@@ -100,7 +102,7 @@ function HeroBackdrop({ coords }: { coords?: HeroCoords }) {
       <div
         ref={hostRef}
         aria-hidden="true"
-        className="hero-photo pointer-events-none absolute inset-0 z-0 overflow-hidden mix-blend-luminosity [filter:var(--photo-filter)]"
+        className="hero-photo pointer-events-none absolute inset-0 z-0 overflow-hidden [filter:var(--photo-filter)]"
       >
         {grid?.tiles.map((tile) => <BackdropTile key={tile.key} tile={tile} size={grid.tileSize} />)}
       </div>
@@ -215,7 +217,7 @@ function HeroError({ message, onRetry }: { message: string; onRetry: () => Promi
         type="button"
         onClick={() => void retry()}
         disabled={retrying}
-        className="mt-5 flex min-h-11 items-center gap-2 rounded-lg bg-(--sky-ink) px-4 font-semibold text-(--sky) hover:bg-(--sky-ink)/88 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sky-ink) disabled:opacity-60"
+        className="mt-5 flex min-h-11 items-center gap-2 rounded-lg bg-(--sky-ink) px-4 font-semibold text-(--sky) [text-shadow:none] hover:bg-(--sky-ink)/88 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sky-ink) disabled:opacity-60"
       >
         <IconRefresh stroke={2.25} className="size-5" aria-hidden="true" />
         {retrying ? 'Zkouším to znovu…' : 'Zkusit znovu'}
@@ -225,7 +227,7 @@ function HeroError({ message, onRetry }: { message: string; onRetry: () => Promi
 }
 
 /**
- * The top of the page on one flat colour, the colour of the temperature. Every state has the same shape, so numbers
+ * The top of the page: the place from above, under its current sky. Every state has the same shape, so numbers
  * change in their places and nothing moves: the lines are there before anything is known.
  */
 export default function WeatherHero({
@@ -266,6 +268,8 @@ export default function WeatherHero({
     feelsLike?: number | null
     tempMax?: number | null
     tempMin?: number | null
+    /** The sky over the aerial photo. */
+    effects?: HeroEffects
   }
   outlook?: RainOutlook | null
   quietLines?: QuietLine[]
@@ -288,6 +292,7 @@ export default function WeatherHero({
     >
       <span aria-hidden="true" ref={observeNavBoundary} className="nav-sky pointer-events-none absolute top-0 bottom-(--top-bar-height) left-0 hidden w-px sm:block" />
       <HeroBackdrop coords={isKnown ? coords : null} />
+      {isKnown && !failure && weather.effects ? <WeatherEffects effects={weather.effects} /> : null}
       <div className="relative z-1 mx-auto w-full max-w-6xl px-4 pt-3 pb-11 sm:px-6 lg:px-8 lg:pb-12">
         <p className="min-h-5 text-sm" aria-live="polite">{note}</p>
         {/* Above the number, whose glyphs are taller than its line and would take the taps. */}

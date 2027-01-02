@@ -40,13 +40,14 @@
   opacity: 0.74;
 }
 
-/* The aerial photo runs beneath the header. Its light and dark palettes already have matching ink. */
+/* The aerial photo runs beneath the header. It does not move under the bar, so it may stay visible with reduced transparency too. */
 .top-bar:where(:has(~ main .nav-sky:not([data-past]))) {
   --nav-surface: color-mix(in srgb, var(--sky) 70%, var(--sky-surface));
   --foreground: var(--sky-ink);
   --muted-foreground: var(--sky-ink);
   --ring: var(--sky-ink);
   color: var(--sky-ink);
+  text-shadow: var(--sky-shadow);
   background-color: transparent;
   transition: color var(--t-slow) var(--ease-out);
 }
@@ -70,10 +71,6 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .top-bar:where(:has(~ main .nav-sky:not([data-past]))) {
-    background-color: var(--sky);
-  }
-
   .nav-start:where([data-past]) ~ :is(.top-bar, .bottom-bar) {
     background-color: var(--nav-surface);
     -webkit-backdrop-filter: none;

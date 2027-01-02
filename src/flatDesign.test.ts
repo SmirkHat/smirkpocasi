@@ -5,8 +5,11 @@ import { expect, it } from 'vitest'
 const EFFECTS = /gradient|shadow-|box-shadow|drop-shadow|text-shadow|backdrop-|blur\(|\bblur-/i
 const NAV_FILTER = /(?:-webkit-)?backdrop-filter:\s*(?:blur\(\d+px\)|none)/g
 
-/** Names, not effects: a layer of Leaflet, and an SVG attribute that keeps its spelling. */
-const ALLOWED = /leaflet-shadow-pane|gradientUnits/
+/**
+ * Names, not effects: a layer of Leaflet, and an SVG attribute that keeps its spelling. The one real shadow separates
+ * white text from the aerial photo.
+ */
+const ALLOWED = /leaflet-shadow-pane|gradientUnits|text-shadow:\s*(?:var\(--sky-shadow\)|none)/
 
 it('keeps the interface flat apart from the navigation backdrop', () => {
   const root = new URL('.', import.meta.url)

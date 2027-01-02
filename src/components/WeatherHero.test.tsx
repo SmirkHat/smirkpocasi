@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { heroEffects } from '../utils/heroEffects'
 import { homeFields } from '../utils/homeFields'
 import { homeView } from '../utils/homeView'
 import WeatherHero from './WeatherHero'
@@ -33,6 +34,19 @@ describe('the hero', () => {
     expect(page).toContain('Načítá se předpověď…')
     expect(page).toContain('aria-busy="true"')
     for (const absent of ['Jasno', '—', '°', 'pocitově']) expect(page).not.toContain(absent)
+  })
+
+  it('moves the weather only behind a known number', () => {
+    const weather = { ...known, effects: heroEffects({ code: 73, windSpeed: 30 }) }
+    expect(hero({ weather })).toContain('weather-effects')
+    expect(hero({ weather: { ...weather, temperature: null } })).not.toContain('weather-effects')
+    expect(hero({ weather, failure: { message: '', onRetry: async () => undefined } })).not.toContain('weather-effects')
+  })
+
+  it('takes the wind from the weather when there is no consensus', () => {
+    const home = homeFields({ weather: { current: { temperature_2m: 6, weathercode: 0, windspeed_10m: 40, winddirection_10m: 250 } } })
+    const view = homeView(home, { now: Date.parse('2027-01-02T12:00:00+01:00'), latitude: 49.4, isOutdated: false })
+    expect(view.effects.windX).toBeGreaterThan(30)
   })
 
   it('offers a new attempt when there is nothing to show', () => {
